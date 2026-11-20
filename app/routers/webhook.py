@@ -181,30 +181,85 @@ async def paystack_webhook(
     if not user_id:
         return {"ok": True, "user_not_found": True, "email": email}
 
+    # ---- Idempotency: claim the webhook reference ----
+    claim = requests.post(
+        SUPABASE_URL + "/rest/v1/webhook_events",
+        headers={**HEADERS, "Prefer": "resolution=ignore-duplicates,return=representation"},
+        json={"reference": reference, "event_type": "charge.success", "amount_kobo": amount, "processed_at": datetime.utcnow().isoformat()},
+        timeout=10,
+    )
+    if claim.status_code in (200, 201) and not claim.json():
+        return {"ok": True, "already_processed": True}
+
+    # ---- Route by metadata.type (preferred) ----
+    ptype = metadata.get("type")
+    if isinstance(ptype, dict):
+        ptype = ptype.get("type")
+    if not ptype:
+        for cf in (metadata.get("custom_fields") or []):
+            if cf.get("variable_name") == "type":
+                ptype = cf.get("value")
+                break
+
+    # ---- AGENT REGISTRATION (must come before amount dispatch) ----
+    if ptype == "agent_registration":
+        if amount < 300000:
+            raise HTTPException(400, "Agent registration underpaid")
+        requests.post(
+            SUPABASE_URL + "/rest/v1/pending_payments",
+            headers=HEADERS,
+            json={"reference": reference, "user_id": user_id, "amount": amount / 100,
+                  "currency": "NGN", "purpose": "agent_registration",
+                  "status": "completed", "metadata": {"type": "agent_registration"}},
+            timeout=10,
+        )
+        return {"ok": True, "agent_registration": "verified"}
+
+    # ---- TIER SUBSCRIPTION ----
+    if ptype == "tier_subscription":
+        requests.post(
+            SUPABASE_URL + "/rest/v1/pending_payments",
+            headers=HEADERS,
+            json={"reference": reference, "user_id": user_id, "amount": amount / 100,
+                  "currency": "NGN", "purpose": "tier_subscription",
+                  "status": "completed", "metadata": metadata},
+            timeout=10,
+        )
+        return {"ok": True, "tier_subscription": "verified"}
+
+    # ---- ORGANIC / MARKETPLACE / BOOKING / WAREHOUSE / GIFT ----
+    if ptype in ("organic_seller", "marketplace_order", "booking", "warehouse_registration", "warehouse_listing", "organic_order", "diaspora_gift"):
+        requests.post(
+            SUPABASE_URL + "/rest/v1/pending_payments",
+            headers=HEADERS,
+            json={"reference": reference, "user_id": user_id, "amount": amount / 100,
+                  "currency": "NGN", "purpose": ptype,
+                  "status": "completed", "metadata": metadata},
+            timeout=10,
+        )
+        return {"ok": True, "purpose": ptype}
+
+    # ---- LEGACY: amount-only dispatch (scan packs, badges, verification) ----
     plan = metadata.get("plan")
     if isinstance(plan, dict):
         plan = plan.get("plan")
 
-    # 1. Buy scans
     if amount in BUY_SCAN_AMOUNTS:
         plan_key, scans = BUY_SCAN_AMOUNTS[amount]
         _add_scans(user_id, plan_key, scans)
         _log_payment(user_id, amount, plan_key, scans, reference)
         return {"ok": True, "credited": scans, "plan": plan_key}
 
-    # 2. Badge purchase
     if amount in BADGE_AMOUNTS:
         tier = BADGE_AMOUNTS[amount]
         _activate_badge(user_id, tier)
         _log_payment(user_id, amount, "badge_" + tier, 0, reference)
         return {"ok": True, "badge": tier}
 
-    # 3. Verification
     if amount in VERIFICATION_AMOUNTS or plan == "verification":
         _mark_verification_paid(user_id, reference)
         _log_payment(user_id, amount, "verification", 0, reference)
         return {"ok": True, "verification": "paid"}
 
-    # 4. Unknown amount — still log it
-    _log_payment(user_id, amount, plan or "unknown", 0, reference)
-    return {"ok": True, "logged_unknown": amount}
+    _log_payment(user_id, amount, ptype or plan or "unknown", 0, reference)
+    return {"ok": True, "logged_unknown": amount, "type": ptype}

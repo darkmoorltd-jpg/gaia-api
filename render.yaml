@@ -3,7 +3,7 @@ services:
     name: gaia-api
     runtime: docker
     dockerfilePath: ./Dockerfile
-    plan: starter
+    plan: standard
     region: frankfurt
     healthCheckPath: /health
     autoDeploy: true
