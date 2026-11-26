@@ -43,6 +43,7 @@ from app.routers.ndfr import router as ndfr_router
 from app.routers.state_import import router as state_import_router
 from app.routers.ndfr_claim import router as ndfr_claim_router
 from app.routers.messaging import router as messaging_router
+from app.routers.nin import router as nin_router
 
 registry = None
 
@@ -64,6 +65,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="GAIA Model API", version="1.0.0", lifespan=lifespan)
 
 app.include_router(voice_router)
+app.include_router(nin_router)
 app.include_router(farming_calendar_router)
 app.include_router(chat_router)
 app.include_router(rag_router)
