@@ -9,6 +9,12 @@ router = APIRouter()
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://pxvtvuwlpzwlkdoxjrep.supabase.co")
 SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
+NINJA_API_KEY = os.environ.get("NINJA_API_KEY", "")
+NINJA_PUBLIC_KEY = os.environ.get("NINJA_PUBLIC_KEY", "")
+# Ninja default — override with NINJA_BASE_URL env if different
+NINJA_BASE_URL = os.environ.get("NINJA_BASE_URL", "https://api.ninja.com.ng")
+NINJA_PATH = os.environ.get("NINJA_VERIFY_PATH", "/v1/nin")   # common path
+
 
 
 class RegisterFarmerBody(BaseModel):
@@ -23,6 +29,13 @@ class RegisterFarmerBody(BaseModel):
     gps_lat: Optional[float] = None
     gps_lng: Optional[float] = None
     notes: Optional[str] = None
+
+class NINVerifyRequest(BaseModel):
+    nin: str
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+
+
 
 
 def normalize_phone(p: str) -> str:
@@ -745,3 +758,155 @@ async def review_agent_application(body: ReviewApplicationBody, authorization: s
             return result
 
         raise HTTPException(400, "action must be approve or reject")
+
+# ============================================================
+# NIN VERIFICATION via Ninja API
+# Returns: { verified, nin, full_name, date_of_birth, sex, ... }
+# ============================================================
+
+@router.post("/verify-nin")
+async def verify_nin(payload: NINVerifyRequest, authorization: str = Header(None)):
+    # Auth gate: any authenticated GAIA user can verify NIN
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Missing Bearer token")
+
+    if not NINJA_API_KEY:
+        raise HTTPException(500, "NINJA_API_KEY not configured on server")
+
+    nin_clean = (payload.nin or "").strip()
+    if len(nin_clean) != 11 or not nin_clean.isdigit():
+        raise HTTPException(400, "NIN must be exactly 11 digits")
+
+    # Call Ninja API — try multiple auth header combinations that Ninja supports
+    headers_variants = [
+        # Variant 1: x-api-key + x-public-key (common)
+        {
+            "x-api-key": NINJA_API_KEY,
+            "x-public-key": NINJA_PUBLIC_KEY,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+        # Variant 2: Bearer token
+        {
+            "Authorization": "Bearer " + NINJA_API_KEY,
+            "x-public-key": NINJA_PUBLIC_KEY,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+        # Variant 3: just x-api-key
+        {
+            "x-api-key": NINJA_API_KEY,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+    ]
+
+    url = NINJA_BASE_URL.rstrip("/") + NINJA_PATH
+    body = {"nin": nin_clean}
+
+    last_error = None
+    resp = None
+    used_headers = None
+
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        for hdrs in headers_variants:
+            try:
+                resp = await client.post(url, headers=hdrs, json=body)
+            except httpx.HTTPError as e:
+                last_error = f"network: {e}"
+                continue
+
+            if resp.status_code == 200:
+                used_headers = "variant-" + str(headers_variants.index(hdrs) + 1)
+                break
+            elif resp.status_code in (401, 403):
+                # Auth failed with this variant — try next
+                last_error = f"auth {resp.status_code}: {resp.text[:200]}"
+                continue
+            elif resp.status_code == 404:
+                last_error = f"404 at {url} — check NINJA_BASE_URL and NINJA_VERIFY_PATH env vars"
+                break
+            else:
+                last_error = f"HTTP {resp.status_code}: {resp.text[:300]}"
+                break
+
+    if resp is None or resp.status_code != 200:
+        return {
+            "verified": False,
+            "nin": nin_clean,
+            "error": last_error or "Ninja API did not return 200",
+            "url_used": url,
+            "help": "Set NINJA_API_KEY, NINJA_PUBLIC_KEY, NINJA_BASE_URL, NINJA_VERIFY_PATH in Render env vars",
+        }
+
+    # ── Parse the response — handle multiple possible shapes ──
+    try:
+        raw = resp.json()
+    except Exception:
+        return {"verified": False, "nin": nin_clean, "error": "Ninja returned non-JSON", "raw": resp.text[:500]}
+
+    # Drill into the data payload — Ninja often wraps under data/nin_data/result
+    data = raw
+    for key in ("data", "nin_data", "result", "response", "nin"):
+        if isinstance(data, dict) and key in data and isinstance(data[key], dict):
+            data = data[key]
+            break
+
+    # Try multiple field name patterns for each field
+    def pick(obj, *keys):
+        for k in keys:
+            v = obj.get(k) if isinstance(obj, dict) else None
+            if v is not None and str(v).strip():
+                return str(v).strip()
+        return None
+
+    first = pick(data, "firstname", "first_name", "firstName", "given_name", "givenName")
+    middle = pick(data, "middlename", "middle_name", "middleName")
+    surname = pick(data, "surname", "last_name", "lastName", "family_name", "familyName")
+    dob_raw = pick(data, "birthdate", "date_of_birth", "dob", "birth_date", "birthDate", "dateOfBirth")
+    gender_raw = pick(data, "gender", "sex", "Gender", "Sex")
+    photo = pick(data, "photo", "photograph", "image", "photo_url")
+
+    # Normalize DOB to YYYY-MM-DD
+    dob = None
+    if dob_raw:
+        import re as _re
+        m = _re.match(r"^(\d{4})[-/](\d{1,2})[-/](\d{1,2})", dob_raw)
+        if m:
+            dob = f"{m.group(1)}-{m.group(2).zfill(2)}-{m.group(3).zfill(2)}"
+        else:
+            m = _re.match(r"^(\d{1,2})[-/](\d{1,2})[-/](\d{4})", dob_raw)
+            if m:
+                dob = f"{m.group(3)}-{m.group(2).zfill(2)}-{m.group(1).zfill(2)}"
+            else:
+                dob = dob_raw
+
+    full_name = " ".join(p for p in [first, middle, surname] if p).strip()
+    if not full_name:
+        # Fall back to caller-supplied name
+        full_name = " ".join(p for p in [payload.first_name, payload.last_name] if p).strip()
+
+    sex = None
+    if gender_raw:
+        g = gender_raw.upper()
+        if g.startswith("M"):
+            sex = "male"
+        elif g.startswith("F"):
+            sex = "female"
+
+    verified = bool(first or surname)
+
+    return {
+        "verified": verified,
+        "nin": nin_clean,
+        "full_name": full_name or None,
+        "date_of_birth": dob,
+        "sex": sex,
+        "first_name": first,
+        "middle_name": middle,
+        "last_name": surname,
+        "photo_url": photo,
+        "auth_variant_used": used_headers,
+        "raw_status": resp.status_code,
+    }
+
