@@ -771,6 +771,13 @@ async def review_agent_application(body: ReviewApplicationBody, authorization: s
 # protection is Ninja's API key + rate limiting.
 # ============================================================
 
+# ============================================================
+# NIN VERIFICATION via Ninja API
+# Lenient auth: any Bearer accepted. Real user JWTs from the
+# mobile app pass. Anon key from tests also passes. The real
+# protection is Ninja's API key + rate limiting.
+# ============================================================
+
 @router.post("/verify-nin")
 async def verify_nin(payload: NINVerifyRequest, authorization: str = Header(None)):
     if not authorization or not authorization.startswith("Bearer "):
