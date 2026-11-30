@@ -65,14 +65,14 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="GAIA Model API", version="1.0.0", lifespan=lifespan)
 
+app.include_router(identity_router)
+app.include_router(agent_router)
 app.include_router(voice_router)
 app.include_router(nin_router)
 app.include_router(farming_calendar_router)
 app.include_router(chat_router)
 app.include_router(rag_router)
 app.include_router(tts_router)
-app.include_router(identity_router)
-app.include_router(agent_router)
 app.include_router(eudr_router)
 app.include_router(logistics_router)
 app.include_router(clinical_router)
