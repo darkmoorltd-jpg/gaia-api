@@ -16,6 +16,31 @@ SUPPORTED_MIMES = {
     'application/json': 'json',
     'application/xml': 'xml',
     'text/xml': 'xml',
+    # Audio (via OpenAI Whisper)
+    'audio/mpeg': 'audio',
+    'audio/mp3': 'audio',
+    'audio/wav': 'audio',
+    'audio/x-wav': 'audio',
+    'audio/mp4': 'audio',
+    'audio/m4a': 'audio',
+    'audio/x-m4a': 'audio',
+    'audio/webm': 'audio',
+    'audio/ogg': 'audio',
+    'audio/flac': 'audio',
+    # Video (Whisper accepts these directly, extracts audio track)
+    'video/mp4': 'video',
+    'video/quicktime': 'video',
+    'video/x-msvideo': 'video',
+    'video/webm': 'video',
+    'video/x-matroska': 'video',
+    # Images (via OpenAI Vision OCR)
+    'image/jpeg': 'image',
+    'image/jpg': 'image',
+    'image/png': 'image',
+    'image/webp': 'image',
+    'image/tiff': 'image',
+    'image/bmp': 'image',
+    'image/heic': 'image',
 }
 
 UNSUPPORTED_MIMES = {
@@ -57,10 +82,10 @@ def is_supported(mime: str, filename: str = '') -> Tuple[bool, str]:
         return False, f"{ext.upper()} files not yet supported. Coming soon."
     return True, fmt
 
-def extract_text(contents: bytes, fmt: str, filename: str = '') -> List[Dict]:
+def extract_text(contents: bytes, fmt: str, filename: str = '', mime: str = '') -> List[Dict]:
     """
-    Extract text from file contents. Returns list of chunks:
-    [{"text": "...", "page": int|null, "heading_path": [...], "metadata": {...}}, ...]
+    Extract text from file contents. Returns list of chunks.
+    Handles documents (native), audio/video (Whisper), images (Vision OCR).
     """
     if fmt == 'pdf':
         return _extract_pdf(contents)
@@ -80,6 +105,12 @@ def extract_text(contents: bytes, fmt: str, filename: str = '') -> List[Dict]:
         return _extract_json(contents)
     if fmt == 'xml':
         return _extract_xml(contents)
+    if fmt in ('audio', 'video'):
+        from app.services.knowledge_media import transcribe_audio
+        return transcribe_audio(contents, filename=filename, mime=mime)
+    if fmt == 'image':
+        from app.services.knowledge_media import extract_image_ocr
+        return extract_image_ocr(contents, filename=filename, mime=mime)
     raise ValueError(f"No extractor for format: {fmt}")
 
 def _extract_pdf(contents: bytes) -> List[Dict]:

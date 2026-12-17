@@ -27,3 +27,6 @@ numpy
 tifffile
 
 qrcode
+openai
+python-pptx
+beautifulsoup4
