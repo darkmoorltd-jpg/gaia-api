@@ -133,7 +133,7 @@ async def knowledge_ingest(request: Request, authorization: str = Header(None)):
         _supa_patch(f"/rest/v1/knowledge_documents?id=eq.{doc_id}", {"status": "embedding"})
         texts = [c["content"] for c in chunks]
         total_tokens = sum(c["tokens"] for c in chunks)
-        embeddings = embed_texts(texts)
+        embeddings = embed_texts(texts, input_type="search_document")
         if len(embeddings) != len(chunks):
             raise RuntimeError(f"Embedding count mismatch: {len(embeddings)} vs {len(chunks)}")
 
@@ -215,7 +215,7 @@ async def knowledge_ask(request: Request, authorization: str = Header(None)):
     t_start = time.time()
 
     try:
-        q_embedding = embed_texts([question])[0]
+        q_embedding = embed_texts([question], input_type="search_query")[0]
     except Exception as e:
         raise HTTPException(500, f"Embedding failed: {e}")
 
@@ -391,7 +391,7 @@ async def knowledge_compare(request: Request, authorization: str = Header(None))
 
     t_start = time.time()
     try:
-        q_embedding = embed_texts([question])[0]
+        q_embedding = embed_texts([question], input_type="search_query")[0]
     except Exception as e:
         raise HTTPException(500, f"Embedding failed: {e}")
 
