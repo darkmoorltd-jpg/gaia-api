@@ -57,14 +57,25 @@ def _supa_delete(path: str):
     requests.delete(SUPABASE_URL + path, headers=HEADERS, timeout=30)
 
 
-def _download_from_storage(path: str) -> bytes:
-    url = f"{SUPABASE_URL}/storage/v1/object/{path}"
+def _download_from_storage(path: str, bucket: str = "knowledge-files") -> bytes:
+    """Download a file from Supabase Storage.
+    path = object key, e.g. "<user_id>/<timestamp>-<filename>".
+    The bucket is prepended automatically unless it's already part of path.
+    """
+    path = path.lstrip("/")
+    # Guard against double-bucket: if path already starts with "knowledge-files/", don't prepend
+    if path.startswith(bucket + "/"):
+        full_path = path
+    else:
+        full_path = f"{bucket}/{path}"
+    url = f"{SUPABASE_URL}/storage/v1/object/{full_path}"
     r = requests.get(url, headers={
         "apikey": SUPABASE_SERVICE_KEY,
         "Authorization": "Bearer " + SUPABASE_SERVICE_KEY,
     }, timeout=120)
     if r.status_code != 200:
-        raise HTTPException(500, f"Storage download failed: {r.status_code}")
+        print(f"[storage] FAIL bucket={bucket} path={path} status={r.status_code} body={r.text[:300]}", flush=True)
+        raise HTTPException(500, f"Storage download failed: {r.status_code} — {r.text[:200]}")
     return r.content
 
 
@@ -103,7 +114,8 @@ async def knowledge_ingest(request: Request, authorization: str = Header(None)):
         fmt = fmt_or_err
 
         file_path = doc["file_path"]
-        contents = _download_from_storage(file_path)
+        bucket = doc.get("storage_bucket") or doc.get("bucket") or "knowledge-files"
+        contents = _download_from_storage(file_path, bucket)
         if len(contents) > 50 * 1024 * 1024:
             raise RuntimeError("File too large (>50 MB)")
 
