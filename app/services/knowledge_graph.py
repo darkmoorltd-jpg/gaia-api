@@ -1,9 +1,10 @@
-"""Extract entities + relations from text using Groq LLM."""
+"""Extract entities + relations from text using DeepSeek LLM."""
 import os, json, requests
 from typing import Dict, List
 
-GROQ_API_KEY = os.environ.get('GROQ_API_KEY', '')
-GROQ_MODEL = os.environ.get('GROQ_MODEL', 'llama-3.3-70b-versatile')
+DEEPSEEK_API_KEY = os.environ.get('DEEPSEEK_API_KEY', '')
+DEEPSEEK_MODEL = os.environ.get('DEEPSEEK_MODEL', 'deepseek-chat')
+DEEPSEEK_URL = 'https://api.deepseek.com/v1/chat/completions'
 
 SYSTEM_PROMPT = """You extract structured agricultural knowledge from text.
 
@@ -47,9 +48,30 @@ Return JSON ONLY with this exact shape:
 }"""
 
 
+def _parse_json(content: str):
+    """DeepSeek sometimes wraps JSON in ``` fences even in json_object mode."""
+    if not content:
+        return None
+    text = content.strip()
+    if text.startswith('```'):
+        lines = [ln for ln in text.split('\n') if not ln.strip().startswith('```')]
+        text = '\n'.join(lines).strip()
+    try:
+        return json.loads(text)
+    except Exception:
+        s, e = text.find('{'), text.rfind('}')
+        if s >= 0 and e > s:
+            try:
+                return json.loads(text[s:e + 1])
+            except Exception:
+                return None
+    return None
+
+
 def extract_entities_and_relations(text: str) -> Dict:
-    """Call Groq to extract entities + relations from a chunk of text."""
-    if not GROQ_API_KEY:
+    """Call DeepSeek to extract entities + relations from a chunk of text."""
+    if not DEEPSEEK_API_KEY:
+        print("[graph] DEEPSEEK_API_KEY not set — add it in Render > Environment", flush=True)
         return {'entities': [], 'relations': []}
 
     text = (text or '').strip()
@@ -58,13 +80,13 @@ def extract_entities_and_relations(text: str) -> Dict:
 
     try:
         r = requests.post(
-            'https://api.groq.com/openai/v1/chat/completions',
+            DEEPSEEK_URL,
             headers={
-                'Authorization': f'Bearer {GROQ_API_KEY}',
+                'Authorization': f'Bearer {DEEPSEEK_API_KEY}',
                 'Content-Type': 'application/json',
             },
             json={
-                'model': GROQ_MODEL,
+                'model': DEEPSEEK_MODEL,
                 'messages': [
                     {'role': 'system', 'content': SYSTEM_PROMPT},
                     {'role': 'user', 'content': text[:7000]},
@@ -73,17 +95,20 @@ def extract_entities_and_relations(text: str) -> Dict:
                 'max_tokens': 1500,
                 'response_format': {'type': 'json_object'},
             },
-            timeout=60,
+            timeout=90,
         )
 
         if r.status_code != 200:
-            print(f"[graph] Groq error {r.status_code}: {r.text[:200]}")
+            print(f"[graph] DeepSeek error {r.status_code}: {r.text[:200]}", flush=True)
             return {'entities': [], 'relations': []}
 
         content = r.json()['choices'][0]['message']['content']
-        data = json.loads(content)
+        data = _parse_json(content)
+        if not isinstance(data, dict):
+            print(f"[graph] JSON parse failed. Raw (first 200): {content[:200]}", flush=True)
+            return {'entities': [], 'relations': []}
 
-        # Sanitize
+        # Sanitize — same rules as before
         entities = []
         for e in (data.get('entities') or [])[:20]:
             name = (e.get('name') or '').strip()
@@ -116,5 +141,5 @@ def extract_entities_and_relations(text: str) -> Dict:
         return {'entities': entities, 'relations': relations}
 
     except Exception as e:
-        print(f"[graph] extraction error: {e}")
+        print(f"[graph] extraction error: {e}", flush=True)
         return {'entities': [], 'relations': []}
