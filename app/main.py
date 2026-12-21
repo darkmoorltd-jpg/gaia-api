@@ -15,6 +15,7 @@ from app.services.auth import verify_supabase_token
 from app.services.recommendations import get_recommendations
 from app.services.model_registry import ModelRegistry
 from app.services.scan_service import deduct_scan
+from app.services.l4_graphrag import build_l4_candidate_pack
 from app.schemas.diagnosis import DiagnosisResponse
 from app.routers.voice import router as voice_router
 from app.routers.farming_calendar import router as farming_calendar_router
@@ -366,6 +367,24 @@ async def diagnose(
             adjusted_preds = preds
     else:
         adjusted_preds = preds
+
+
+    # L4: GraphRAG candidate pack
+    l4_pack = None
+    if crop_hint:
+        try:
+            model_labels = [(p.label if hasattr(p, 'label') else p.get('label', ''))
+                           for p in (preds[:5] if preds else [])]
+            l4_pack = build_l4_candidate_pack(
+                crop_key=crop_hint.lower().replace(" ", "_"),
+                growth_stage=growth_stage or "V4_V8",
+                view_tag=view_tag or "upper_blade",
+                region_code=effective_region or "",
+                model_top_labels=[l for l in model_labels if l],
+                max_candidates=8,
+            )
+        except Exception as e:
+            print(f"[l4] candidate pack failed: {e}", flush=True)
 
     # L2: Pl@ntNet species anchor
     species_anchor = None

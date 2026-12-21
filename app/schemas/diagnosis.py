@@ -18,3 +18,4 @@ class DiagnosisResponse(BaseModel):
     recommendations: Optional[str] = None
 
     species_anchor: Optional[dict] = None
+    l4_candidate_pack: Optional[dict] = None
