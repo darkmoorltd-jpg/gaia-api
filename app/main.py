@@ -4,8 +4,12 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, File, UploadFile, Form, HTTPException, Header
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from PIL import Image
+from PIL import Image, ImageFilter
 import io
+import numpy as np
+import requests as http_requests
+from typing import Optional
+from datetime import datetime
 
 from app.services.auth import verify_supabase_token
 from app.services.recommendations import get_recommendations
@@ -110,6 +114,164 @@ app.add_middleware(
 )
 
 
+# ============================================================
+# L1 QUALITY GATE — Laplacian variance + exposure
+# ============================================================
+def compute_quality(img: Image.Image) -> dict:
+    work = img.copy()
+    work.thumbnail((512, 512))
+    gray = work.convert("L")
+    arr = np.array(gray, dtype=np.float32)
+    edges = gray.filter(ImageFilter.FIND_EDGES)
+    edge_arr = np.array(edges, dtype=np.float32)
+    sharpness = float(edge_arr.var())
+    mean = float(arr.mean())
+    std = float(arr.std())
+    w, h = img.size
+    too_small = min(w, h) < 200
+    issues = []
+    if sharpness < 30: issues.append("Image is too blurry")
+    elif sharpness < 60: issues.append("Image may be slightly soft")
+    if mean < 25: issues.append("Image is too dark")
+    elif mean > 235: issues.append("Image is overexposed")
+    if too_small: issues.append(f"Image resolution too low ({w}x{h})")
+    return {
+        "ok": len(issues) == 0,
+        "sharpness": round(sharpness, 1),
+        "exposure_mean": round(mean, 1),
+        "exposure_std": round(std, 1),
+        "width": w, "height": h,
+        "issues": issues,
+        "reason": issues[0] if issues else None,
+    }
+
+
+# ============================================================
+# L2 PLANTNET SPECIES ANCHOR
+# ============================================================
+def plantnet_identify(image_bytes: bytes, organ: str = "leaf") -> Optional[dict]:
+    api_key = os.environ.get("PLANTNET_API_KEY")
+    if not api_key:
+        return None
+    try:
+        r = http_requests.post(
+            "https://my-api.plantnet.org/v2/identify/all",
+            params={"api-key": api_key, "nb-results": 5},
+            files={"images": ("image.jpg", image_bytes, "image/jpeg")},
+            data={"organs": organ},
+            timeout=10,
+        )
+        if r.status_code != 200:
+            print(f"[plantnet] HTTP {r.status_code}", flush=True)
+            return None
+        return r.json()
+    except Exception as e:
+        print(f"[plantnet] failed: {e}", flush=True)
+        return None
+
+
+# ============================================================
+# L3 CONTEXTUAL PRIORS
+# ============================================================
+STATE_CODES = {
+    "Abia": "NG-AB", "Adamawa": "NG-AD", "Akwa Ibom": "NG-AK",
+    "Anambra": "NG-AN", "Bauchi": "NG-BA", "Bayelsa": "NG-BY",
+    "Benue": "NG-BE", "Borno": "NG-BO", "Cross River": "NG-CR",
+    "Delta": "NG-DE", "Ebonyi": "NG-EB", "Edo": "NG-ED",
+    "Ekiti": "NG-EK", "Enugu": "NG-EN", "FCT Abuja": "NG-FC",
+    "Gombe": "NG-GO", "Imo": "NG-IM", "Jigawa": "NG-JI",
+    "Kaduna": "NG-KD", "Kano": "NG-KN", "Katsina": "NG-KT",
+    "Kebbi": "NG-KE", "Kogi": "NG-KO", "Kwara": "NG-KW",
+    "Lagos": "NG-LA", "Nasarawa": "NG-NA", "Niger": "NG-NI",
+    "Ogun": "NG-OG", "Ondo": "NG-ON", "Osun": "NG-OS",
+    "Oyo": "NG-OY", "Plateau": "NG-PL", "Rivers": "NG-RI",
+    "Sokoto": "NG-SO", "Taraba": "NG-TA", "Yobe": "NG-YO",
+    "Zamfara": "NG-ZA",
+}
+SEVERITY_WEIGHTS = {"low": 1.1, "medium": 1.2, "high": 1.4, "outbreak": 1.6}
+
+
+def lookup_region_code(user_id: str, client_region: Optional[str]) -> Optional[str]:
+    if client_region:
+        return client_region
+    try:
+        r = http_requests.get(
+            SUPABASE_URL + "/rest/v1/user_profiles",
+            headers=HEADERS,
+            params={"user_id": "eq." + user_id, "select": "state"},
+            timeout=3,
+        )
+        if r.status_code == 200 and r.json():
+            state = r.json()[0].get("state")
+            if state:
+                return STATE_CODES.get(state)
+    except Exception as e:
+        print(f"[l3] region lookup failed: {e}", flush=True)
+    return None
+
+
+def fetch_prior_multipliers(region_code: Optional[str], crop_hint: Optional[str]) -> dict:
+    multipliers = {}
+    if not region_code:
+        return multipliers
+    try:
+        r1 = http_requests.get(
+            SUPABASE_URL + "/rest/v1/region_disease_priors",
+            headers=HEADERS,
+            params={"region_code": "eq." + region_code, "select": "*"},
+            timeout=5,
+        )
+        if r1.status_code == 200:
+            current_month = datetime.utcnow().month
+            for p in r1.json():
+                months = p.get("months")
+                if months and current_month not in months:
+                    continue
+                key = (p.get("crop_key") or "").lower() + ":" + (p.get("disease_label") or "").lower()
+                multipliers[key] = multipliers.get(key, 1.0) * float(p.get("weight", 1.0))
+    except Exception as e:
+        print(f"[l3] priors fetch failed: {e}", flush=True)
+    try:
+        r2 = http_requests.get(
+            SUPABASE_URL + "/rest/v1/disease_alerts",
+            headers=HEADERS,
+            params={"region_code": "eq." + region_code,
+                    "valid_until": "gt." + datetime.utcnow().isoformat(),
+                    "select": "*"},
+            timeout=5,
+        )
+        if r2.status_code == 200:
+            for a in r2.json():
+                key = (a.get("crop_key") or "").lower() + ":" + (a.get("disease_label") or "").lower()
+                mult = SEVERITY_WEIGHTS.get(a.get("severity"), 1.0)
+                multipliers[key] = multipliers.get(key, 1.0) * mult
+    except Exception as e:
+        print(f"[l3] alerts fetch failed: {e}", flush=True)
+    return multipliers
+
+
+def apply_l3_priors(preds, crop_hint: Optional[str], multipliers: dict) -> list:
+    adjusted = []
+    crop_key = (crop_hint or "").lower()
+    for p in preds:
+        label = p.label if hasattr(p, "label") else p["label"]
+        raw_conf = float(p.confidence if hasattr(p, "confidence") else p["confidence"])
+        mult = multipliers.get(crop_key + ":" + label.lower(), 1.0)
+        adjusted.append({
+            "label": label,
+            "confidence": round(min(raw_conf * mult, 99.9), 2),
+            "raw_confidence": round(raw_conf, 2),
+            "prior_boost": round(mult, 2),
+        })
+    total = sum(p["confidence"] for p in adjusted)
+    if total > 0:
+        for p in adjusted:
+            p["confidence"] = round(p["confidence"] / total * 100, 2)
+    adjusted.sort(key=lambda x: x["confidence"], reverse=True)
+    return adjusted
+
+
+
 @app.get("/health")
 async def health():
     return {
@@ -137,6 +299,10 @@ async def diagnose(
     image: UploadFile = File(...),
     model: str = Form(...),
     authorization: str = Header(None),
+    growth_stage: Optional[str] = Form(None),
+    view_tag: Optional[str] = Form(None),
+    crop_hint: Optional[str] = Form(None),
+    region_code: Optional[str] = Form(None),
 ):
     start = time.time()
 
@@ -188,14 +354,79 @@ async def diagnose(
     except Exception as e:
         print("recommendations failed:", str(e)[:200])
 
-    return DiagnosisResponse(
-        predictions=preds,
-        top=preds[0],
-        model=model,
-        processingMs=elapsed,
-        scansRemaining=remaining,
-        recommendations=recommendations,
-    )
+    # L3: contextual priors — region + season + outbreak alerts
+    effective_region = lookup_region_code(user_id, region_code)
+    l3_multipliers = fetch_prior_multipliers(effective_region, crop_hint) if effective_region else {}
+    if l3_multipliers:
+        adjusted_dicts = apply_l3_priors(preds, crop_hint, l3_multipliers)
+        try:
+            from app.schemas.diagnosis import PredictionItem
+            adjusted_preds = [PredictionItem(**d) for d in adjusted_dicts]
+        except Exception:
+            adjusted_preds = preds
+    else:
+        adjusted_preds = preds
+
+    # L2: Pl@ntNet species anchor
+    species_anchor = None
+    if os.environ.get("PLANTNET_API_KEY"):
+        try:
+            organ_map = {"upper_blade": "leaf", "underside_shade": "leaf",
+                         "stalk_split": "stem", "root_washed": "root"}
+            organ = organ_map.get(view_tag or "upper_blade", "leaf")
+            pn = plantnet_identify(contents, organ=organ)
+            if pn and pn.get("results"):
+                top_pn = pn["results"][0]
+                species_anchor = {
+                    "scientific_name": top_pn.get("species", {}).get("scientificNameWithoutAuthor"),
+                    "common_names": top_pn.get("species", {}).get("commonNames", [])[:3],
+                    "score": top_pn.get("score"),
+                }
+        except Exception as e:
+            print(f"[plantnet] anchor failed: {e}", flush=True)
+
+    # Return with cascade fields (fallback if schema missing)
+    try:
+        return DiagnosisResponse(
+            predictions=adjusted_preds,
+            top=adjusted_preds[0] if adjusted_preds else preds[0],
+            model=model,
+            processingMs=elapsed,
+            scansRemaining=remaining,
+            recommendations=recommendations,
+            species_anchor=species_anchor,
+        )
+    except TypeError:
+        return DiagnosisResponse(
+            predictions=adjusted_preds,
+            top=adjusted_preds[0] if adjusted_preds else preds[0],
+            model=model,
+            processingMs=elapsed,
+            scansRemaining=remaining,
+            recommendations=recommendations,
+        )
+
+
+@app.post("/quality-check")
+async def quality_check(
+    image: UploadFile = File(...),
+    authorization: str = Header(None),
+):
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Missing Bearer token")
+    token = authorization.split(" ", 1)[1]
+    try:
+        verify_supabase_token(token)
+    except Exception as e:
+        raise HTTPException(401, "Invalid token: " + str(e))
+    contents = await image.read()
+    if len(contents) > 15 * 1024 * 1024:
+        raise HTTPException(413, "Image too large")
+    try:
+        img = Image.open(io.BytesIO(contents)).convert("RGB")
+    except Exception:
+        raise HTTPException(400, "Invalid image")
+    return compute_quality(img)
 
 
 @app.exception_handler(HTTPException)

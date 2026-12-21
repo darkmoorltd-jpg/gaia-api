@@ -16,3 +16,5 @@ class DiagnosisResponse(BaseModel):
     gradcam_image: Optional[str] = None
     top_class_index: int = 0
     recommendations: Optional[str] = None
+
+    species_anchor: Optional[dict] = None
