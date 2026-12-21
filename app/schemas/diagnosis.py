@@ -19,3 +19,4 @@ class DiagnosisResponse(BaseModel):
 
     species_anchor: Optional[dict] = None
     l4_candidate_pack: Optional[dict] = None
+    l5_analysis: Optional[dict] = None
