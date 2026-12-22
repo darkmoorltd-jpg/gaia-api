@@ -448,6 +448,139 @@ async def quality_check(
     return compute_quality(img)
 
 
+
+
+# ============================================================
+# L2 GATE — /identify-crop
+# Runs BEFORE /diagnose. Returns crop_key if confident.
+# ============================================================
+@app.post("/identify-crop")
+async def identify_crop(
+    image: UploadFile = File(...),
+    organ: str = Form("auto"),
+    authorization: str = Header(None),
+):
+    """
+    L2 GATE — called BEFORE /diagnose.
+    Checks: is this a plant? Is it a supported crop? Which crop?
+    Returns crop_key if confident, suggestions if ambiguous.
+    """
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Missing Bearer token")
+    token = authorization.split(" ", 1)[1]
+    try:
+        verify_supabase_token(token)
+    except Exception as e:
+        raise HTTPException(401, "Invalid token: " + str(e))
+
+    contents = await image.read()
+    if len(contents) > 15 * 1024 * 1024:
+        raise HTTPException(413, "Image too large")
+
+    api_key = os.environ.get("PLANTNET_API_KEY")
+    if not api_key:
+        raise HTTPException(503, "PLANTNET_API_KEY not configured")
+
+    # Call Pl@ntNet
+    pn = plantnet_identify(contents, organ=organ)
+
+    if pn is None:
+        return {
+            "ok": False,
+            "is_plant": False,
+            "reason": "identify_service_failed",
+            "message": "Could not reach species ID service. Try again or select crop manually.",
+        }
+
+    results = pn.get("results") or []
+    if not results:
+        return {
+            "ok": False,
+            "is_plant": False,
+            "reason": "not_a_plant",
+            "message": "No plant detected. Point the camera at a leaf or stem.",
+        }
+
+    # Match each Pl@ntNet result against kb_crops
+    suggestions = []
+    for r in results[:5]:
+        species = r.get("species", {})
+        sci = species.get("scientificNameWithoutAuthor", "") or ""
+        gbif_id = (species.get("gbif") or {}).get("id")
+        common = species.get("commonNames") or []
+        score = float(r.get("score") or 0)
+
+        crop = None
+        try:
+            # GBIF taxon ID match (most reliable)
+            if gbif_id:
+                resp = http_requests.get(
+                    SUPABASE_URL + "/rest/v1/kb_crops",
+                    headers=HEADERS,
+                    params={"gbif_taxon_id": "eq." + str(gbif_id), "select": "*", "limit": 1},
+                    timeout=3,
+                )
+                if resp.status_code == 200 and resp.json():
+                    crop = resp.json()[0]
+
+            # Fallback: scientific name first-word match
+            if not crop and sci:
+                genus = sci.split(" ")[0]
+                resp = http_requests.get(
+                    SUPABASE_URL + "/rest/v1/kb_crops",
+                    headers=HEADERS,
+                    params={"scientific_name": "ilike." + genus + "%", "select": "*", "limit": 1},
+                    timeout=3,
+                )
+                if resp.status_code == 200 and resp.json():
+                    crop = resp.json()[0]
+        except Exception as e:
+            print(f"[identify-crop] kb lookup failed: {e}", flush=True)
+
+        suggestions.append({
+            "crop_key": crop["crop_key"] if crop else None,
+            "scientific_name": sci,
+            "common_names": common[:3],
+            "score": round(score, 3),
+            "supported": crop is not None,
+        })
+
+    top_supported = next((s for s in suggestions if s["supported"]), None)
+
+    if top_supported and top_supported["score"] >= 0.65:
+        return {
+            "ok": True,
+            "is_plant": True,
+            "confidence_level": "high",
+            "detected_crop_key": top_supported["crop_key"],
+            "detected_crop_scientific": top_supported["scientific_name"],
+            "detected_crop_score": top_supported["score"],
+            "suggestions": suggestions,
+        }
+    elif top_supported:
+        return {
+            "ok": True,
+            "is_plant": True,
+            "confidence_level": "medium",
+            "detected_crop_key": top_supported["crop_key"],
+            "detected_crop_scientific": top_supported["scientific_name"],
+            "detected_crop_score": top_supported["score"],
+            "message": "Possible match — please confirm",
+            "suggestions": suggestions,
+        }
+    else:
+        # Plant detected but not in our kb_crops catalog
+        top_name = suggestions[0]["scientific_name"] if suggestions else "unknown plant"
+        return {
+            "ok": True,
+            "is_plant": True,
+            "confidence_level": "low",
+            "detected_crop_key": None,
+            "message": "Looks like " + top_name + " — not in our supported crop list. Pick a crop manually.",
+            "suggestions": suggestions,
+        }
+
+
 @app.exception_handler(HTTPException)
 async def http_exc(request, exc):
     return JSONResponse(status_code=exc.status_code, content={"error": exc.detail})
