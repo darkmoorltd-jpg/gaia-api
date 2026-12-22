@@ -12,18 +12,18 @@ from typing import Optional
 from datetime import datetime
 
 from app.services.auth import verify_supabase_token
-from app.services.recommendations import get_recommendations
-from app.services.model_registry import ModelRegistry
 from app.services.scan_service import deduct_scan
-from app.services.l4_graphrag import build_l4_candidate_pack
-from app.schemas.diagnosis import DiagnosisResponse
+from app.services.deepseek_vision import run_l5_differential, l5_stats
+from app.services.l4_graphrag import build_candidate_pack
+from app.schemas.diagnosis import DiagnosisResponse, PredictionItem
+
+# ---- routers (unchanged) ----
 from app.routers.voice import router as voice_router
 from app.routers.farming_calendar import router as farming_calendar_router
 from app.routers.chat import router as chat_router
 from app.routers.rag import router as rag_router
 from app.routers.tts import router as tts_router
 from app.routers.agent import router as agent_router
-from app.routers.identity import router as identity_router
 from app.routers.eudr import router as eudr_router
 from app.routers.logistics import router as logistics_router
 from app.routers.clinical import router as clinical_router
@@ -49,36 +49,31 @@ from app.routers.ndfr import router as ndfr_router
 from app.routers.state_import import router as state_import_router
 from app.routers.ndfr_claim import router as ndfr_claim_router
 from app.routers.messaging import router as messaging_router
-from app.routers.knowledge import router as knowledge_router
-from app.routers.nin import router as nin_router
 
-registry = None
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://pxvtvuwlpzwlkdoxjrep.supabase.co")
+SUPABASE_SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
+HEADERS = {
+    "apikey": SUPABASE_SERVICE_KEY,
+    "Authorization": "Bearer " + SUPABASE_SERVICE_KEY,
+    "Content-Type": "application/json",
+}
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global registry
-    print("GAIA API starting...", flush=True)
-    try:
-        registry = ModelRegistry()
-        print("Registry ready", flush=True)
-    except Exception as e:
-        print("Registry failed:", e, flush=True)
-        registry = None
+    print("GAIA API starting — L4+L5 engine (no local models)", flush=True)
     yield
     print("GAIA API shutting down", flush=True)
 
 
-app = FastAPI(title="GAIA Model API", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="GAIA Model API", version="2.0.0", lifespan=lifespan)
 
-app.include_router(identity_router)
-app.include_router(agent_router)
 app.include_router(voice_router)
-app.include_router(nin_router)
 app.include_router(farming_calendar_router)
 app.include_router(chat_router)
 app.include_router(rag_router)
 app.include_router(tts_router)
+app.include_router(agent_router)
 app.include_router(eudr_router)
 app.include_router(logistics_router)
 app.include_router(clinical_router)
@@ -104,7 +99,6 @@ app.include_router(ndfr_router)
 app.include_router(state_import_router)
 app.include_router(ndfr_claim_router)
 app.include_router(messaging_router)
-app.include_router(knowledge_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -116,7 +110,7 @@ app.add_middleware(
 
 
 # ============================================================
-# L1 QUALITY GATE — Laplacian variance + exposure
+# L1 QUALITY GATE
 # ============================================================
 def compute_quality(img: Image.Image) -> dict:
     work = img.copy()
@@ -131,8 +125,8 @@ def compute_quality(img: Image.Image) -> dict:
     w, h = img.size
     too_small = min(w, h) < 200
     issues = []
-    if sharpness < 30: issues.append("Image is too blurry")
-    elif sharpness < 60: issues.append("Image may be slightly soft")
+    if sharpness < 25: issues.append("Image is too blurry")
+    elif sharpness < 50: issues.append("Image may be slightly soft")
     if mean < 25: issues.append("Image is too dark")
     elif mean > 235: issues.append("Image is overexposed")
     if too_small: issues.append(f"Image resolution too low ({w}x{h})")
@@ -251,18 +245,18 @@ def fetch_prior_multipliers(region_code: Optional[str], crop_hint: Optional[str]
     return multipliers
 
 
-def apply_l3_priors(preds, crop_hint: Optional[str], multipliers: dict) -> list:
-    adjusted = []
+def apply_l3_priors(predictions: list, crop_hint: Optional[str], multipliers: dict) -> list:
+    if not multipliers:
+        return predictions
     crop_key = (crop_hint or "").lower()
-    for p in preds:
-        label = p.label if hasattr(p, "label") else p["label"]
-        raw_conf = float(p.confidence if hasattr(p, "confidence") else p["confidence"])
+    adjusted = []
+    for p in predictions:
+        label = p.get("label", "")
+        conf = float(p.get("confidence", 0))
         mult = multipliers.get(crop_key + ":" + label.lower(), 1.0)
         adjusted.append({
             "label": label,
-            "confidence": round(min(raw_conf * mult, 99.9), 2),
-            "raw_confidence": round(raw_conf, 2),
-            "prior_boost": round(mult, 2),
+            "confidence": round(min(conf * mult, 99.9), 2),
         })
     total = sum(p["confidence"] for p in adjusted)
     if total > 0:
@@ -272,220 +266,28 @@ def apply_l3_priors(preds, crop_hint: Optional[str], multipliers: dict) -> list:
     return adjusted
 
 
-
+# ============================================================
+# HEALTH
+# ============================================================
 @app.get("/health")
 async def health():
     return {
         "ok": True,
-        "version": "1.0.0",
-        "models_loaded": list(registry.loaded_keys()) if registry else [],
+        "version": "2.0.0",
+        "engine": "L4-GraphRAG + L5-DeepSeek (no local models)",
         "env": {
-            "SUPABASE_URL": bool(os.environ.get("SUPABASE_URL", "https://pxvtvuwlpzwlkdoxjrep.supabase.co")),
+            "SUPABASE_URL": bool(os.environ.get("SUPABASE_URL")),
             "SUPABASE_SERVICE_KEY": bool(os.environ.get("SUPABASE_SERVICE_KEY")),
-            "GROQ_API_KEY": bool(os.environ.get("GROQ_API_KEY")),
-            "SUPABASE_JWT_SECRET": bool(os.environ.get("SUPABASE_JWT_SECRET")),
+            "DEEPSEEK_API_KEY": bool(os.environ.get("DEEPSEEK_API_KEY")),
+            "PLANTNET_API_KEY": bool(os.environ.get("PLANTNET_API_KEY")),
         },
+        "l5_stats": l5_stats(),
     }
 
 
-@app.get("/models")
-async def list_models():
-    if not registry:
-        raise HTTPException(503, "Registry not ready")
-    return {"models": registry.list_models()}
-
-
-@app.post("/diagnose", response_model=DiagnosisResponse)
-async def diagnose(
-    image: UploadFile = File(...),
-    model: str = Form(...),
-    authorization: str = Header(None),
-    growth_stage: Optional[str] = Form(None),
-    view_tag: Optional[str] = Form(None),
-    crop_hint: Optional[str] = Form(None),
-    region_code: Optional[str] = Form(None),
-):
-    """
-    VISION-FIRST DIAGNOSIS — L4 RAG + L5 DeepSeek Vision.
-    No local PyTorch/ONNX models. All inference happens in DeepSeek.
-    """
-    # ---- 1. Auth ----
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(401, "Missing Bearer token")
-    token = authorization.split(" ", 1)[1]
-    try:
-        user = verify_supabase_token(token)
-    except Exception as e:
-        raise HTTPException(401, "Invalid token: " + str(e))
-    user_id = user["sub"]
-
-    # ---- 2. Load image ----
-    contents = await image.read()
-    if len(contents) > 15 * 1024 * 1024:
-        raise HTTPException(413, "Image too large")
-    try:
-        img = Image.open(io.BytesIO(contents)).convert("RGB")
-    except Exception:
-        raise HTTPException(400, "Invalid image")
-
-    # ---- 3. Server-side L1 quality gate (defense in depth) ----
-    qc = compute_quality(img)
-    if not qc["ok"]:
-        raise HTTPException(422, qc.get("reason") or "Image quality too low")
-
-    # ---- 4. Deduct scan (atomic — must succeed before expensive calls) ----
-    try:
-        remaining = deduct_scan(user_id, cost=1)
-    except Exception as e:
-        raise HTTPException(402, "Insufficient scans: " + str(e))
-
-    # helper to refund on any downstream failure
-    def _refund():
-        try:
-            deduct_scan(user_id, cost=-1)
-        except Exception:
-            pass
-
-    # ---- 5. Determine crop key ----
-    effective_crop = (crop_hint or model or "").lower().strip()
-    if not effective_crop:
-        _refund()
-        raise HTTPException(400, "crop_hint or model required")
-
-    # ---- 6. L4: RAG candidate retrieval ----
-    try:
-        from app.services.l4_graphrag import fetch_l4_candidates, candidates_for_l5
-        candidates = fetch_l4_candidates(
-            crop_key=effective_crop,
-            growth_stage=growth_stage,
-            view_tag=view_tag,
-            region_code=region_code,
-            max_candidates=8,
-        )
-    except Exception as e:
-        _refund()
-        raise HTTPException(500, "L4 retrieval failed: " + str(e))
-
-    if not candidates:
-        _refund()
-        raise HTTPException(
-            503,
-            "No knowledge base cards for crop '" + effective_crop +
-            "'. Seed kb_cards for this crop before diagnosing."
-        )
-
-    # ---- 7. L5: DeepSeek Vision differential ----
-    try:
-        from app.services.deepseek_vision import run_l5_differential
-        l5_candidates = candidates_for_l5(candidates)
-        l5_analysis = run_l5_differential(
-            image_bytes=contents,
-            crop_key=effective_crop,
-            growth_stage=growth_stage,
-            view_tag=view_tag,
-            region_code=region_code,
-            candidates=l5_candidates,
-        )
-    except Exception as e:
-        _refund()
-        raise HTTPException(500, "L5 vision failed: " + str(e))
-
-    if not l5_analysis:
-        _refund()
-        raise HTTPException(
-            503,
-            "Vision service unavailable. Configure DEEPSEEK_API_KEY on the API, or retry."
-        )
-
-    # ---- 8. Convert DeepSeek differential to predictions[] ----
-    card_map = {c.get("card_id"): c for c in candidates}
-    differential = l5_analysis.get("differential") or []
-
-    predictions = []
-    for d in differential:
-        card_id = d.get("card_id")
-        card = card_map.get(card_id, {})
-        label = card.get("common_name") or card_id or "Unknown"
-        score = float(d.get("match_score", 0))
-        predictions.append({
-            "label": label,
-            "confidence": round(score, 2),
-        })
-
-    predictions.sort(key=lambda p: p["confidence"], reverse=True)
-
-    if not predictions:
-        _refund()
-        raise HTTPException(503, "DeepSeek returned no candidates")
-
-    # ---- 9. L3: contextual priors (region + season + alerts) ----
-    effective_region = None
-    try:
-        effective_region = lookup_region_code(user_id, region_code)
-        if effective_region:
-            multipliers = fetch_prior_multipliers(effective_region, effective_crop)
-            if multipliers:
-                for p in predictions:
-                    key = effective_crop + ":" + p["label"].lower()
-                    mult = multipliers.get(key, 1.0)
-                    p["confidence"] = round(min(p["confidence"] * mult, 99.9), 2)
-                total = sum(p["confidence"] for p in predictions)
-                if total > 0:
-                    for p in predictions:
-                        p["confidence"] = round(p["confidence"] / total * 100, 2)
-                predictions.sort(key=lambda p: p["confidence"], reverse=True)
-    except Exception as e:
-        print(f"[l3] priors failed (non-fatal): {e}", flush=True)
-
-    # ---- 10. L2: Pl@ntNet species anchor (optional) ----
-    species_anchor = None
-    if os.environ.get("PLANTNET_API_KEY"):
-        try:
-            organ_map = {"upper_blade": "leaf", "underside_shade": "leaf",
-                         "stalk_split": "stem", "root_washed": "root"}
-            organ = organ_map.get(view_tag or "upper_blade", "leaf")
-            pn = plantnet_identify(contents, organ=organ)
-            if pn and pn.get("results"):
-                top_pn = pn["results"][0]
-                species_anchor = {
-                    "scientific_name": top_pn.get("species", {}).get("scientificNameWithoutAuthor"),
-                    "common_names": (top_pn.get("species", {}).get("commonNames") or [])[:3],
-                    "score": top_pn.get("score"),
-                }
-        except Exception as e:
-            print(f"[plantnet] anchor failed (non-fatal): {e}", flush=True)
-
-    # ---- 11. Recommendations from DeepSeek reasoning ----
-    recommendations = l5_analysis.get("reasoning") or ""
-
-    # ---- 12. Return (with pydantic fallback) ----
-    top_pred = predictions[0]
-    try:
-        return DiagnosisResponse(
-            predictions=predictions,
-            top=top_pred,
-            model="l4+l5:" + effective_crop,
-            processingMs=int(l5_analysis.get("elapsed_ms", 0)),
-            scansRemaining=remaining,
-            recommendations=recommendations,
-            species_anchor=species_anchor,
-            l5_analysis=l5_analysis,
-        )
-    except Exception as e:
-        # Fallback if schema lacks some fields
-        print(f"[diagnose] pydantic fallback: {e}", flush=True)
-        minimal = [{"label": p["label"], "confidence": p["confidence"]} for p in predictions]
-        return DiagnosisResponse(
-            predictions=minimal,
-            top=minimal[0],
-            model="l4+l5:" + effective_crop,
-            processingMs=int(l5_analysis.get("elapsed_ms", 0)),
-            scansRemaining=remaining,
-            recommendations=recommendations,
-        )
-
-
-
+# ============================================================
+# L1 ENDPOINT
+# ============================================================
 @app.post("/quality-check")
 async def quality_check(
     image: UploadFile = File(...),
@@ -508,11 +310,8 @@ async def quality_check(
     return compute_quality(img)
 
 
-
-
 # ============================================================
-# L2 GATE — /identify-crop
-# Runs BEFORE /diagnose. Returns crop_key if confident.
+# L2 ENDPOINT
 # ============================================================
 @app.post("/identify-crop")
 async def identify_crop(
@@ -520,11 +319,6 @@ async def identify_crop(
     organ: str = Form("auto"),
     authorization: str = Header(None),
 ):
-    """
-    L2 GATE — called BEFORE /diagnose.
-    Checks: is this a plant? Is it a supported crop? Which crop?
-    Returns crop_key if confident, suggestions if ambiguous.
-    """
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(401, "Missing Bearer token")
     token = authorization.split(" ", 1)[1]
@@ -541,27 +335,18 @@ async def identify_crop(
     if not api_key:
         raise HTTPException(503, "PLANTNET_API_KEY not configured")
 
-    # Call Pl@ntNet
     pn = plantnet_identify(contents, organ=organ)
-
     if pn is None:
-        return {
-            "ok": False,
-            "is_plant": False,
-            "reason": "identify_service_failed",
-            "message": "Could not reach species ID service. Try again or select crop manually.",
-        }
+        return {"ok": False, "is_plant": False,
+                "reason": "identify_service_failed",
+                "message": "Could not reach species ID service."}
 
     results = pn.get("results") or []
     if not results:
-        return {
-            "ok": False,
-            "is_plant": False,
-            "reason": "not_a_plant",
-            "message": "No plant detected. Point the camera at a leaf or stem.",
-        }
+        return {"ok": False, "is_plant": False,
+                "reason": "not_a_plant",
+                "message": "No plant detected."}
 
-    # Match each Pl@ntNet result against kb_crops
     suggestions = []
     for r in results[:5]:
         species = r.get("species", {})
@@ -569,34 +354,27 @@ async def identify_crop(
         gbif_id = (species.get("gbif") or {}).get("id")
         common = species.get("commonNames") or []
         score = float(r.get("score") or 0)
-
         crop = None
         try:
-            # GBIF taxon ID match (most reliable)
             if gbif_id:
                 resp = http_requests.get(
-                    SUPABASE_URL + "/rest/v1/kb_crops",
-                    headers=HEADERS,
+                    SUPABASE_URL + "/rest/v1/kb_crops", headers=HEADERS,
                     params={"gbif_taxon_id": "eq." + str(gbif_id), "select": "*", "limit": 1},
                     timeout=3,
                 )
                 if resp.status_code == 200 and resp.json():
                     crop = resp.json()[0]
-
-            # Fallback: scientific name first-word match
             if not crop and sci:
                 genus = sci.split(" ")[0]
                 resp = http_requests.get(
-                    SUPABASE_URL + "/rest/v1/kb_crops",
-                    headers=HEADERS,
+                    SUPABASE_URL + "/rest/v1/kb_crops", headers=HEADERS,
                     params={"scientific_name": "ilike." + genus + "%", "select": "*", "limit": 1},
                     timeout=3,
                 )
                 if resp.status_code == 200 and resp.json():
                     crop = resp.json()[0]
-        except Exception as e:
-            print(f"[identify-crop] kb lookup failed: {e}", flush=True)
-
+        except Exception:
+            pass
         suggestions.append({
             "crop_key": crop["crop_key"] if crop else None,
             "scientific_name": sci,
@@ -606,39 +384,205 @@ async def identify_crop(
         })
 
     top_supported = next((s for s in suggestions if s["supported"]), None)
-
     if top_supported and top_supported["score"] >= 0.65:
-        return {
-            "ok": True,
-            "is_plant": True,
-            "confidence_level": "high",
-            "detected_crop_key": top_supported["crop_key"],
-            "detected_crop_scientific": top_supported["scientific_name"],
-            "detected_crop_score": top_supported["score"],
-            "suggestions": suggestions,
-        }
+        return {"ok": True, "is_plant": True, "confidence_level": "high",
+                "detected_crop_key": top_supported["crop_key"],
+                "detected_crop_scientific": top_supported["scientific_name"],
+                "detected_crop_score": top_supported["score"],
+                "suggestions": suggestions}
     elif top_supported:
-        return {
-            "ok": True,
-            "is_plant": True,
-            "confidence_level": "medium",
-            "detected_crop_key": top_supported["crop_key"],
-            "detected_crop_scientific": top_supported["scientific_name"],
-            "detected_crop_score": top_supported["score"],
-            "message": "Possible match — please confirm",
-            "suggestions": suggestions,
-        }
+        return {"ok": True, "is_plant": True, "confidence_level": "medium",
+                "detected_crop_key": top_supported["crop_key"],
+                "detected_crop_scientific": top_supported["scientific_name"],
+                "detected_crop_score": top_supported["score"],
+                "message": "Possible match — please confirm",
+                "suggestions": suggestions}
     else:
-        # Plant detected but not in our kb_crops catalog
         top_name = suggestions[0]["scientific_name"] if suggestions else "unknown plant"
-        return {
-            "ok": True,
-            "is_plant": True,
-            "confidence_level": "low",
-            "detected_crop_key": None,
-            "message": "Looks like " + top_name + " — not in our supported crop list. Pick a crop manually.",
-            "suggestions": suggestions,
+        return {"ok": True, "is_plant": True, "confidence_level": "low",
+                "detected_crop_key": None,
+                "message": "Looks like " + top_name + " — not in supported crops.",
+                "suggestions": suggestions}
+
+
+# ============================================================
+# MAIN DIAGNOSE — L1→L2→L3→L4→L5 (no local model)
+# ============================================================
+@app.post("/diagnose", response_model=DiagnosisResponse)
+async def diagnose(
+    image: UploadFile = File(...),
+    model: str = Form(...),
+    authorization: str = Header(None),
+    growth_stage: Optional[str] = Form(None),
+    view_tag: Optional[str] = Form(None),
+    crop_hint: Optional[str] = Form(None),
+    region_code: Optional[str] = Form(None),
+):
+    start = time.time()
+
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Missing Bearer token")
+    token = authorization.split(" ", 1)[1]
+    try:
+        user = verify_supabase_token(token)
+    except Exception as e:
+        raise HTTPException(401, "Invalid token: " + str(e))
+    user_id = user["sub"]
+
+    contents = await image.read()
+    if len(contents) > 15 * 1024 * 1024:
+        raise HTTPException(413, "Image too large")
+    try:
+        img = Image.open(io.BytesIO(contents)).convert("RGB")
+    except Exception:
+        raise HTTPException(400, "Invalid image")
+
+    # Deduct scan BEFORE diagnosis work — money gate
+    try:
+        remaining = deduct_scan(user_id, cost=1)
+    except Exception as e:
+        raise HTTPException(402, "Insufficient scans: " + str(e))
+
+    effective_crop = (crop_hint or model or "maize").lower().strip()
+
+    try:
+        # L2: Pl@ntNet species anchor (optional enrichment)
+        species_anchor = None
+        if os.environ.get("PLANTNET_API_KEY"):
+            try:
+                organ_map = {"upper_blade": "leaf", "underside_shade": "leaf",
+                             "stalk_split": "stem", "root_washed": "root"}
+                organ = organ_map.get(view_tag or "upper_blade", "leaf")
+                pn = plantnet_identify(contents, organ=organ)
+                if pn and pn.get("results"):
+                    top_pn = pn["results"][0]
+                    species_anchor = {
+                        "scientific_name": top_pn.get("species", {}).get("scientificNameWithoutAuthor"),
+                        "common_names": (top_pn.get("species", {}).get("commonNames") or [])[:3],
+                        "score": top_pn.get("score"),
+                    }
+            except Exception as e:
+                print(f"[l2] failed: {e}", flush=True)
+
+        # L4: Vector + GraphRAG candidate pack
+        l4_pack = None
+        try:
+            l4_pack = build_candidate_pack(
+                crop_key=effective_crop,
+                growth_stage=growth_stage,
+                view_tag=view_tag or "upper_blade",
+                region_code=region_code,
+                limit=8,
+            )
+            print(f"[l4] {l4_pack.get('candidate_count', 0)} candidates for {effective_crop}", flush=True)
+        except Exception as e:
+            print(f"[l4] failed: {e}", flush=True)
+            l4_pack = {"candidates": [], "crop_key": effective_crop}
+
+        candidates = l4_pack.get("candidates", [])
+        if not candidates:
+            candidates = [{
+                "card_id": f"{effective_crop}:unknown",
+                "common_name": "Unknown condition",
+                "category": "unknown",
+                "discriminators": {"for_traits": [], "against_traits": []},
+            }]
+
+        # L5: DeepSeek Vision differential
+        l5_analysis = None
+        try:
+            l5_analysis = run_l5_differential(
+                image_bytes=contents,
+                crop_key=effective_crop,
+                growth_stage=growth_stage,
+                view_tag=view_tag,
+                region_code=region_code,
+                candidates=candidates,
+                species_anchor=species_anchor,
+            )
+            if l5_analysis:
+                print(f"[l5] best={l5_analysis.get('best_candidate_id')} delta={l5_analysis.get('confidence_delta', 0)}", flush=True)
+        except Exception as e:
+            print(f"[l5] failed: {e}", flush=True)
+
+        # Build predictions from L5 (or L4 fallback)
+        predictions = []
+        if l5_analysis and l5_analysis.get("differential"):
+            card_by_id = {c["card_id"]: c for c in candidates}
+            for d in sorted(l5_analysis["differential"], key=lambda x: x.get("match_score", 0), reverse=True):
+                card = card_by_id.get(d["card_id"], {})
+                predictions.append({
+                    "label": card.get("common_name", d["card_id"]),
+                    "confidence": float(d.get("match_score", 0)),
+                })
+        elif candidates:
+            for c in candidates[:5]:
+                score_pct = round(float(c.get("score", 0)) * 60, 2)  # lower confidence — no L5
+                predictions.append({
+                    "label": c.get("common_name", c.get("card_id", "Unknown")),
+                    "confidence": score_pct,
+                })
+
+        if not predictions:
+            predictions = [{"label": "Unknown", "confidence": 0}]
+
+        # L3: contextual priors — boost/suppress by region
+        try:
+            eff_region = lookup_region_code(user_id, region_code)
+            l3_mult = fetch_prior_multipliers(eff_region, effective_crop) if eff_region else {}
+            if l3_mult:
+                predictions = apply_l3_priors(predictions, effective_crop, l3_mult)
+                print(f"[l3] applied {len(l3_mult)} priors for {eff_region}", flush=True)
+        except Exception as e:
+            print(f"[l3] failed: {e}", flush=True)
+
+        # Recommendations from L5 reasoning (falls back to L4 card info)
+        recommendations = None
+        if l5_analysis and l5_analysis.get("reasoning"):
+            recommendations = l5_analysis["reasoning"]
+        elif candidates:
+            top_card = candidates[0]
+            parts = []
+            if top_card.get("common_name"):
+                parts.append(f"**{top_card['common_name']}**")
+            if top_card.get("causal_agent"):
+                parts.append(f"Caused by: {top_card['causal_agent']}")
+            if top_card.get("category"):
+                parts.append(f"Category: {top_card['category']}")
+            recommendations = "\n\n".join(parts) if parts else None
+
+    except Exception as e:
+        # Refund on unexpected error — don't charge for failures
+        try:
+            deduct_scan(user_id, cost=-1)
+        except Exception:
+            pass
+        raise HTTPException(500, "Diagnosis failed: " + str(e))
+
+    elapsed = int((time.time() - start) * 1000)
+
+    # Assemble response
+    try:
+        prediction_items = [PredictionItem(**p) for p in predictions]
+        response_kwargs = {
+            "predictions": prediction_items,
+            "top": prediction_items[0],
+            "model": f"L4+L5·{effective_crop}",
+            "processingMs": elapsed,
+            "scansRemaining": remaining,
+            "recommendations": recommendations,
         }
+        try:
+            return DiagnosisResponse(
+                **response_kwargs,
+                species_anchor=species_anchor,
+                l5_analysis=l5_analysis,
+            )
+        except TypeError:
+            # Schema doesn't have l5_analysis/species_anchor
+            return DiagnosisResponse(**response_kwargs)
+    except Exception as e:
+        raise HTTPException(500, f"Response error: {e}")
 
 
 @app.exception_handler(HTTPException)
