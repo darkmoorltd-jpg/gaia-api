@@ -5,6 +5,14 @@ from typing import List, Optional
 class Prediction(BaseModel):
     label: str
     confidence: float
+    # L3 contextual priors — populated when region priors apply
+    raw_confidence: Optional[float] = None
+    prior_boost: Optional[float] = None
+
+
+# Alias — L4/L5 code imports `PredictionItem`; original code uses `Prediction`.
+# Both resolve to the same class so existing instantiation and new L3 dicts both work.
+PredictionItem = Prediction
 
 
 class DiagnosisResponse(BaseModel):
@@ -17,6 +25,7 @@ class DiagnosisResponse(BaseModel):
     top_class_index: int = 0
     recommendations: Optional[str] = None
 
-    species_anchor: Optional[dict] = None
-    l4_candidate_pack: Optional[dict] = None
-    l5_analysis: Optional[dict] = None
+    # Cascade layers — each populated independently; all optional
+    species_anchor: Optional[dict] = None       # L2 Pl@ntNet
+    l4_candidate_pack: Optional[dict] = None    # L4 Vector + GraphRAG
+    l5_analysis: Optional[dict] = None          # L5 DeepSeek differential
