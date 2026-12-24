@@ -1,7 +1,7 @@
 import os
 import time
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, File, UploadFile, Form, HTTPException, Header
+from fastapi import FastAPI, File, UploadFile, Form, HTTPException, Header, Query, Body
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from PIL import Image, ImageFilter
@@ -49,6 +49,7 @@ from app.routers.ndfr import router as ndfr_router
 from app.routers.state_import import router as state_import_router
 from app.routers.ndfr_claim import router as ndfr_claim_router
 from app.routers.messaging import router as messaging_router
+import re
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://pxvtvuwlpzwlkdoxjrep.supabase.co")
 SUPABASE_SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
@@ -584,6 +585,401 @@ async def diagnose(
     except Exception as e:
         raise HTTPException(500, f"Response error: {e}")
 
+
+# ============================================================
+# WEED IDENTIFICATION + ACTION PLAN + REGIONAL PRESSURE
+# ============================================================
+
+@app.post("/identify-weed")
+async def identify_weed(
+    image: UploadFile = File(...),
+    crop_key: str = Form(...),
+    view_tag: Optional[str] = Form("upper_blade"),
+    region_code: Optional[str] = Form(None),
+    authorization: str = Header(None),
+):
+    """L1 quality gate + L2 Pl@ntNet species ID + weed KB match + volunteer check."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Missing Bearer token")
+    token = authorization.split(" ", 1)[1]
+    try:
+        user = verify_supabase_token(token)
+    except Exception as e:
+        raise HTTPException(401, "Invalid token: " + str(e))
+    user_id = user["sub"]
+
+    # L1: quality gate
+    contents = await image.read()
+    if len(contents) > 15 * 1024 * 1024:
+        raise HTTPException(413, "Image too large")
+    try:
+        img = Image.open(io.BytesIO(contents)).convert("RGB")
+    except Exception:
+        raise HTTPException(400, "Invalid image")
+
+    quality = compute_quality(img)
+    if not quality["ok"]:
+        return {
+            "ok": False,
+            "stage": "L1_quality_failed",
+            "quality": quality,
+            "reason": quality["reason"],
+            "message": "Photo did not pass quality check. Retake in daylight.",
+        }
+
+    # Deduct scan on L1 pass (block bad photos from consuming credits)
+    try:
+        remaining = deduct_scan(user_id, cost=1)
+    except Exception as e:
+        raise HTTPException(402, "Insufficient scans: " + str(e))
+
+    # L2: Pl@ntNet species anchor
+    species_anchor = None
+    is_weed = None
+    is_volunteer = False
+    volunteer_of = None
+    weed_match = None
+    confidence = 0.0
+    message = "Species not recognized — retake photo closer to the leaf"
+
+    if os.environ.get("PLANTNET_API_KEY"):
+        organ_map = {"upper_blade": "leaf", "underside_shade": "leaf",
+                     "stalk_split": "stem", "root_washed": "root"}
+        organ = organ_map.get(view_tag or "upper_blade", "leaf")
+        pn = plantnet_identify(contents, organ=organ)
+        if pn and pn.get("results"):
+            top = pn["results"][0]
+            sci = (top.get("species", {}).get("scientificNameWithoutAuthor") or "").strip()
+            species_anchor = {
+                "scientific_name": sci,
+                "common_names": top.get("species", {}).get("commonNames", [])[:3],
+                "score": top.get("score"),
+            }
+            confidence = float(top.get("score") or 0)
+
+            if sci:
+                genus = sci.split(" ")[0]
+                r = http_requests.get(
+                    f"{SUPABASE_URL}/rest/v1/kb_weeds",
+                    headers=HEADERS,
+                    params={"scientific_name": "ilike." + genus + "%", "select": "*"},
+                    timeout=5,
+                )
+                if r.status_code == 200 and r.json():
+                    candidates = r.json()
+                    exact = next((c for c in candidates if c["scientific_name"].lower() == sci.lower()), None)
+                    if exact:
+                        weed_match = exact
+                        is_weed = True
+                        message = "Weed identified: " + exact["common_name"]
+                    else:
+                        weed_match = candidates[0]
+                        is_weed = True
+                        confidence = confidence * 0.5
+                        message = "Possible " + candidates[0]["common_name"] + " — species uncertain, verify visually"
+
+            # Volunteer check — is the "weed" actually a crop seedling?
+            if not is_weed:
+                r2 = http_requests.get(
+                    f"{SUPABASE_URL}/rest/v1/kb_crops",
+                    headers=HEADERS,
+                    params={"crop_key": "eq." + crop_key, "select": "scientific_name,common_name"},
+                    timeout=5,
+                )
+                if r2.status_code == 200 and r2.json():
+                    crop_sci = (r2.json()[0].get("scientific_name") or "").lower()
+                    if sci and crop_sci and sci.lower().startswith(crop_sci.split(" ")[0]):
+                        is_volunteer = True
+                        is_weed = False
+                        volunteer_of = crop_key
+                        message = "This is a " + crop_key + " volunteer — not a weed. Use Crops tab for disease diagnosis."
+    else:
+        message = "Plant ID not configured — species check unavailable"
+
+    return {
+        "ok": True,
+        "remaining_scans": remaining,
+        "quality": quality,
+        "species_anchor": species_anchor,
+        "is_weed": is_weed,
+        "is_volunteer": is_volunteer,
+        "volunteer_of_crop": volunteer_of,
+        "weed": weed_match,
+        "confidence": round(confidence, 3),
+        "message": message,
+    }
+
+
+@app.post("/weed-action-plan")
+async def weed_action_plan(
+    payload: dict = Body(...),
+    authorization: str = Header(None),
+):
+    """L3+L4 — herbicide recommendation with resistance warnings + seedbank strategy."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Missing Bearer token")
+    token = authorization.split(" ", 1)[1]
+    try:
+        verify_supabase_token(token)
+    except Exception as e:
+        raise HTTPException(401, "Invalid token: " + str(e))
+
+    weed_key = payload.get("weed_key")
+    crop_key = payload.get("crop_key")
+    growth_stage = payload.get("growth_stage", "4leaf")
+    region_code = payload.get("region_code")
+    plot_hectares = float(payload.get("plot_hectares", 0.4))
+    density = payload.get("density_plants_m2")
+
+    if not weed_key or not crop_key:
+        raise HTTPException(400, "weed_key and crop_key required")
+
+    # Fetch weed
+    weed = None
+    r = http_requests.get(
+        f"{SUPABASE_URL}/rest/v1/kb_weeds",
+        headers=HEADERS,
+        params={"weed_key": "eq." + weed_key, "select": "*"},
+        timeout=5,
+    )
+    if r.status_code == 200 and r.json():
+        weed = r.json()[0]
+
+    # Fetch crop×weed relevance (threshold)
+    relevance = None
+    r = http_requests.get(
+        f"{SUPABASE_URL}/rest/v1/kb_weed_crop_relevance",
+        headers=HEADERS,
+        params={"weed_key": "eq." + weed_key, "crop_key": "eq." + crop_key, "select": "*"},
+        timeout=5,
+    )
+    if r.status_code == 200 and r.json():
+        relevance = r.json()[0]
+
+    # Fetch all herbicides (table is small — filter in Python)
+    r = http_requests.get(
+        f"{SUPABASE_URL}/rest/v1/kb_herbicides",
+        headers=HEADERS,
+        params={"select": "*"},
+        timeout=5,
+    )
+    all_herbs = r.json() if r.status_code == 200 else []
+
+    # Parse stage numeric from "4leaf" or "4"
+    stage_num = 4
+    if isinstance(growth_stage, str):
+        m = re.search(r"(\d+)", growth_stage)
+        if m:
+            stage_num = int(m.group(1))
+    elif isinstance(growth_stage, int):
+        stage_num = growth_stage
+
+    # Filter: crop-approved AND weed-targeted AND stage-appropriate
+    matching = []
+    for h in all_herbs:
+        crop_ok = (not h.get("crop_approval")) or (crop_key in h.get("crop_approval", []))
+        weed_ok = ("*" in h.get("weed_targets", [])) or (weed_key in h.get("weed_targets", []))
+        stage_ok = (h.get("stage_min") or 0) <= stage_num <= (h.get("stage_max") or 99)
+        if crop_ok and weed_ok and stage_ok:
+            matching.append(h)
+
+    # Prefer targeted (in weed_targets) over wildcard '*', cheaper first
+    matching.sort(key=lambda h: (weed_key not in h.get("weed_targets", []),
+                                 h.get("cost_ngn_per_ha") or 99999))
+
+    # Resistance records for this weed
+    resistance = []
+    r = http_requests.get(
+        f"{SUPABASE_URL}/rest/v1/kb_herbicide_resistance",
+        headers=HEADERS,
+        params={"weed_key": "eq." + weed_key, "select": "*"},
+        timeout=5,
+    )
+    if r.status_code == 200:
+        resistance = r.json()
+
+    # Build recommended list with per-plot cost + region resistance flags
+    recommended = []
+    for h in matching[:6]:
+        moa = h.get("moa_group")
+        in_region = any(
+            (x.get("moa_group") == moa and x.get("region_code") == region_code
+             and x.get("severity") in ("confirmed", "widespread"))
+            for x in resistance
+        ) if region_code else False
+        cost_plot = (h.get("cost_ngn_per_ha") or 0) * plot_hectares
+        rate_plot = (h.get("rate_per_ha") or 0) * plot_hectares
+        recommended.append({
+            "herbicide_key": h["herbicide_key"],
+            "active_ingredient": h["active_ingredient"],
+            "brand_names": h.get("brand_names", []),
+            "moa_group": moa,
+            "moa_name": h.get("moa_name"),
+            "rate_per_ha": h.get("rate_per_ha"),
+            "rate_unit": h.get("rate_unit"),
+            "rate_for_plot": round(rate_plot, 3),
+            "cost_plot_ngn": round(cost_plot),
+            "pre_harvest_interval_days": h.get("pre_harvest_interval_days"),
+            "rotation_restriction": h.get("rotation_restriction"),
+            "resistance_warning": bool(h.get("resistance_warning") or in_region),
+            "resistance_in_region": in_region,
+            "notes": h.get("notes"),
+        })
+
+    # Region-specific resistance warnings
+    resistance_warnings = []
+    for x in resistance:
+        if region_code and x.get("region_code") == region_code and x.get("severity") in ("confirmed", "widespread"):
+            resistance_warnings.append({
+                "moa_group": x["moa_group"],
+                "region_code": x["region_code"],
+                "confirmed_year": x.get("confirmed_year"),
+                "severity": x["severity"],
+                "message": "Resistance to MOA group " + str(x["moa_group"]) + " confirmed in " + str(x["region_code"]) + " (" + str(x.get("confirmed_year")) + "). Avoid this class.",
+            })
+
+    # Action window — days remaining before weed outgrows vulnerability stage
+    vuln_stages = (weed or {}).get("growth_stage_vuln", []) or []
+    stage_nums = []
+    for s in vuln_stages:
+        m = re.search(r"(\d+)", str(s))
+        if m:
+            stage_nums.append(int(m.group(1)))
+    max_vuln = max(stage_nums) if stage_nums else 99
+
+    if stage_num > max_vuln:
+        action_window_days = 0
+        action_status = "too_late"
+        action_note = "Weed past optimal stage (" + str(max_vuln) + "-leaf). Consider hand-pulling or next-season planning."
+    else:
+        stages_left = max_vuln - stage_num
+        action_window_days = max(1, stages_left * 7)
+        action_status = "urgent" if action_window_days <= 7 else "ok"
+        action_note = str(action_window_days) + " days until herbicide window closes"
+
+    # Economic threshold decision
+    threshold_info = None
+    if relevance:
+        threshold_info = {
+            "threshold_plants_m2": relevance.get("economic_threshold"),
+            "yield_loss_per_plant_pct": relevance.get("yield_loss_per_plant_pct"),
+        }
+        if density is not None and relevance.get("economic_threshold"):
+            thresh = float(relevance["economic_threshold"])
+            if density >= thresh:
+                threshold_info["action_decision"] = "TREAT NOW — above threshold"
+            elif density >= thresh * 0.5:
+                threshold_info["action_decision"] = "MONITOR — approaching threshold"
+            else:
+                threshold_info["action_decision"] = "BELOW THRESHOLD — monitor"
+
+    # Non-chemical alternatives
+    if weed and weed.get("habit") == "parasitic":
+        alternatives = [
+            {"method": "Hand-pulling", "detail": "Pull before flowering. Works for small infestations.", "cost": "Free"},
+            {"method": "Crop rotation", "detail": "Rotate to non-host crop (legume) — reduces seedbank.", "cost": "Long-term savings"},
+            {"method": "Organic matter", "detail": "Apply compost — parasitic weeds prefer low-fertility soils.", "cost": "Moderate"},
+        ]
+    else:
+        alternatives = [
+            {"method": "Hand-weeding", "detail": "Effective at 2-4 leaf stage before weeds compete.", "cost": "Free / labor"},
+            {"method": "Mulching", "detail": "Suppresses seed germination — best pre-emergence.", "cost": "Low"},
+            {"method": "Crop rotation", "detail": "Breaks weed cycle — rotate with non-host crop.", "cost": "Long-term savings"},
+        ]
+
+    # Next-season plan (seedbank strategy)
+    next_season = None
+    if weed and weed.get("habit") == "parasitic":
+        next_season = {
+            "title": "Pre-emergence strategy for " + weed["common_name"],
+            "steps": [
+                "Apply S-metolachlor 1.5 L/ha at planting — controls germinating seeds",
+                "Add 2-4 t/ha organic matter before planting — reduces seedbank",
+                "Rotate to soybean or cowpea one season — parasite cannot complete cycle",
+                "Seedbank reduction after 2 seasons: ~65%",
+            ],
+        }
+    elif recommended:
+        top = recommended[0]
+        next_season = {
+            "title": "Pre-emergence plan for next season",
+            "steps": [
+                "Apply " + top["active_ingredient"] + " BEFORE weeds emerge",
+                "Rotate MOA group (currently " + str(top["moa_group"]) + ") to avoid resistance",
+                "Rotation restriction: " + (top.get("rotation_restriction") or "none"),
+            ],
+        }
+
+    return {
+        "ok": True,
+        "weed": weed,
+        "crop_key": crop_key,
+        "growth_stage": growth_stage,
+        "region_code": region_code,
+        "action_status": action_status,
+        "action_window_days": action_window_days,
+        "action_note": action_note,
+        "recommended": recommended[:3],
+        "alternatives": alternatives,
+        "resistance_warnings": resistance_warnings,
+        "threshold_info": threshold_info,
+        "next_season": next_season,
+    }
+
+
+@app.get("/weed-pressure")
+async def weed_pressure(
+    region_code: str = Query(...),
+    crop_key: str = Query(...),
+    authorization: str = Header(None),
+):
+    """L3 — top weeds for this region and crop (filtered to current month)."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Missing Bearer token")
+    token = authorization.split(" ", 1)[1]
+    try:
+        verify_supabase_token(token)
+    except Exception as e:
+        raise HTTPException(401, "Invalid token: " + str(e))
+
+    r = http_requests.get(
+        f"{SUPABASE_URL}/rest/v1/region_weed_priors",
+        headers=HEADERS,
+        params={"region_code": "eq." + region_code, "crop_key": "eq." + crop_key, "select": "*"},
+        timeout=5,
+    )
+    priors = r.json() if r.status_code == 200 else []
+
+    current_month = datetime.utcnow().month
+    active = [p for p in priors if not p.get("months") or current_month in p["months"]]
+    active.sort(key=lambda x: x.get("weight", 1.0), reverse=True)
+
+    enriched = []
+    for p in active[:10]:
+        wk = p["weed_key"]
+        r2 = http_requests.get(
+            f"{SUPABASE_URL}/rest/v1/kb_weeds",
+            headers=HEADERS,
+            params={"weed_key": "eq." + wk, "select": "common_name,scientific_name,habit,resistance_risk"},
+            timeout=5,
+        )
+        info = r2.json()[0] if r2.status_code == 200 and r2.json() else {}
+        enriched.append({
+            **p,
+            "common_name": info.get("common_name"),
+            "scientific_name": info.get("scientific_name"),
+            "habit": info.get("habit"),
+            "resistance_risk": info.get("resistance_risk"),
+        })
+
+    return {
+        "ok": True,
+        "region_code": region_code,
+        "crop_key": crop_key,
+        "current_month": current_month,
+        "total_active": len(active),
+        "top_weeds": enriched,
+    }
 
 @app.exception_handler(HTTPException)
 async def http_exc(request, exc):
