@@ -1,0 +1,608 @@
+from fastapi import APIRouter, File, UploadFile, Form, Header, HTTPException
+from typing import Optional
+import os, io, time, json, uuid
+import requests as http_requests
+from PIL import Image, ImageFilter
+import numpy as np
+
+from app.services.auth import verify_supabase_token
+
+router = APIRouter()
+
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://pxvtvuwlpzwlkdoxjrep.supabase.co")
+SUPABASE_SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
+HEADERS = {
+    "apikey": SUPABASE_SERVICE_KEY,
+    "Authorization": "Bearer " + SUPABASE_SERVICE_KEY,
+    "Content-Type": "application/json",
+    "Prefer": "return=representation",
+}
+
+
+# ═══════════════════════════════════════════════════════════════
+# L1 — quality gate
+# ═══════════════════════════════════════════════════════════════
+def compute_quality(img: Image.Image) -> dict:
+    work = img.copy()
+    work.thumbnail((512, 512))
+    gray = work.convert("L")
+    arr = np.array(gray, dtype=np.float32)
+    edges = gray.filter(ImageFilter.FIND_EDGES)
+    sharpness = float(np.array(edges, dtype=np.float32).var())
+    mean = float(arr.mean())
+    w, h = img.size
+    issues, coaching = [], []
+    if sharpness < 30:
+        issues.append("Image is too blurry")
+        coaching.append("Hold steady and tap the screen to focus")
+    elif sharpness < 60:
+        issues.append("Image may be slightly soft")
+    if mean < 25:
+        issues.append("Image is too dark")
+        coaching.append("Move to shade or wait for daylight")
+    elif mean > 235:
+        issues.append("Image is overexposed")
+        coaching.append("Avoid harsh midday sun")
+    if min(w, h) < 200:
+        issues.append(f"Resolution too low ({w}x{h})")
+    return {
+        "ok": len(issues) == 0,
+        "sharpness": round(sharpness, 1),
+        "exposure_mean": round(mean, 1),
+        "width": w, "height": h,
+        "issues": issues, "coaching": coaching,
+        "reason": issues[0] if issues else None,
+    }
+
+
+# ═══════════════════════════════════════════════════════════════
+# Pl@ntNet
+# ═══════════════════════════════════════════════════════════════
+def plantnet_identify(image_bytes: bytes, organ: str = "auto") -> Optional[dict]:
+    api_key = os.environ.get("PLANTNET_API_KEY")
+    if not api_key:
+        return None
+    try:
+        r = http_requests.post(
+            "https://my-api.plantnet.org/v2/identify/all",
+            params={"api-key": api_key, "nb-results": 5},
+            files={"images": ("img.jpg", image_bytes, "image/jpeg")},
+            data={"organs": organ},
+            timeout=15,
+        )
+        if r.status_code != 200:
+            print(f"[weed] plantnet HTTP {r.status_code}: {r.text[:120]}", flush=True)
+            return None
+        return r.json()
+    except Exception as e:
+        print(f"[weed] plantnet failed: {e}", flush=True)
+        return None
+
+
+# ═══════════════════════════════════════════════════════════════
+# Supabase helpers
+# ═══════════════════════════════════════════════════════════════
+def supa_get(table: str, params: dict, timeout: int = 10) -> list:
+    try:
+        r = http_requests.get(f"{SUPABASE_URL}/rest/v1/{table}", headers=HEADERS,
+                              params=params, timeout=timeout)
+        if r.status_code == 200:
+            return r.json()
+    except Exception as e:
+        print(f"[weed] supabase GET {table} failed: {e}", flush=True)
+    return []
+
+
+def supa_post(table: str, data: dict, timeout: int = 15) -> Optional[dict]:
+    try:
+        r = http_requests.post(f"{SUPABASE_URL}/rest/v1/{table}",
+                               headers=HEADERS, json=data, timeout=timeout)
+        if r.status_code in (200, 201) and r.json():
+            return r.json()[0] if isinstance(r.json(), list) else r.json()
+        print(f"[weed] supabase POST {table} HTTP {r.status_code}: {r.text[:200]}", flush=True)
+    except Exception as e:
+        print(f"[weed] supabase POST {table} failed: {e}", flush=True)
+    return None
+
+
+def match_species_by_scientific_name(table: str, scientific_names: list[str]) -> list[dict]:
+    if not scientific_names:
+        return []
+    quoted = ",".join('"' + s.replace('"', '\\"') + '"' for s in scientific_names)
+    return supa_get(table, {
+        "scientific_name": f"in.({quoted})",
+        "select": "id,scientific_name,common_names,family",
+    })
+
+
+def get_rag_bundle(crop_key: Optional[str], region_code: Optional[str],
+                    candidate_ids: list[str], max_species: int = 5) -> list:
+    try:
+        r = http_requests.post(
+            f"{SUPABASE_URL}/rest/v1/rpc/weedid_rag_context",
+            headers=HEADERS,
+            json={
+                "p_crop_key": crop_key,
+                "p_region_code": region_code,
+                "p_candidate_species_ids": candidate_ids if candidate_ids else None,
+                "p_max_species": max_species,
+            },
+            timeout=15,
+        )
+        if r.status_code == 200:
+            return r.json() or []
+    except Exception as e:
+        print(f"[weed] rag bundle failed: {e}", flush=True)
+    return []
+
+
+def get_crop_species_by_id(crop_species_id: str) -> Optional[dict]:
+    rows = supa_get("weedid_crop_species", {
+        "id": f"eq.{crop_species_id}",
+        "select": "id,scientific_name,common_names,family,crop_category",
+        "limit": "1",
+    })
+    return rows[0] if rows else None
+
+
+# ═══════════════════════════════════════════════════════════════
+# DeepSeek
+# ═══════════════════════════════════════════════════════════════
+def deepseek_reason(plantnet_raw: dict, rag_bundle: list,
+                    crop_species: Optional[dict], region_code: Optional[str],
+                    growth_stage: Optional[str]) -> Optional[dict]:
+    api_key = os.environ.get("DEEPSEEK_API_KEY")
+    if not api_key:
+        return None
+
+    pn_summary = []
+    for r in (plantnet_raw or {}).get("results", [])[:5]:
+        sp = r.get("species", {})
+        fam = sp.get("family")
+        pn_summary.append({
+            "scientific_name": sp.get("scientificNameWithoutAuthor"),
+            "common_names": sp.get("commonNames", [])[:3],
+            "family": fam.get("scientificNameWithoutAuthor") if isinstance(fam, dict) else fam,
+            "score": r.get("score"),
+        })
+
+    crop_label = (crop_species or {}).get("scientific_name") or "unknown"
+    system = (
+        "You are an expert agronomist specializing in weed identification in African agriculture. "
+        "Reason ONLY from the provided knowledge bundle. If evidence is weak or the crop "
+        "verification is uncertain, respond with identification_status='uncertain' or "
+        "'insufficient_data'. Never invent species, chemicals, or dosages not present in the bundle."
+    )
+    user = f"""CROP VERIFIED ON THIS LAND: {crop_label}
+REGION: {region_code or 'unknown'}
+GROWTH STAGE: {growth_stage or 'unknown'}
+
+Pl@ntNet candidates (ranked):
+{json.dumps(pn_summary, indent=2)}
+
+WeedID Brain knowledge bundle (authoritative):
+{json.dumps(rag_bundle, indent=2)[:14000]}
+
+Return ONLY valid JSON:
+{{
+  "top_species_id": "<uuid from bundle or null>",
+  "top_species_label": "<scientific_name>",
+  "confidence": <0-100>,
+  "identification_status": "confident" | "uncertain" | "insufficient_data" | "no_weed_detected",
+  "alternatives": [{{ "species_id": "<uuid>", "label": "<scientific_name>", "confidence": <0-100> }}],
+  "reasoning": "<2-4 sentences citing SPECIFIC morphological features from the bundle>",
+  "threat": {{
+    "severity": "low" | "medium" | "high" | "critical",
+    "infestation_level": "sparse" | "moderate" | "dense" | "dominant",
+    "crop_damage_potential": "<1-2 sentences specific to {crop_label}>",
+    "spread_risk": "low" | "medium" | "high",
+    "management_priority": "monitor" | "act_soon" | "urgent",
+    "threat_score": <0-100>
+  }},
+  "management": {{
+    "cultural": ["..."],
+    "mechanical": ["..."],
+    "biological": ["..."],
+    "chemical": ["<specific herbicide from bundle>"]
+  }},
+  "safety_warnings": ["..."]
+}}
+
+Rules:
+- If crop_label is NOT in a species' host_crops, do NOT select it as top.
+- If no candidate has host_crops matching crop_label, set identification_status='insufficient_data', confidence<40.
+- Cite management actions verbatim from the bundle — do not paraphrase into new chemicals or dosages."""
+
+    try:
+        r = http_requests.post(
+            "https://api.deepseek.com/v1/chat/completions",
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": "deepseek-chat",
+                "messages": [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": user},
+                ],
+                "response_format": {"type": "json_object"},
+                "temperature": 0.2,
+                "max_tokens": 2000,
+            },
+            timeout=45,
+        )
+        if r.status_code != 200:
+            print(f"[weed] deepseek HTTP {r.status_code}: {r.text[:200]}", flush=True)
+            return None
+        data = r.json()
+        if data.get("choices"):
+            try:
+                return json.loads(data["choices"][0]["message"]["content"])
+            except Exception as e:
+                print(f"[weed] deepseek json parse failed: {e}", flush=True)
+    except Exception as e:
+        print(f"[weed] deepseek failed: {e}", flush=True)
+    return None
+
+
+# ═══════════════════════════════════════════════════════════════
+# ENDPOINT 1: GET /weed/crops
+# Client calls this to populate the manual crop dropdown
+# ═══════════════════════════════════════════════════════════════
+@router.get("/weed/crops")
+async def list_crops(authorization: str = Header(None)):
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Missing Bearer token")
+    try:
+        verify_supabase_token(authorization.split(" ", 1)[1])
+    except Exception as e:
+        raise HTTPException(401, f"Invalid token: {e}")
+
+    rows = supa_get("weedid_crop_species", {
+        "select": "id,scientific_name,common_names,family,crop_category",
+        "order": "scientific_name.asc",
+        "limit": "200",
+    })
+    return {"ok": True, "crops": rows}
+
+
+# ═══════════════════════════════════════════════════════════════
+# ENDPOINT 2: POST /weed/verify-crop
+# Image-based OR manual OR both (mismatch detection)
+# ═══════════════════════════════════════════════════════════════
+@router.post("/weed/verify-crop")
+async def verify_crop(
+    image: Optional[UploadFile] = File(None),
+    declared_crop: Optional[str] = Form(None),
+    crop_species_id: Optional[str] = Form(None),
+    latitude: Optional[float] = Form(None),
+    longitude: Optional[float] = Form(None),
+    authorization: str = Header(None),
+):
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Missing Bearer token")
+    try:
+        user = verify_supabase_token(authorization.split(" ", 1)[1])
+    except Exception as e:
+        raise HTTPException(401, f"Invalid token: {e}")
+    user_id = user["sub"]
+
+    # Must have image OR declared OR crop_species_id
+    if not image and not declared_crop and not crop_species_id:
+        raise HTTPException(400, "Provide image, declared_crop, or crop_species_id")
+
+    # Resolve manual crop_species_id if given by name
+    manual_species = None
+    if crop_species_id:
+        manual_species = get_crop_species_by_id(crop_species_id)
+    elif declared_crop:
+        # Try scientific name or common name
+        rows = supa_get("weedid_crop_species", {
+            "or": f"(scientific_name.ilike.%{declared_crop}%,common_names.cs.{{{declared_crop}}})",
+            "select": "id,scientific_name,common_names,family",
+            "limit": "1",
+        })
+        if rows:
+            manual_species = rows[0]
+
+    # ── Image path: Pl@ntNet ──
+    plantnet_raw = None
+    pn_species = []
+    if image:
+        image_bytes = await image.read()
+        if len(image_bytes) > 15 * 1024 * 1024:
+            raise HTTPException(413, "Image too large")
+        try:
+            img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+        except Exception:
+            raise HTTPException(400, "Invalid image")
+        quality = compute_quality(img)
+        if not quality["ok"]:
+            raise HTTPException(422, detail={
+                "error": "quality_gate_failed",
+                "reason": quality.get("reason"),
+                "issues": quality.get("issues"),
+                "coaching": quality.get("coaching"),
+            })
+        plantnet_raw = plantnet_identify(image_bytes, organ="auto")
+        if plantnet_raw and plantnet_raw.get("results"):
+            for r in plantnet_raw["results"][:5]:
+                sci = r.get("species", {}).get("scientificNameWithoutAuthor")
+                if sci:
+                    pn_species.append(sci)
+
+    # ── Match Pl@ntNet to crop_species ──
+    pn_matches = match_species_by_scientific_name("weedid_crop_species", pn_species)
+    top_pn_match = pn_matches[0] if pn_matches else None
+
+    # ── Decide verification_status ──
+    verification_status = "unconfirmed"
+    matched_species_id = None
+    confidence = None
+
+    if image and plantnet_raw and plantnet_raw.get("results"):
+        confidence = plantnet_raw["results"][0].get("score")
+
+    if top_pn_match:
+        matched_species_id = top_pn_match["id"]
+        # If user declared and it doesn't match → mismatch
+        if manual_species and manual_species["id"] != matched_species_id:
+            verification_status = "mismatch"
+        else:
+            verification_status = "verified"
+    elif manual_species:
+        matched_species_id = manual_species["id"]
+        verification_status = "manual"
+    else:
+        verification_status = "unconfirmed"
+
+    # ── Save verification row ──
+    verification_row = supa_post("weedid_crop_verifications", {
+        "user_id": user_id,
+        "crop_species_id": matched_species_id,
+        "declared_crop": declared_crop or (manual_species or {}).get("scientific_name"),
+        "verification_status": verification_status,
+        "confidence": confidence,
+        "image_path": f"crop_verifications/{user_id}/{uuid.uuid4()}.jpg" if image else None,
+        "latitude": latitude,
+        "longitude": longitude,
+        "verification_metadata": {
+            "plantnet_raw": plantnet_raw,
+            "plantnet_candidates": pn_species,
+            "plantnet_matches": pn_matches[:3],
+            "manual_species": manual_species,
+        },
+        "verified_at": "now()",
+    })
+
+    return {
+        "ok": True,
+        "crop_verification_id": verification_row.get("id") if verification_row else None,
+        "verification_status": verification_status,
+        "crop_species_id": matched_species_id,
+        "declared_crop": declared_crop,
+        "top_species": top_pn_match,
+        "confidence": confidence,
+        "plantnet_candidates": pn_species,
+        "alternatives": pn_matches[1:4],
+    }
+
+
+# ═══════════════════════════════════════════════════════════════
+# ENDPOINT 3: POST /weed/diagnose
+# Full flow: Pl@ntNet → RAG → DeepSeek → save all
+# ═══════════════════════════════════════════════════════════════
+@router.post("/weed/diagnose")
+async def weed_diagnose(
+    image: UploadFile = File(...),
+    crop_verification_id: Optional[str] = Form(None),
+    crop_key: Optional[str] = Form(None),
+    region_code: Optional[str] = Form(None),
+    growth_stage: Optional[str] = Form(None),
+    latitude: Optional[float] = Form(None),
+    longitude: Optional[float] = Form(None),
+    idempotency_key: Optional[str] = Form(None),
+    authorization: str = Header(None),
+):
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Missing Bearer token")
+    try:
+        user = verify_supabase_token(authorization.split(" ", 1)[1])
+    except Exception as e:
+        raise HTTPException(401, f"Invalid token: {e}")
+    user_id = user["sub"]
+
+    # Resolve crop verification (or auto-create one from crop_key)
+    crop_species = None
+    if crop_verification_id:
+        rows = supa_get("weedid_crop_verifications", {
+            "id": f"eq.{crop_verification_id}",
+            "select": "*", "limit": "1",
+        })
+        if rows and rows[0].get("crop_species_id"):
+            crop_species = get_crop_species_by_id(rows[0]["crop_species_id"])
+    elif crop_key:
+        # Auto-create a manual verification
+        matches = supa_get("weedid_crop_species", {
+            "scientific_name": f"ilike.%{crop_key}%",
+            "select": "id,scientific_name,common_names,family",
+            "limit": "1",
+        })
+        if matches:
+            crop_species = matches[0]
+            verification = supa_post("weedid_crop_verifications", {
+                "user_id": user_id,
+                "crop_species_id": crop_species["id"],
+                "declared_crop": crop_key,
+                "verification_status": "manual",
+                "latitude": latitude,
+                "longitude": longitude,
+                "verification_metadata": {"auto_created": True},
+                "verified_at": "now()",
+            })
+            if verification:
+                crop_verification_id = verification.get("id")
+
+    # ── Image validation + L1 quality ──
+    image_bytes = await image.read()
+    if len(image_bytes) > 15 * 1024 * 1024:
+        raise HTTPException(413, "Image too large")
+    try:
+        img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+    except Exception:
+        raise HTTPException(400, "Invalid image")
+    quality = compute_quality(img)
+    if not quality["ok"]:
+        raise HTTPException(422, detail={
+            "error": "quality_gate_failed",
+            "reason": quality.get("reason"),
+            "issues": quality.get("issues"),
+            "coaching": quality.get("coaching"),
+        })
+
+    t0 = time.time()
+    idem = idempotency_key or str(uuid.uuid4())
+
+    # ── Pl@ntNet on weed photo ──
+    plantnet_raw = plantnet_identify(image_bytes, organ="auto")
+    pn_species = []
+    if plantnet_raw and plantnet_raw.get("results"):
+        for r in plantnet_raw["results"][:5]:
+            sci = r.get("species", {}).get("scientificNameWithoutAuthor")
+            if sci:
+                pn_species.append(sci)
+
+    # ── Match to weedid_species ──
+    matched_weeds = match_species_by_scientific_name("weedid_species", pn_species)
+    candidate_ids = [m["id"] for m in matched_weeds]
+
+    # ── RAG bundle ──
+    crop_label = crop_species.get("scientific_name") if crop_species else None
+    rag_bundle = get_rag_bundle(crop_label, region_code, candidate_ids, max_species=5)
+
+    # ── DeepSeek reasoning ──
+    decision = deepseek_reason(
+        plantnet_raw=plantnet_raw or {},
+        rag_bundle=rag_bundle,
+        crop_species=crop_species,
+        region_code=region_code,
+        growth_stage=growth_stage,
+    ) or {}
+
+    elapsed = int((time.time() - t0) * 1000)
+
+    # ── Save scan ──
+    top_species_id = decision.get("top_species_id")
+    if top_species_id and top_species_id not in candidate_ids:
+        top_species_id = None
+
+    scan = supa_post("weedid_scans", {
+        "user_id": user_id,
+        "crop_verification_id": crop_verification_id,
+        "image_path": f"weed_scans/{user_id}/{idem}.jpg",
+        "scan_status": "completed",
+        "image_quality": quality,
+        "latitude": latitude,
+        "longitude": longitude,
+        "location_metadata": {"region_code": region_code, "growth_stage": growth_stage},
+        "ai_provider": "plantnet+deepseek",
+        "ai_model": "plantnet-v2+deepseek-chat",
+        "analysis_metadata": {
+            "plantnet_raw": plantnet_raw,
+            "rag_species_count": len(rag_bundle) if isinstance(rag_bundle, list) else 0,
+            "deepseek_reasoning": decision.get("reasoning"),
+            "deepseek_status": decision.get("identification_status"),
+            "processing_ms": elapsed,
+            "idempotency_key": idem,
+        },
+        "completed_at": "now()",
+    })
+    scan_id = scan.get("id") if scan else None
+
+    # ── Save identifications (one row per candidate) ──
+    id_rows = []
+    pn_score_by_name = {r.get("species", {}).get("scientificNameWithoutAuthor"): r.get("score")
+                        for r in (plantnet_raw or {}).get("results", [])}
+    for m in matched_weeds:
+        is_top = (m["id"] == top_species_id)
+        id_rows.append({
+            "scan_id": scan_id,
+            "species_id": m["id"],
+            "candidate_rank": 1 if is_top else 99,
+            "confidence": (decision.get("confidence") if is_top else
+                           max(0, (pn_score_by_name.get(m["scientific_name"]) or 0) * 100)),
+            "is_selected": is_top,
+            "visual_evidence": {"plantnet_score": pn_score_by_name.get(m["scientific_name"])},
+            "botanical_evidence": next(
+                (b.get("morphology") for b in rag_bundle if b.get("species_id") == m["id"]),
+                None,
+            ) if isinstance(rag_bundle, list) else None,
+        })
+    for row in id_rows:
+        supa_post("weedid_identifications", row)
+
+    # ── Save threat assessment ──
+    threat = decision.get("threat") or {}
+    assessment = supa_post("weedid_threat_assessments", {
+        "scan_id": scan_id,
+        "severity": threat.get("severity", "medium"),
+        "infestation_level": threat.get("infestation_level", "moderate"),
+        "crop_damage_potential": threat.get("crop_damage_potential"),
+        "spread_risk": threat.get("spread_risk"),
+        "management_priority": threat.get("management_priority"),
+        "threat_score": threat.get("threat_score"),
+        "assessment_details": threat,
+    })
+    assessment_id = assessment.get("id") if assessment else None
+
+    # ── Save recommendations ──
+    rec_count = 0
+    if assessment_id and isinstance(decision.get("management"), dict):
+        for category, actions in decision["management"].items():
+            if not isinstance(actions, list):
+                continue
+            for action in actions[:8]:
+                row = {
+                    "assessment_id": assessment_id,
+                    "management_category": category,
+                    "title": (action[:120] if isinstance(action, str) else str(action)[:120]),
+                    "description": (action if isinstance(action, str) else str(action)),
+                }
+                if supa_post("weedid_recommendations", row):
+                    rec_count += 1
+
+    # ── Save occurrence (spatial evidence) ──
+    if latitude and longitude and top_species_id:
+        supa_post("weedid_occurrences", {
+            "scan_id": scan_id,
+            "species_id": top_species_id,
+            "user_id": user_id,
+            "latitude": latitude,
+            "longitude": longitude,
+            "infestation_severity": threat.get("severity"),
+            "density": threat.get("infestation_level"),
+            "observation_date": "now()",
+            "verification_status": "unverified",
+        })
+
+    return {
+        "ok": True,
+        "scan_id": scan_id,
+        "crop_verification_id": crop_verification_id,
+        "crop_species": crop_species,
+        "plantnet_candidates": pn_species,
+        "matched_species_ids": candidate_ids,
+        "identification_status": decision.get("identification_status", "insufficient_data"),
+        "top_species_id": top_species_id,
+        "top_species_label": decision.get("top_species_label"),
+        "confidence": decision.get("confidence"),
+        "alternatives": decision.get("alternatives", []),
+        "reasoning": decision.get("reasoning"),
+        "threat": threat,
+        "management": decision.get("management", {}),
+        "safety_warnings": decision.get("safety_warnings", []),
+        "recommendations_saved": rec_count,
+        "rag_species_count": len(rag_bundle) if isinstance(rag_bundle, list) else 0,
+        "processing_ms": elapsed,
+    }

@@ -19,6 +19,7 @@ from app.schemas.diagnosis import DiagnosisResponse, PredictionItem
 
 # ---- routers (unchanged) ----
 from app.routers.voice import router as voice_router
+from app.routers.weed import router as weed_router
 from app.routers.farming_calendar import router as farming_calendar_router
 from app.routers.chat import router as chat_router
 from app.routers.rag import router as rag_router
@@ -70,6 +71,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="GAIA Model API", version="2.0.0", lifespan=lifespan)
 
 app.include_router(voice_router)
+app.include_router(weed_router)
 app.include_router(farming_calendar_router)
 app.include_router(chat_router)
 app.include_router(rag_router)
