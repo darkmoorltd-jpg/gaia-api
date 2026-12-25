@@ -183,6 +183,14 @@ Pl@ntNet candidates (ranked):
 WeedID Brain knowledge bundle (authoritative):
 {json.dumps(rag_bundle, indent=2)[:14000]}
 
+REGIONAL PRIOR INTERPRETATION (critical):
+Each species in the bundle may have a "regional_prior" field.
+- regional_prior.weight > 1.0 means the species is MORE likely in this region
+- regional_prior.weight < 1.0 means LESS likely
+- weight = 1.0 or null means no signal
+- regional_prior.months: if present, the pest is seasonal — if current month is not in the array, reduce confidence
+Use this to adjust your confidence and ordering. Do NOT invent priors that are not in the bundle.
+
 Return ONLY valid JSON:
 {{
   "top_species_id": "<uuid from bundle or null>",
@@ -403,6 +411,7 @@ async def weed_diagnose(
     latitude: Optional[float] = Form(None),
     longitude: Optional[float] = Form(None),
     idempotency_key: Optional[str] = Form(None),
+    follow_up_of: Optional[str] = Form(None),
     authorization: str = Header(None),
 ):
     if not authorization or not authorization.startswith("Bearer "):
@@ -501,6 +510,7 @@ async def weed_diagnose(
         "user_id": user_id,
         "crop_verification_id": crop_verification_id,
         "image_path": f"weed_scans/{user_id}/{idem}.jpg",
+        "follow_up_of": follow_up_of,
         "scan_status": "completed",
         "image_quality": quality,
         "latitude": latitude,
