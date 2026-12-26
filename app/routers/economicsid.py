@@ -688,6 +688,133 @@ async def get_analysis_detail(analysis_id: str, authorization: str = Header(None
         raise HTTPException(502, "Could not load analysis detail") from exc
 
 
+class CostBenchmarkObservation(BaseModel):
+    source_id: str
+    cost_category: Literal[
+        "land_preparation", "seed", "planting_material", "fertilizer", "soil_amendment",
+        "crop_protection", "labour", "machinery", "irrigation", "energy", "feed",
+        "veterinary", "fingerlings", "pond_management", "harvest", "processing",
+        "storage", "transport", "packaging", "finance", "insurance", "land_rent", "other"
+    ]
+    item_name: str = Field(min_length=1, max_length=160)
+    commodity_id: Optional[str] = None
+    geography_country: str = Field(default="Nigeria", min_length=2, max_length=80)
+    geography_state: Optional[str] = Field(default=None, max_length=80)
+    geography_lga: Optional[str] = Field(default=None, max_length=100)
+    observed_on: date
+    amount: float = Field(ge=0, le=1_000_000_000_000)
+    currency: str = Field(min_length=3, max_length=3)
+    unit: str = Field(min_length=1, max_length=40)
+    production_scale: Optional[str] = Field(default=None, max_length=80)
+    production_system: Optional[str] = Field(default=None, max_length=100)
+    assumptions: dict = Field(default_factory=dict)
+    notes: Optional[str] = Field(default=None, max_length=2000)
+
+    @model_validator(mode="after")
+    def validate_currency(self):
+        if not self.currency.isalpha():
+            raise ValueError("currency must contain three letters")
+        return self
+
+
+class CostBenchmarkImport(BaseModel):
+    observations: List[CostBenchmarkObservation] = Field(min_length=1, max_length=500)
+
+
+@router.post("/admin/cost-benchmarks/import")
+async def import_cost_benchmarks(
+    req: CostBenchmarkImport,
+    x_economicsid_ingestion_key: Optional[str] = Header(None),
+):
+    require_ingestion_key(x_economicsid_ingestion_key)
+    s = db()
+    source_ids = list({item.source_id for item in req.observations})
+    sources = s.table("economicsid_economic_sources").select("id").in_(
+        "id", source_ids
+    ).eq("verification_status", "verified").execute()
+    valid_sources = {row["id"] for row in (sources.data or [])}
+    commodity_ids = list({item.commodity_id for item in req.observations if item.commodity_id})
+    valid_commodities = set()
+    if commodity_ids:
+        commodities = s.table("economicsid_commodities").select("id").in_(
+            "id", commodity_ids
+        ).eq("is_active", True).execute()
+        valid_commodities = {row["id"] for row in (commodities.data or [])}
+    invalid = []
+    for i, item in enumerate(req.observations):
+        if item.source_id not in valid_sources:
+            invalid.append({"index": i, "reason": "source_id is not a verified registered source"})
+        if item.commodity_id and item.commodity_id not in valid_commodities:
+            invalid.append({"index": i, "reason": "commodity_id is not an active registered commodity"})
+    if invalid:
+        raise HTTPException(422, detail={"message": "Import contains unregistered references", "invalid_rows": invalid[:50]})
+    rows = [{
+        **item.model_dump(mode="json"),
+        "verification_status": "pending",
+        "verified_by": None,
+        "verified_at": None,
+    } for item in req.observations]
+    try:
+        inserted = s.table("economicsid_cost_benchmarks").insert(rows).execute()
+        return {
+            "ok": True, "received": len(rows), "inserted": len(inserted.data or []),
+            "verification_status": "pending",
+            "notice": "Cost benchmarks remain excluded from farmer-facing reads until qualified reviewer approval.",
+        }
+    except Exception as exc:
+        raise HTTPException(502, "Could not import cost benchmark observations") from exc
+
+
+@router.get("/review/cost-benchmarks")
+async def cost_benchmark_review_queue(authorization: str = Header(None)):
+    claims = current_user(authorization)
+    require_economic_reviewer(claims["sub"])
+    try:
+        rows = db().table("economicsid_cost_benchmarks").select(
+            "id,source_id,cost_category,item_name,commodity_id,geography_country,"
+            "geography_state,geography_lga,observed_on,amount,currency,unit,"
+            "production_scale,production_system,assumptions,notes,verification_status,created_at"
+        ).eq("verification_status", "pending").order("created_at").limit(200).execute()
+        return {"ok": True, "data": rows.data or []}
+    except Exception as exc:
+        raise HTTPException(502, "Could not load cost benchmark review queue") from exc
+
+
+@router.post("/review/cost-benchmarks/{benchmark_id}/verify")
+async def verify_cost_benchmark(benchmark_id: str, authorization: str = Header(None)):
+    claims = current_user(authorization)
+    require_economic_reviewer(claims["sub"])
+    s = db()
+    try:
+        before = s.table("economicsid_cost_benchmarks").select("*").eq(
+            "id", benchmark_id
+        ).limit(1).execute()
+        if not before.data:
+            raise HTTPException(404, "Cost benchmark not found")
+        if before.data[0]["verification_status"] != "pending":
+            raise HTTPException(409, "Only pending cost benchmarks can be verified")
+        updated = s.table("economicsid_cost_benchmarks").update({
+            "verification_status": "verified",
+            "verified_by": claims["sub"],
+            "verified_at": datetime.now(timezone.utc).isoformat(),
+        }).eq("id", benchmark_id).eq("verification_status", "pending").execute()
+        if not updated.data:
+            raise HTTPException(409, "Benchmark was changed by another reviewer")
+        s.table("economicsid_audit_log").insert({
+            "actor_user_id": claims["sub"], "entity_type": "cost_benchmark",
+            "entity_id": benchmark_id, "action": "verified",
+            "before_state": {"verification_status": "pending"},
+            "after_state": {"verification_status": "verified"},
+            "reason": "Verified through EconomicsID reviewer workflow",
+        }).execute()
+        return {"ok": True, "data": updated.data[0], "audit_recorded": True}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(502, "Could not verify cost benchmark") from exc
+
+
+
 @router.get("/cost-benchmarks")
 async def list_cost_benchmarks(
     commodity_id: Optional[str] = None,
