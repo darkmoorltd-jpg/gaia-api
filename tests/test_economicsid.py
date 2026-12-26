@@ -1,7 +1,7 @@
 import unittest
 
 from pydantic import ValidationError
-from app.routers.economicsid import EnterpriseAnalysis, InvestmentAnalysis, RiskInput, calculate
+from app.routers.economicsid import EnterpriseAnalysis, InvestmentAnalysis, MarketPriceObservation, RiskInput, calculate
 
 
 class EconomicsIDCalculationTests(unittest.TestCase):
@@ -85,6 +85,27 @@ class EconomicsIDCalculationTests(unittest.TestCase):
             likelihood_score=4, impact_score=3,
         )
         self.assertEqual(risk.likelihood_score * risk.impact_score, 12)
+
+    def test_market_price_import_requires_explicit_market_level_and_unit(self):
+        item = MarketPriceObservation(
+            commodity_id="00000000-0000-0000-0000-000000000001",
+            source_id="00000000-0000-0000-0000-000000000002",
+            market_type="farm_gate", observed_on="2026-06-01",
+            price=100, currency="NGN", unit="kg",
+            collection_method="official_publication",
+        )
+        self.assertEqual(item.market_type, "farm_gate")
+        self.assertEqual(item.unit, "kg")
+
+    def test_market_price_import_rejects_invalid_currency(self):
+        with self.assertRaises(ValidationError):
+            MarketPriceObservation(
+                commodity_id="00000000-0000-0000-0000-000000000001",
+                source_id="00000000-0000-0000-0000-000000000002",
+                market_type="retail", observed_on="2026-06-01",
+                price=100, currency="1N2", unit="kg",
+                collection_method="market_survey",
+            )
 
 
 if __name__ == "__main__":
