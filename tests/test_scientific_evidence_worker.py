@@ -47,7 +47,30 @@ class ScientificEvidenceWorkerTests(unittest.TestCase):
         claims = [{"claim_type": "diagnostic_method", "claim_text": "Detection in fish.",
                    "exact_passage": quote, "page_or_section": "Results section"}]
         row = validate_and_map_claims("s", "j", claims, [section])[0]
-        self.assertIsNone(row["page_or_section"])
+        self.assertEqual(row["page_or_section"], "PDF page 4")
+
+    def test_quote_must_be_found_on_a_single_page(self):
+        page_one = {"text": "This is a different passage on the first page with enough words.",
+                    "page_or_section": "PDF page 1"}
+        page_two = {"text": "The assay detected viral RNA in clinical samples from poultry.",
+                    "page_or_section": "PDF page 2"}
+        claims = [{"claim_type": "diagnostic_method",
+                   "claim_text": "Assay detects viral RNA in poultry samples.",
+                   "exact_passage": "The assay detected viral RNA in clinical samples from poultry.",
+                   "page_or_section": "PDF page 1"}]
+        rows = validate_and_map_claims("s", "j", claims, [page_one, page_two])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["page_or_section"], "PDF page 2")
+
+    def test_duplicate_quote_across_pages_has_no_guessed_page(self):
+        quote = "The pathogen was detected in samples collected from affected poultry."
+        sections = [{"text": quote, "page_or_section": "PDF page 3"},
+                    {"text": quote, "page_or_section": "PDF page 8"}]
+        claims = [{"claim_type": "diagnostic_method", "claim_text": "Pathogen detection.",
+                   "exact_passage": quote, "page_or_section": "PDF page 3"}]
+        rows = validate_and_map_claims("s", "j", claims, sections)
+        self.assertEqual(len(rows), 1)
+        self.assertIsNone(rows[0]["page_or_section"])
 
 
 if __name__ == "__main__":

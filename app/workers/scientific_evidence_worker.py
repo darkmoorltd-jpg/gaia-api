@@ -17,6 +17,7 @@ import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from typing import Any
+from uuid import UUID
 from urllib.parse import urlparse
 
 import requests
@@ -27,7 +28,7 @@ BASE = os.environ.get("SUPABASE_URL", "https://pxvtvuwlpzwlkdoxjrep.supabase.co"
 KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
 GROQ_KEY = os.environ.get("GROQ_API_KEY", "")
 MODEL = os.environ.get("SCIENTIFIC_EXTRACTION_MODEL", "llama-3.3-70b-versatile")
-PROMPT_VERSION = "gaia-evidence-claims-v1.1"
+PROMPT_VERSION = "gaia-evidence-claims-v1.2"
 CLAIM_TYPES = {
     "species_association", "disease_association", "symptom_association",
     "diagnostic_method", "diagnostic_performance", "water_parameter",
@@ -154,9 +155,47 @@ def retrieve_source(source: dict) -> tuple[list[dict], str, str]:
         return [{"text": text, "page_or_section": "PubMed title/abstract",
                  "source_url": xml_response.url, "content_type": "application/xml"}], "abstract_only", fingerprint
 
-    # Do not silently interpret arbitrary HTML as the complete scientific paper.
     if "text/html" in ctype:
-        raise RuntimeError("Publisher returned HTML rather than machine-readable full text; no paywall bypass attempted")
+        # Extract only content delivered in the public HTML response; never bypass access controls.
+        try:
+            from bs4 import BeautifulSoup
+        except ImportError as exc:
+            raise RuntimeError("beautifulsoup4 is required for public HTML source extraction") from exc
+        soup = BeautifulSoup(body, "html.parser")
+        for tag in soup(["script", "style", "noscript", "nav", "footer", "form", "aside"]):
+            tag.decompose()
+        root = soup.find("article") or soup.find("main") or soup.body or soup
+        page_text = root.get_text(" ", strip=True)
+        lower_text = page_text.lower()
+        paywall_markers = ("subscribe to read", "purchase this article", "institutional access",
+                           "sign in to access this", "access through your institution")
+        if len(page_text) < 500 or any(marker in lower_text for marker in paywall_markers):
+            raise RuntimeError("HTML response appears to be a login/paywall shell or contains too little source text")
+        sections = []
+        current_heading = "Public HTML article text"
+        current_parts = []
+        for node in root.find_all(["h1", "h2", "h3", "p", "li"]):
+            value = node.get_text(" ", strip=True)
+            if not value:
+                continue
+            if node.name in ("h1", "h2", "h3"):
+                if current_parts:
+                    section_text = "\n".join(current_parts).strip()
+                    if len(section_text) >= 25:
+                        sections.append({"text": section_text, "page_or_section": current_heading,
+                                         "source_url": response.url, "content_type": "text/html"})
+                current_heading, current_parts = value[:240], []
+            else:
+                current_parts.append(value)
+        if current_parts:
+            section_text = "\n".join(current_parts).strip()
+            if len(section_text) >= 25:
+                sections.append({"text": section_text, "page_or_section": current_heading,
+                                 "source_url": response.url, "content_type": "text/html"})
+        if not sections:
+            raise RuntimeError("Public HTML page contained no extractable article sections")
+        return sections, "public_html_article", hashlib.sha256(body).hexdigest()
+
     raise RuntimeError(f"Unsupported source response content-type: {ctype or 'unknown'}")
 
 
@@ -166,6 +205,7 @@ def build_prompt(source: dict, sections: list[dict]) -> str:
     )
     return f"""Extract only explicit scientific claims from this source. Return JSON object
 {{"claims":[...]}}. Do not use outside knowledge or infer missing values.
+For veterinary/poultry sources, explicitly capture the named host species (do not generalize chicken findings to ducks, turkeys, geese or quail), disease/pathogen identity, clinical signs, transmission route, epidemiological context, and laboratory diagnostic method only when stated. Distinguish clinical signs from confirmed diagnosis and do not infer transmission from co-occurrence.
 Each claim must contain:
 claim_type (one of {sorted(CLAIM_TYPES)}), claim_text, structured_value (object),
 population (object), geography (object), life_stage (string|null),
@@ -208,19 +248,17 @@ def call_extractor(source: dict, sections: list[dict]) -> list[dict]:
 
 def validate_and_map_claims(source_id: str, job_id: str, claims: list[dict],
                             sections: list[dict]) -> list[dict]:
-    source_text = "\n".join(s["text"] for s in sections)
-    section_labels = {s["page_or_section"] for s in sections}
     rows = []
     for claim in claims:
         if claim.get("claim_type") not in CLAIM_TYPES:
             continue
         quote = str(claim.get("exact_passage") or "").strip()
-        if not verify_quote(quote, source_text):
+        # Verify within one actual page/section and resolve provenance ourselves.
+        matching_sections = [s for s in sections if verify_quote(quote, s["text"])]
+        if not matching_sections:
             continue
-        page_ref = claim.get("page_or_section")
-        if page_ref not in section_labels:
-            # Preserve quote but do not manufacture a location.
-            page_ref = None
+        page_ref = (matching_sections[0].get("page_or_section")
+                    if len(matching_sections) == 1 else None)
         confidence = claim.get("extraction_confidence")
         try:
             confidence = max(0.0, min(1.0, float(confidence))) if confidence is not None else None
@@ -259,6 +297,11 @@ def process_job(job: dict) -> dict:
         if not sources or not isinstance(sources[0], dict):
             raise RuntimeError("Referenced source record does not exist")
         source = sources[0]
+        if source.get("verification_status") != "verified":
+            db_rpc("gaia_worker_update_job", {"p_job_id": job_id, "p_payload":
+                   {"status": "queued",
+                    "error_message": "Blocked: source has not passed GAIA source verification."}})
+            return {"job_id": job_id, "status": "skipped_unverified_source"}
         sections, retrieval_mode, fingerprint = retrieve_source(source)
         extracted = call_extractor(source, sections)
         rows = validate_and_map_claims(source_id, job_id, extracted, sections)
@@ -287,10 +330,15 @@ def process_job(job: dict) -> dict:
         return {"job_id": job_id, "status": "failed", "error": str(exc)[:300]}
 
 
-def run(limit: int = 10) -> list[dict]:
+def run(limit: int = 10, source_ids: list[str] | None = None) -> list[dict]:
     # Atomic SKIP LOCKED claim prevents two worker processes from extracting
-    # the same queued job concurrently. Claim RPC is service_role-only.
-    jobs = db_rpc("claim_gaia_evidence_extraction_jobs", {"p_limit": limit})
+    # the same queued job concurrently. Both claim RPCs are service_role-only.
+    if source_ids:
+        validated_ids = [str(UUID(value)) for value in source_ids]
+        jobs = db_rpc("claim_gaia_evidence_jobs_for_sources",
+                      {"p_source_ids": validated_ids, "p_limit": limit})
+    else:
+        jobs = db_rpc("claim_gaia_evidence_extraction_jobs", {"p_limit": limit})
     results = []
     for job in jobs:
         results.append(process_job(job))
@@ -301,7 +349,10 @@ def run(limit: int = 10) -> list[dict]:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int, default=10)
+    parser.add_argument("--source-ids", type=str, default="",
+                        help="Optional comma-separated source UUIDs to process without claiming unrelated jobs")
     args = parser.parse_args()
-    output = run(max(1, min(args.limit, 50)))
+    source_ids = [item.strip() for item in args.source_ids.split(",") if item.strip()]
+    output = run(max(1, min(args.limit, 50)), source_ids=source_ids or None)
     print(json.dumps({"processed": len(output), "results": output}, indent=2))
     sys.exit(1 if any(x["status"] == "failed" for x in output) else 0)
