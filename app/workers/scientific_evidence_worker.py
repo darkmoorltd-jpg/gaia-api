@@ -80,7 +80,7 @@ def db_insert(path: str, rows: list[dict]) -> list[dict]:
 def _pubmed_id(url: str | None) -> str | None:
     if not url:
         return None
-    m = re.search(r"pubmed\\.ncbi\\.nlm\\.nih\\.gov/(\\d+)", url)
+    m = re.search(r"pubmed\.ncbi\.nlm\.nih\.gov/(\d+)", url)
     return m.group(1) if m else None
 
 
@@ -243,6 +243,10 @@ def process_job(job: dict) -> dict:
         db_insert("gaia_validation.evidence_claims", rows)
         db_patch("gaia_validation.evidence_extraction_jobs", {"id": f"eq.{job_id}"},
                  {"status": "extracted", "document_fingerprint": fingerprint,
+                  "source_fingerprint": fingerprint, "retrieval_mode": retrieval_mode,
+                  "retrieved_url": sections[0].get("source_url") or source.get("url"),
+                  "retrieved_content_type": sections[0].get("content_type"),
+                  "retrieved_at": datetime.now(timezone.utc).isoformat(),
                   "model_name": f"{MODEL}:{retrieval_mode}", "prompt_version": PROMPT_VERSION,
                   "completed_at": datetime.now(timezone.utc).isoformat(), "error_message": None})
         return {"job_id": job_id, "status": "extracted", "retrieval_mode": retrieval_mode,
