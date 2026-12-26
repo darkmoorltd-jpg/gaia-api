@@ -28,7 +28,7 @@ BASE = os.environ.get("SUPABASE_URL", "https://pxvtvuwlpzwlkdoxjrep.supabase.co"
 KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
 GROQ_KEY = os.environ.get("GROQ_API_KEY", "")
 MODEL = os.environ.get("SCIENTIFIC_EXTRACTION_MODEL", "llama-3.3-70b-versatile")
-PROMPT_VERSION = "gaia-evidence-claims-v1.1"
+PROMPT_VERSION = "gaia-evidence-claims-v1.2"
 CLAIM_TYPES = {
     "species_association", "disease_association", "symptom_association",
     "diagnostic_method", "diagnostic_performance", "water_parameter",
