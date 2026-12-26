@@ -49,6 +49,7 @@ class CostLine(BaseModel):
     quantity: float = Field(gt=0, le=1_000_000_000)
     unit: str = Field(min_length=1, max_length=40)
     unit_cost: float = Field(ge=0, le=1_000_000_000_000)
+    cost_behavior: Literal["variable", "fixed"] = "variable"
 
 
 class EnterpriseAnalysis(BaseModel):
@@ -72,11 +73,16 @@ class EnterpriseAnalysis(BaseModel):
     project_years: int = Field(default=1, ge=1, le=30)
     annual_net_cashflows: Optional[List[float]] = None
     notes: Optional[str] = Field(default=None, max_length=2000)
+    farm_plan_id: Optional[str] = None
 
     @model_validator(mode="after")
     def validate_cashflows(self):
         if self.annual_net_cashflows is not None and len(self.annual_net_cashflows) != self.project_years:
             raise ValueError("annual_net_cashflows length must equal project_years")
+        if self.yield_unit.strip().lower() != self.selling_unit.strip().lower():
+            raise ValueError("expected_yield and selling_unit must use the same unit; convert before analysis")
+        if not self.currency.isalpha() or len(self.currency) != 3:
+            raise ValueError("currency must be a three-letter ISO-style code, e.g. NGN")
         return self
 
 
@@ -109,10 +115,14 @@ def irr_bisection(flows: list[float]) -> Optional[float]:
 def calculate(req: EnterpriseAnalysis) -> dict:
     area_ha = req.area if req.area_unit == "hectare" else req.area * 0.4046856422
     direct_costs = [round(c.quantity * c.unit_cost, 2) for c in req.costs]
-    itemized_total = sum(direct_costs)
-    total_cost = itemized_total + req.fixed_costs + (req.variable_cost_per_unit * req.expected_yield)
+    variable_itemized = sum(direct_costs[i] for i, line in enumerate(req.costs) if line.cost_behavior == "variable")
+    fixed_itemized = sum(direct_costs[i] for i, line in enumerate(req.costs) if line.cost_behavior == "fixed")
+    itemized_total = variable_itemized + fixed_itemized
+    variable_costs = variable_itemized + (req.variable_cost_per_unit * req.expected_yield)
+    fixed_cost_total = fixed_itemized + req.fixed_costs
+    total_cost = variable_costs + fixed_cost_total
     revenue = req.expected_yield * req.expected_price
-    gross_margin = revenue - itemized_total
+    gross_margin = revenue - variable_costs
     net_profit = revenue - total_cost
     total_cost_per_ha = total_cost / area_ha
     revenue_per_ha = revenue / area_ha
@@ -145,8 +155,10 @@ def calculate(req: EnterpriseAnalysis) -> dict:
         "area_hectares": round(area_ha, 4),
         "expected_revenue": round(revenue, 2),
         "itemized_costs": round(itemized_total, 2),
-        "fixed_costs": round(req.fixed_costs, 2),
-        "variable_costs": round(req.variable_cost_per_unit * req.expected_yield, 2),
+        "itemized_variable_costs": round(variable_itemized, 2),
+        "itemized_fixed_costs": round(fixed_itemized, 2),
+        "fixed_costs": round(fixed_cost_total, 2),
+        "variable_costs": round(variable_costs, 2),
         "total_cost": round(total_cost, 2),
         "gross_margin": round(gross_margin, 2),
         "net_profit": round(net_profit, 2),
@@ -165,7 +177,8 @@ def calculate(req: EnterpriseAnalysis) -> dict:
         "cashflows": cashflows,
         "cost_breakdown": [
             {"category": c.category, "item": c.item, "quantity": c.quantity,
-             "unit": c.unit, "unit_cost": c.unit_cost, "total": direct_costs[i]}
+             "unit": c.unit, "unit_cost": c.unit_cost, "cost_behavior": c.cost_behavior,
+             "total": direct_costs[i]}
             for i, c in enumerate(req.costs)
         ],
         "assumptions": {
@@ -174,6 +187,7 @@ def calculate(req: EnterpriseAnalysis) -> dict:
             "no_currency_conversion_performed": True,
             "fixed_costs_are_total_project_costs": True,
             "variable_cost_is_per_yield_unit": True,
+            "gross_margin_deducts_variable_costs_only": True,
             "discount_rate_is_annual_decimal": req.discount_rate,
         },
         "limitations": [
@@ -237,6 +251,12 @@ async def analyse_enterprise(req: EnterpriseAnalysis, authorization: str = Heade
     result = calculate(req)
     analysis_id = str(uuid.uuid4())
     s = db()
+    if req.farm_plan_id:
+        owned_plan = s.table("economicsid_farm_plans").select("id").eq(
+            "id", req.farm_plan_id
+        ).eq("user_id", uid).limit(1).execute()
+        if not owned_plan.data:
+            raise HTTPException(404, "Farm plan not found")
     run_row = {
         "id": analysis_id, "user_id": uid, "analysis_type": "enterprise_budget",
         "title": req.title, "input_data": req.model_dump(),
@@ -319,9 +339,127 @@ async def sensitivity_analysis(req: EnterpriseAnalysis, authorization: str = Hea
     }
 
 
+@router.get("/analysis")
+async def list_analysis_history(
+    limit: int = Query(20, ge=1, le=100),
+    authorization: str = Header(None),
+):
+    claims = current_user(authorization)
+    try:
+        rows = db().table("economicsid_analysis_runs").select(
+            "id,farm_plan_id,analysis_type,title,currency,status,methodology_version,"
+            "uncertainty_notes,created_at,completed_at"
+        ).eq("user_id", claims["sub"]).order("created_at", desc=True).limit(limit).execute()
+        return {"ok": True, "data": rows.data or []}
+    except Exception as exc:
+        raise HTTPException(502, "Could not load analysis history") from exc
+
+
+@router.get("/analysis/{analysis_id}")
+async def get_analysis_detail(analysis_id: str, authorization: str = Header(None)):
+    claims = current_user(authorization)
+    try:
+        s = db()
+        run = s.table("economicsid_analysis_runs").select(
+            "id,farm_plan_id,analysis_type,title,input_data,methodology_version,currency,"
+            "status,uncertainty_notes,created_at,completed_at"
+        ).eq("id", analysis_id).eq("user_id", claims["sub"]).limit(1).execute()
+        if not run.data:
+            raise HTTPException(404, "Analysis not found")
+        metrics = s.table("economicsid_analysis_results").select(
+            "metric_code,metric_name,numeric_value,text_value,currency,unit,"
+            "calculation_method,assumptions,uncertainty,source_ids"
+        ).eq("analysis_run_id", analysis_id).execute()
+        return {"ok": True, "analysis": run.data[0], "metrics": metrics.data or []}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(502, "Could not load analysis detail") from exc
+
+
+@router.get("/cost-benchmarks")
+async def list_cost_benchmarks(
+    commodity_id: Optional[str] = None,
+    state: Optional[str] = None,
+    lga: Optional[str] = None,
+    currency: str = "NGN",
+    authorization: str = Header(None),
+):
+    current_user(authorization)
+    try:
+        q = db().table("economicsid_cost_benchmarks").select(
+            "id,source_id,cost_category,item_name,commodity_id,geography_country,"
+            "geography_state,geography_lga,observed_on,amount,currency,unit,"
+            "production_scale,production_system,verification_status,assumptions,notes"
+        ).eq("verification_status", "verified").eq("currency", currency.upper()).order(
+            "observed_on", desc=True
+        ).limit(100)
+        if commodity_id:
+            q = q.eq("commodity_id", commodity_id)
+        if state:
+            q = q.eq("geography_state", state)
+        if lga:
+            q = q.eq("geography_lga", lga)
+        rows = q.execute()
+        return {"ok": True, "data": rows.data or [], "count": len(rows.data or []),
+                "notice": "Only independently verified cost benchmarks are returned."}
+    except Exception as exc:
+        raise HTTPException(502, "Could not load verified cost benchmarks") from exc
+
+
+@router.get("/sources")
+async def list_economic_sources(authorization: str = Header(None)):
+    current_user(authorization)
+    try:
+        rows = db().table("economicsid_economic_sources").select(
+            "id,source_name,publisher,source_type,source_url,doi,publication_title,"
+            "authors,publication_year,access_type,geography_scope,methodology,limitations,"
+            "verification_status,verified_at,evidence_notes"
+        ).eq("verification_status", "verified").order("source_name").limit(200).execute()
+        return {"ok": True, "data": rows.data or []}
+    except Exception as exc:
+        raise HTTPException(502, "Could not load verified economic sources") from exc
+
+
+@router.get("/policies")
+async def list_economic_policies(
+    country: str = "Nigeria",
+    authorization: str = Header(None),
+):
+    current_user(authorization)
+    try:
+        rows = db().table("economicsid_policy_records").select(
+            "id,source_id,policy_name,policy_type,issuing_authority,jurisdiction,"
+            "effective_from,effective_to,summary,eligibility_rules,economic_impact_evidence,"
+            "verification_status,verified_at"
+        ).eq("verification_status", "verified").order("effective_from", desc=True).limit(100).execute()
+        data = [row for row in (rows.data or []) if
+                not row.get("jurisdiction") or row["jurisdiction"].get("country") in (None, country)]
+        return {"ok": True, "data": data}
+    except Exception as exc:
+        raise HTTPException(502, "Could not load verified agricultural policies") from exc
+
+
+@router.get("/value-chain/{commodity_id}")
+async def get_value_chain(commodity_id: str, authorization: str = Header(None)):
+    current_user(authorization)
+    try:
+        rows = db().table("economicsid_value_chain_nodes").select(
+            "id,commodity_id,stage_code,stage_name,geography,typical_costs,"
+            "value_addition,constraints,source_ids,verification_status"
+        ).eq("commodity_id", commodity_id).eq("verification_status", "verified").order(
+            "stage_code"
+        ).execute()
+        return {"ok": True, "data": rows.data or [],
+                "notice": "Unverified value-chain records are intentionally excluded."}
+    except Exception as exc:
+        raise HTTPException(502, "Could not load verified value-chain data") from exc
+
+
 class PlanCreate(BaseModel):
     plan_name: str = Field(min_length=1, max_length=160)
     enterprise_type: str = Field(min_length=1, max_length=80)
+    commodity_id: Optional[str] = None
     country: str = Field(default="Nigeria", min_length=2, max_length=80)
     state: Optional[str] = None
     lga: Optional[str] = None
