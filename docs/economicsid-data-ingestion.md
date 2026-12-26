@@ -1,0 +1,32 @@
+# EconomicsID market-data ingestion and review
+
+## Data integrity model
+
+1. Register a source only after checking the publisher, dataset identity, access type, geography, methodology and limitations.
+2. Normalize source observations into the `MarketPriceObservation` API contract.
+3. Import with `POST /economicsid/admin/market-prices/import` and header `X-EconomicsID-Ingestion-Key`.
+4. Every imported observation is stored as `pending`. It is excluded from farmer-facing market-price endpoints.
+5. A qualified reviewer checks the commodity mapping, geography, market type, observation date, price, currency, unit, source and supporting evidence.
+6. The reviewer verifies through `POST /economicsid/review/market-prices/{id}/verify`. Verification sets the reviewer UUID and timestamp and writes an audit event.
+7. Only verified observations are exposed by the market-price read endpoints.
+
+## Render environment
+
+Set these server-side environment variables before activating ingestion/review:
+
+- `ECONOMICSID_INGESTION_KEY`: high-entropy secret used only by trusted ingestion jobs.
+- `ECONOMICSID_REVIEWER_USER_IDS`: comma-separated Supabase Auth UUIDs of authorised economic reviewers.
+- `SUPABASE_SERVICE_KEY`: existing backend service-role key. Never expose it to the mobile app.
+
+If the ingestion key or reviewer allowlist is absent, the corresponding operation fails closed.
+
+## Registered source roles
+
+- NBS Selected Food Price Watch: monthly national food-price publication. Its weighted prices must not be relabelled as farm-gate prices.
+- World Bank/NBS High Frequency Crowdsourced Prices (2024-2025): historical high-frequency crowdsourced observations; not a live feed and not equivalent to an NBS staff survey.
+- FAOSTAT Agricultural Producer Prices: national annual/monthly farm-gate producer-price series; preserve its time coverage and published unit.
+- World Bank Pink Sheet: international benchmark series; never present as local Nigerian market quotations.
+
+## Current data state
+
+The initial catalogue contains ten staple commodity records and four source metadata records. No actual price observations or cost benchmarks are preloaded. Forecasting is not enabled until enough verified observations exist and out-of-sample validation has been completed.
