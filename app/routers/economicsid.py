@@ -430,7 +430,7 @@ async def analyse_investment(req: InvestmentAnalysis, authorization: str = Heade
         "npv": round(npv_value, 2),
         "irr": round(irr_value, 6) if irr_value is not None else None,
         "payback_period_months": round(payback_years * 12, 2) if payback_years is not None else None,
-        "roi_percent": round(roi, 2), "status": "analysed",
+        "roi_percent": round(roi, 2), "status": "draft",
     }
     try:
         saved = s.table("economicsid_investment_models").insert(payload).execute()
@@ -450,7 +450,7 @@ async def analyse_investment(req: InvestmentAnalysis, authorization: str = Heade
 
 
 class RiskInput(BaseModel):
-    risk_category: Literal["production", "market", "climate", "logistics", "finance", "policy", "operational", "other"]
+    risk_category: Literal["production", "price", "market_access", "climate", "financial", "operational", "policy", "logistics", "biosecurity", "other"]
     risk_name: str = Field(min_length=1, max_length=160)
     likelihood_score: int = Field(ge=1, le=5)
     impact_score: int = Field(ge=1, le=5)
