@@ -76,6 +76,13 @@ def db_insert(path: str, rows: list[dict]) -> list[dict]:
     r.raise_for_status()
     return r.json() if r.content else []
 
+def db_rpc(function_name: str, payload: dict) -> list[dict]:
+    r = SESSION.post(f"{BASE}/rest/v1/rpc/{function_name}", headers=_headers(),
+                     json=payload, timeout=30)
+    r.raise_for_status()
+    data = r.json()
+    return data if isinstance(data, list) else [data]
+
 
 def _pubmed_id(url: str | None) -> str | None:
     if not url:
@@ -259,9 +266,9 @@ def process_job(job: dict) -> dict:
 
 
 def run(limit: int = 10) -> list[dict]:
-    jobs = db_get("gaia_validation.evidence_extraction_jobs",
-                  {"status": "eq.queued", "select": "id,source_id,extraction_method,created_at",
-                   "order": "created_at.asc", "limit": str(limit)})
+    # Atomic SKIP LOCKED claim prevents two worker processes from extracting
+    # the same queued job concurrently. Claim RPC is service_role-only.
+    jobs = db_rpc("claim_gaia_evidence_extraction_jobs", {"p_limit": limit})
     results = []
     for job in jobs:
         results.append(process_job(job))
