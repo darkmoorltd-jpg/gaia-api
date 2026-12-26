@@ -297,6 +297,11 @@ def process_job(job: dict) -> dict:
         if not sources or not isinstance(sources[0], dict):
             raise RuntimeError("Referenced source record does not exist")
         source = sources[0]
+        if source.get("verification_status") != "verified":
+            db_rpc("gaia_worker_update_job", {"p_job_id": job_id, "p_payload":
+                   {"status": "queued",
+                    "error_message": "Blocked: source has not passed GAIA source verification."}})
+            return {"job_id": job_id, "status": "skipped_unverified_source"}
         sections, retrieval_mode, fingerprint = retrieve_source(source)
         extracted = call_extractor(source, sections)
         rows = validate_and_map_claims(source_id, job_id, extracted, sections)
