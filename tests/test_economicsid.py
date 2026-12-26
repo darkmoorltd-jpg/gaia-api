@@ -1,7 +1,10 @@
+import os
 import unittest
+from unittest.mock import patch
+from fastapi import HTTPException
 
 from pydantic import ValidationError
-from app.routers.economicsid import EnterpriseAnalysis, InvestmentAnalysis, MarketPriceObservation, CostBenchmarkObservation, RiskInput, calculate
+from app.routers.economicsid import EnterpriseAnalysis, InvestmentAnalysis, MarketPriceObservation, CostBenchmarkObservation, RiskInput, calculate, require_ingestion_key, require_economic_reviewer
 
 
 class EconomicsIDCalculationTests(unittest.TestCase):
@@ -125,6 +128,24 @@ class EconomicsIDCalculationTests(unittest.TestCase):
                 observed_on="2026-06-01", amount=1,
                 currency="NGN", unit="bag",
             )
+
+    def test_ingestion_key_fails_closed_when_not_configured(self):
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(HTTPException) as error:
+                require_ingestion_key("anything")
+            self.assertEqual(error.exception.status_code, 403)
+
+    def test_ingestion_key_requires_exact_secret(self):
+        with patch.dict(os.environ, {"ECONOMICSID_INGESTION_KEY": "correct-secret"}, clear=True):
+            require_ingestion_key("correct-secret")
+            with self.assertRaises(HTTPException):
+                require_ingestion_key("wrong-secret")
+
+    def test_reviewer_allowlist_fails_closed_when_empty(self):
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(HTTPException) as error:
+                require_economic_reviewer("00000000-0000-0000-0000-000000000001")
+            self.assertEqual(error.exception.status_code, 403)
 
 
 if __name__ == "__main__":
