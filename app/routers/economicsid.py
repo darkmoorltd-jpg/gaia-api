@@ -244,6 +244,43 @@ async def market_prices(
         raise HTTPException(502, "Could not load verified market prices") from exc
 
 
+@router.get("/market-prices/search")
+async def search_market_prices(
+    commodity_name: str = Query(..., min_length=2, max_length=120),
+    state: Optional[str] = None,
+    lga: Optional[str] = None,
+    currency: str = "NGN",
+    authorization: str = Header(None),
+):
+    current_user(authorization)
+    try:
+        s = db()
+        commodity = s.table("economicsid_commodities").select("id,name,default_unit").ilike(
+            "name", commodity_name.strip()
+        ).eq("is_active", True).limit(1).execute()
+        if not commodity.data:
+            return {"ok": True, "data": [], "count": 0,
+                    "notice": "Commodity is not yet registered. No price observation was inferred."}
+        item = commodity.data[0]
+        q = s.table("economicsid_market_prices").select(
+            "id,commodity_id,source_id,geography_country,geography_state,geography_lga,"
+            "market_name,market_type,observed_on,price,currency,unit,quality_grade,"
+            "collection_method,verification_status,sample_size,confidence_level,notes"
+        ).eq("commodity_id", item["id"]).eq("verification_status", "verified").eq(
+            "currency", currency.upper()
+        ).order("observed_on", desc=True).limit(100)
+        if state:
+            q = q.eq("geography_state", state)
+        if lga:
+            q = q.eq("geography_lga", lga)
+        rows = q.execute()
+        return {"ok": True, "commodity": item, "data": rows.data or [],
+                "count": len(rows.data or []),
+                "notice": "Only verified observations are returned. An empty result means no defensible verified price is available for this filter."}
+    except Exception as exc:
+        raise HTTPException(502, "Could not search verified market prices") from exc
+
+
 @router.post("/analyse")
 async def analyse_enterprise(req: EnterpriseAnalysis, authorization: str = Header(None)):
     claims = current_user(authorization)
