@@ -323,31 +323,20 @@ async def review_queue(authorization: str = Header(None)):
 async def verify_market_price(observation_id: str, authorization: str = Header(None)):
     claims = current_user(authorization)
     require_economic_reviewer(claims["sub"])
-    s = db()
     try:
-        before = s.table("economicsid_market_prices").select("*").eq(
-            "id", observation_id
-        ).limit(1).execute()
-        if not before.data:
-            raise HTTPException(404, "Market-price observation not found")
-        record = before.data[0]
-        if record["verification_status"] != "pending":
-            raise HTTPException(409, "Only pending observations can be verified")
-        updated = s.table("economicsid_market_prices").update({
-            "verification_status": "verified",
-            "verified_by": claims["sub"],
-            "verified_at": datetime.now(timezone.utc).isoformat(),
-        }).eq("id", observation_id).eq("verification_status", "pending").execute()
-        if not updated.data:
-            raise HTTPException(409, "Observation was changed by another reviewer")
-        s.table("economicsid_audit_log").insert({
-            "actor_user_id": claims["sub"], "entity_type": "market_price",
-            "entity_id": observation_id, "action": "verified",
-            "before_state": {"verification_status": "pending"},
-            "after_state": {"verification_status": "verified"},
-            "reason": "Verified through EconomicsID reviewer workflow",
+        result = db().rpc("economicsid_verify_market_price", {
+            "p_observation_id": observation_id,
+            "p_reviewer_id": claims["sub"],
         }).execute()
-        return {"ok": True, "data": updated.data[0], "audit_recorded": True}
+        payload = result.data
+        if not payload or not payload.get("ok"):
+            code = (payload or {}).get("code")
+            if code == "not_found":
+                raise HTTPException(404, "Market-price observation not found")
+            if code == "not_pending":
+                raise HTTPException(409, "Only pending observations can be verified")
+            raise HTTPException(502, "Market-price verification returned an invalid response")
+        return {"ok": True, "data": payload["data"], "audit_recorded": True}
     except HTTPException:
         raise
     except Exception as exc:
@@ -784,30 +773,20 @@ async def cost_benchmark_review_queue(authorization: str = Header(None)):
 async def verify_cost_benchmark(benchmark_id: str, authorization: str = Header(None)):
     claims = current_user(authorization)
     require_economic_reviewer(claims["sub"])
-    s = db()
     try:
-        before = s.table("economicsid_cost_benchmarks").select("*").eq(
-            "id", benchmark_id
-        ).limit(1).execute()
-        if not before.data:
-            raise HTTPException(404, "Cost benchmark not found")
-        if before.data[0]["verification_status"] != "pending":
-            raise HTTPException(409, "Only pending cost benchmarks can be verified")
-        updated = s.table("economicsid_cost_benchmarks").update({
-            "verification_status": "verified",
-            "verified_by": claims["sub"],
-            "verified_at": datetime.now(timezone.utc).isoformat(),
-        }).eq("id", benchmark_id).eq("verification_status", "pending").execute()
-        if not updated.data:
-            raise HTTPException(409, "Benchmark was changed by another reviewer")
-        s.table("economicsid_audit_log").insert({
-            "actor_user_id": claims["sub"], "entity_type": "cost_benchmark",
-            "entity_id": benchmark_id, "action": "verified",
-            "before_state": {"verification_status": "pending"},
-            "after_state": {"verification_status": "verified"},
-            "reason": "Verified through EconomicsID reviewer workflow",
+        result = db().rpc("economicsid_verify_cost_benchmark", {
+            "p_benchmark_id": benchmark_id,
+            "p_reviewer_id": claims["sub"],
         }).execute()
-        return {"ok": True, "data": updated.data[0], "audit_recorded": True}
+        payload = result.data
+        if not payload or not payload.get("ok"):
+            code = (payload or {}).get("code")
+            if code == "not_found":
+                raise HTTPException(404, "Cost benchmark not found")
+            if code == "not_pending":
+                raise HTTPException(409, "Only pending cost benchmarks can be verified")
+            raise HTTPException(502, "Cost benchmark verification returned an invalid response")
+        return {"ok": True, "data": payload["data"], "audit_recorded": True}
     except HTTPException:
         raise
     except Exception as exc:
