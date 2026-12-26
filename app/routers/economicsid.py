@@ -339,6 +339,141 @@ async def sensitivity_analysis(req: EnterpriseAnalysis, authorization: str = Hea
     }
 
 
+class InvestmentAnalysis(BaseModel):
+    project_name: str = Field(min_length=1, max_length=160)
+    sector: str = Field(min_length=1, max_length=80)
+    currency: str = Field(default="NGN", min_length=3, max_length=3)
+    projection_years: int = Field(default=5, ge=1, le=30)
+    discount_rate: float = Field(ge=0, le=1)
+    initial_capex: float = Field(gt=0, le=1_000_000_000_000_000)
+    annual_net_cashflows: List[float] = Field(min_length=1, max_length=30)
+    farm_plan_id: Optional[str] = None
+    assumptions: dict = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def validate_investment(self):
+        if len(self.annual_net_cashflows) != self.projection_years:
+            raise ValueError("annual_net_cashflows length must equal projection_years")
+        if len(self.currency) != 3 or not self.currency.isalpha():
+            raise ValueError("currency must be a three-letter ISO-style code")
+        return self
+
+
+@router.post("/investment/analyse")
+async def analyse_investment(req: InvestmentAnalysis, authorization: str = Header(None)):
+    claims = current_user(authorization)
+    s = db()
+    if req.farm_plan_id:
+        owned = s.table("economicsid_farm_plans").select("id").eq(
+            "id", req.farm_plan_id
+        ).eq("user_id", claims["sub"]).limit(1).execute()
+        if not owned.data:
+            raise HTTPException(404, "Farm plan not found")
+    flows = [-req.initial_capex] + req.annual_net_cashflows
+    npv_value = -req.initial_capex + npv(req.discount_rate, req.annual_net_cashflows)
+    irr_value = irr_bisection(flows)
+    cumulative = 0.0
+    payback_years = None
+    for year, flow in enumerate(req.annual_net_cashflows, start=1):
+        prior = cumulative
+        cumulative += flow
+        if cumulative >= req.initial_capex:
+            payback_years = (year - 1) + (
+                (req.initial_capex - prior) / flow if flow > 0 else 0
+            )
+            break
+    total_inflows = sum(req.annual_net_cashflows)
+    roi = (total_inflows - req.initial_capex) / req.initial_capex * 100
+    payload = {
+        "user_id": claims["sub"], "farm_plan_id": req.farm_plan_id,
+        "project_name": req.project_name, "sector": req.sector,
+        "currency": req.currency.upper(), "projection_years": req.projection_years,
+        "discount_rate": req.discount_rate, "initial_capex": req.initial_capex,
+        "assumptions": req.assumptions, "cash_flows": req.annual_net_cashflows,
+        "npv": round(npv_value, 2),
+        "irr": round(irr_value, 6) if irr_value is not None else None,
+        "payback_period_months": round(payback_years * 12, 2) if payback_years is not None else None,
+        "roi_percent": round(roi, 2), "status": "analysed",
+    }
+    try:
+        saved = s.table("economicsid_investment_models").insert(payload).execute()
+        return {
+            "ok": True, "investment": saved.data[0] if saved.data else payload,
+            "metrics": {
+                "npv": round(npv_value, 2),
+                "irr_percent": round(irr_value * 100, 2) if irr_value is not None else None,
+                "payback_period_months": payload["payback_period_months"],
+                "roi_percent": round(roi, 2),
+                "cash_flows": req.annual_net_cashflows,
+            },
+            "notice": "IRR may have no unique solution for non-conventional cash flows. All projected cash flows are user-entered assumptions.",
+        }
+    except Exception as exc:
+        raise HTTPException(502, "Could not save investment analysis") from exc
+
+
+class RiskInput(BaseModel):
+    risk_category: Literal["production", "market", "climate", "logistics", "finance", "policy", "operational", "other"]
+    risk_name: str = Field(min_length=1, max_length=160)
+    likelihood_score: int = Field(ge=1, le=5)
+    impact_score: int = Field(ge=1, le=5)
+    exposure_amount: Optional[float] = Field(default=None, ge=0)
+    currency: str = Field(default="NGN", min_length=3, max_length=3)
+    mitigation_plan: Optional[str] = Field(default=None, max_length=3000)
+    farm_plan_id: Optional[str] = None
+    analysis_run_id: Optional[str] = None
+    evidence: dict = Field(default_factory=dict)
+
+
+@router.post("/risks")
+async def create_risk_assessment(req: RiskInput, authorization: str = Header(None)):
+    claims = current_user(authorization)
+    s = db()
+    if req.farm_plan_id:
+        owned = s.table("economicsid_farm_plans").select("id").eq(
+            "id", req.farm_plan_id
+        ).eq("user_id", claims["sub"]).limit(1).execute()
+        if not owned.data:
+            raise HTTPException(404, "Farm plan not found")
+    if req.analysis_run_id:
+        owned_run = s.table("economicsid_analysis_runs").select("id").eq(
+            "id", req.analysis_run_id
+        ).eq("user_id", claims["sub"]).limit(1).execute()
+        if not owned_run.data:
+            raise HTTPException(404, "Analysis not found")
+    score = req.likelihood_score * req.impact_score
+    severity = "low" if score <= 4 else "moderate" if score <= 9 else "high" if score <= 16 else "critical"
+    payload = {
+        "user_id": claims["sub"], "farm_plan_id": req.farm_plan_id,
+        "analysis_run_id": req.analysis_run_id, "risk_category": req.risk_category,
+        "risk_name": req.risk_name, "likelihood_score": req.likelihood_score,
+        "impact_score": req.impact_score, "exposure_amount": req.exposure_amount,
+        "currency": req.currency.upper(), "mitigation_plan": req.mitigation_plan,
+        "evidence": {**req.evidence, "risk_score": score, "severity": severity,
+                     "scoring_method": "likelihood_1_to_5_times_impact_1_to_5"},
+    }
+    try:
+        saved = s.table("economicsid_risk_assessments").insert(payload).execute()
+        return {"ok": True, "risk": saved.data[0] if saved.data else payload,
+                "score": score, "severity": severity,
+                "notice": "This is a structured qualitative risk score, not a statistically estimated probability."}
+    except Exception as exc:
+        raise HTTPException(502, "Could not save risk assessment") from exc
+
+
+@router.get("/risks")
+async def list_risk_assessments(authorization: str = Header(None)):
+    claims = current_user(authorization)
+    try:
+        rows = db().table("economicsid_risk_assessments").select(
+            "id,farm_plan_id,analysis_run_id,risk_category,risk_name,likelihood_score,"
+            "impact_score,exposure_amount,currency,mitigation_plan,evidence,assessed_at"
+        ).eq("user_id", claims["sub"]).order("assessed_at", desc=True).limit(100).execute()
+        return {"ok": True, "data": rows.data or []}
+    except Exception as exc:
+        raise HTTPException(502, "Could not load risk assessments") from exc
+
+
 @router.get("/analysis")
 async def list_analysis_history(
     limit: int = Query(20, ge=1, le=100),
