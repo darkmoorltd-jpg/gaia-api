@@ -57,14 +57,29 @@ def _headers() -> dict:
             "Content-Type": "application/json", "Prefer": "return=representation"}
 
 
+def _rest_target(path: str) -> tuple[str, dict]:
+    """Map schema-qualified table names to PostgREST's profile headers."""
+    if "." in path:
+        schema, table = path.split(".", 1)
+        if not schema or not table:
+            raise ValueError(f"Invalid schema-qualified REST path: {path}")
+        return table, {"Accept-Profile": schema, "Content-Profile": schema}
+    return path, {}
+
+
 def db_get(path: str, params: dict | None = None) -> list[dict]:
-    r = SESSION.get(f"{BASE}/rest/v1/{path}", headers=_headers(), params=params, timeout=30)
+    table, profile = _rest_target(path)
+    headers = {**_headers(), **({"Accept-Profile": profile["Accept-Profile"]} if profile else {})}
+    r = SESSION.get(f"{BASE}/rest/v1/{table}", headers=headers, params=params, timeout=30)
     r.raise_for_status()
     return r.json()
 
 
 def db_patch(path: str, params: dict, payload: dict) -> None:
-    r = SESSION.patch(f"{BASE}/rest/v1/{path}", headers=_headers(), params=params,
+    table, profile = _rest_target(path)
+    headers = {**_headers(), **({"Accept-Profile": profile["Accept-Profile"],
+                                 "Content-Profile": profile["Content-Profile"]} if profile else {})}
+    r = SESSION.patch(f"{BASE}/rest/v1/{table}", headers=headers, params=params,
                       json=payload, timeout=30)
     r.raise_for_status()
 
@@ -72,7 +87,9 @@ def db_patch(path: str, params: dict, payload: dict) -> None:
 def db_insert(path: str, rows: list[dict]) -> list[dict]:
     if not rows:
         return []
-    r = SESSION.post(f"{BASE}/rest/v1/{path}", headers=_headers(), json=rows, timeout=45)
+    table, profile = _rest_target(path)
+    headers = {**_headers(), **({"Content-Profile": profile["Content-Profile"]} if profile else {})}
+    r = SESSION.post(f"{BASE}/rest/v1/{table}", headers=headers, json=rows, timeout=45)
     r.raise_for_status()
     return r.json() if r.content else []
 
@@ -245,6 +262,12 @@ def process_job(job: dict) -> dict:
         sections, retrieval_mode, fingerprint = retrieve_source(source)
         extracted = call_extractor(source, sections)
         rows = validate_and_map_claims(source_id, job_id, extracted, sections)
+        # Make retries idempotent: preserve existing verified passages for this job
+        # and only insert genuinely new exact quotations.
+        existing = db_get("gaia_validation.evidence_claims",
+                          {"job_id": f"eq.{job_id}", "select": "exact_passage"})
+        existing_quotes = {item.get("exact_passage") for item in existing}
+        rows = [row for row in rows if row["exact_passage"] not in existing_quotes]
         # A source with no verifiable claims is a successful extraction with zero claims;
         # it is not permission to synthesize claims from its abstract/metadata.
         db_insert("gaia_validation.evidence_claims", rows)
