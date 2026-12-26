@@ -118,21 +118,24 @@ def calculate(req: EnterpriseAnalysis) -> dict:
     roi = (net_profit / total_cost * 100) if total_cost > 0 else None
     margin_pct = (net_profit / revenue * 100) if revenue > 0 else None
 
-    cashflows = req.annual_net_cashflows or [net_profit for _ in range(req.project_years)]
+    # Investment metrics require explicit annual net cash-flow assumptions.
+    # Do not infer cash-flow timing from a one-cycle farm budget.
+    cashflows = req.annual_net_cashflows
     initial_investment = total_cost
     npv_value = None
     irr_value = None
     payback_years = None
-    if req.discount_rate is not None:
-        npv_value = -initial_investment + npv(req.discount_rate, cashflows)
-    irr_value = irr_bisection([-initial_investment] + cashflows)
-    cumulative = 0.0
-    for year, flow in enumerate(cashflows, start=1):
-        prior = cumulative
-        cumulative += flow
-        if cumulative >= initial_investment:
-            payback_years = (year - 1) + ((initial_investment - prior) / flow if flow > 0 else 0)
-            break
+    if cashflows is not None:
+        if req.discount_rate is not None:
+            npv_value = -initial_investment + npv(req.discount_rate, cashflows)
+        irr_value = irr_bisection([-initial_investment] + cashflows)
+        cumulative = 0.0
+        for year, flow in enumerate(cashflows, start=1):
+            prior = cumulative
+            cumulative += flow
+            if cumulative >= initial_investment:
+                payback_years = (year - 1) + ((initial_investment - prior) / flow if flow > 0 else 0)
+                break
 
     return {
         "currency": req.currency.upper(),
@@ -267,6 +270,50 @@ async def analyse_enterprise(req: EnterpriseAnalysis, authorization: str = Heade
     except Exception as exc:
         # Avoid returning database details or secrets to clients.
         raise HTTPException(502, "Analysis calculation succeeded but could not be saved") from exc
+
+
+@router.post("/sensitivity")
+async def sensitivity_analysis(req: EnterpriseAnalysis, authorization: str = Header(None)):
+    current_user(authorization)
+    base = calculate(req)
+    scenarios = []
+    for label, price_factor, yield_factor, cost_factor in [
+        ("downside", 0.90, 0.90, 1.10),
+        ("base", 1.00, 1.00, 1.00),
+        ("upside", 1.10, 1.10, 0.95),
+    ]:
+        changed_costs = [
+            item.model_copy(update={"unit_cost": item.unit_cost * cost_factor})
+            for item in req.costs
+        ]
+        scenario = req.model_copy(update={
+            "expected_price": req.expected_price * price_factor,
+            "expected_yield": req.expected_yield * yield_factor,
+            "costs": changed_costs,
+            "fixed_costs": req.fixed_costs * cost_factor,
+            "variable_cost_per_unit": req.variable_cost_per_unit * cost_factor,
+            "annual_net_cashflows": None,
+            "discount_rate": None,
+        })
+        out = calculate(scenario)
+        scenarios.append({
+            "scenario": label,
+            "price_change_percent": round((price_factor - 1) * 100, 1),
+            "yield_change_percent": round((yield_factor - 1) * 100, 1),
+            "cost_change_percent": round((cost_factor - 1) * 100, 1),
+            "revenue": out["expected_revenue"],
+            "total_cost": out["total_cost"],
+            "net_profit": out["net_profit"],
+            "roi_percent": out["roi_percent"],
+        })
+    return {
+        "ok": True,
+        "methodology_version": METHODOLOGY_VERSION,
+        "base_case": {"revenue": base["expected_revenue"], "total_cost": base["total_cost"],
+                      "net_profit": base["net_profit"], "roi_percent": base["roi_percent"]},
+        "scenarios": scenarios,
+        "notice": "Illustrative deterministic shocks, not probabilistic forecasts. Replace scenario percentages with locally justified assumptions before investment decisions.",
+    }
 
 
 class PlanCreate(BaseModel):
