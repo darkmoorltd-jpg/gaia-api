@@ -5,12 +5,18 @@ on:
     paths:
       - "app/workers/scientific_evidence_worker.py"
       - "tests/test_scientific_evidence_worker.py"
+      - "app/routers/domain_diagnostics.py"
+      - "tests/test_domain_diagnostics.py"
+      - "app/main.py"
       - ".github/workflows/scientific-evidence-tests.yml"
   push:
     branches: ["main"]
     paths:
       - "app/workers/scientific_evidence_worker.py"
       - "tests/test_scientific_evidence_worker.py"
+      - "app/routers/domain_diagnostics.py"
+      - "tests/test_domain_diagnostics.py"
+      - "app/main.py"
 
 permissions:
   contents: read
@@ -23,7 +29,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install worker test dependencies
-        run: python -m pip install --upgrade pip requests pypdf
-      - name: Run worker unit tests
-        run: python -m unittest tests.test_scientific_evidence_worker -v
+      - name: Install test dependencies
+        run: python -m pip install --upgrade pip requests pypdf fastapi==0.115.0 pydantic==2.9.2 pyjwt[crypto]==2.10.0
+      - name: Run unit tests
+        run: python -m unittest tests.test_scientific_evidence_worker tests.test_domain_diagnostics -v
