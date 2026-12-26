@@ -49,10 +49,6 @@ class ScientificEvidenceWorkerTests(unittest.TestCase):
         row = validate_and_map_claims("s", "j", claims, [section])[0]
         self.assertEqual(row["page_or_section"], "PDF page 4")
 
-
-if __name__ == "__main__":
-    unittest.main()
-
     def test_quote_must_be_found_on_a_single_page(self):
         page_one = {"text": "This is a different passage on the first page with enough words.",
                     "page_or_section": "PDF page 1"}
@@ -75,3 +71,7 @@ if __name__ == "__main__":
         rows = validate_and_map_claims("s", "j", claims, sections)
         self.assertEqual(len(rows), 1)
         self.assertIsNone(rows[0]["page_or_section"])
+
+
+if __name__ == "__main__":
+    unittest.main()
