@@ -17,6 +17,7 @@ import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from typing import Any
+from uuid import UUID
 from urllib.parse import urlparse
 
 import requests
@@ -324,10 +325,15 @@ def process_job(job: dict) -> dict:
         return {"job_id": job_id, "status": "failed", "error": str(exc)[:300]}
 
 
-def run(limit: int = 10) -> list[dict]:
+def run(limit: int = 10, source_ids: list[str] | None = None) -> list[dict]:
     # Atomic SKIP LOCKED claim prevents two worker processes from extracting
-    # the same queued job concurrently. Claim RPC is service_role-only.
-    jobs = db_rpc("claim_gaia_evidence_extraction_jobs", {"p_limit": limit})
+    # the same queued job concurrently. Both claim RPCs are service_role-only.
+    if source_ids:
+        validated_ids = [str(UUID(value)) for value in source_ids]
+        jobs = db_rpc("claim_gaia_evidence_jobs_for_sources",
+                      {"p_source_ids": validated_ids, "p_limit": limit})
+    else:
+        jobs = db_rpc("claim_gaia_evidence_extraction_jobs", {"p_limit": limit})
     results = []
     for job in jobs:
         results.append(process_job(job))
@@ -338,7 +344,10 @@ def run(limit: int = 10) -> list[dict]:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int, default=10)
+    parser.add_argument("--source-ids", type=str, default="",
+                        help="Optional comma-separated source UUIDs to process without claiming unrelated jobs")
     args = parser.parse_args()
-    output = run(max(1, min(args.limit, 50)))
+    source_ids = [item.strip() for item in args.source_ids.split(",") if item.strip()]
+    output = run(max(1, min(args.limit, 50)), source_ids=source_ids or None)
     print(json.dumps({"processed": len(output), "results": output}, indent=2))
     sys.exit(1 if any(x["status"] == "failed" for x in output) else 0)
