@@ -286,6 +286,12 @@ async def verify_crop(
     crop_species_id: Optional[str] = Form(None),
     latitude: Optional[float] = Form(None),
     longitude: Optional[float] = Form(None),
+    country: Optional[str] = Form(None),
+    state: Optional[str] = Form(None),
+    lga: Optional[str] = Form(None),
+    community: Optional[str] = Form(None),
+    town: Optional[str] = Form(None),
+    country_code: Optional[str] = Form(None),
     authorization: str = Header(None),
 ):
     if not authorization or not authorization.startswith("Bearer "):
@@ -380,6 +386,14 @@ async def verify_crop(
             "plantnet_candidates": pn_species,
             "plantnet_matches": pn_matches[:3],
             "manual_species": manual_species,
+            "field_location": {
+                "country": country,
+                "state": state,
+                "lga": lga,
+                "community": community,
+                "town": town,
+                "country_code": country_code,
+            },
         },
         "verified_at": "now()",
     })
