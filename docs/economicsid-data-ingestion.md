@@ -4,11 +4,11 @@
 
 1. Register a source only after checking the publisher, dataset identity, access type, geography, methodology and limitations.
 2. Normalize source observations into the `MarketPriceObservation` API contract.
-3. Import with `POST /economicsid/admin/market-prices/import` and header `X-EconomicsID-Ingestion-Key`.
-4. Every imported observation is stored as `pending`. It is excluded from farmer-facing market-price endpoints.
-5. A qualified reviewer checks the commodity mapping, geography, market type, observation date, price, currency, unit, source and supporting evidence.
-6. The reviewer verifies through `POST /economicsid/review/market-prices/{id}/verify`. Verification sets the reviewer UUID and timestamp and writes an audit event.
-7. Only verified observations are exposed by the market-price read endpoints.
+3. Import market prices with `POST /economicsid/admin/market-prices/import` and cost benchmarks with `POST /economicsid/admin/cost-benchmarks/import`, using header `X-EconomicsID-Ingestion-Key`.
+4. Every imported observation is stored as `pending`. Pending rows are excluded from farmer-facing market-price and cost-benchmark endpoints.
+5. A qualified reviewer checks commodity mapping, geography, market type, observation date, amount, currency, unit, source and supporting evidence.
+6. Review market prices through `POST /economicsid/review/market-prices/{id}/verify` and cost benchmarks through `POST /economicsid/review/cost-benchmarks/{id}/verify`. Verification sets the reviewer UUID and timestamp and writes an audit event.
+7. Only verified observations are exposed by farmer-facing read endpoints.
 
 ## Render environment
 
