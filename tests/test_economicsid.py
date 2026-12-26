@@ -1,7 +1,7 @@
 import unittest
 
 from pydantic import ValidationError
-from app.routers.economicsid import EnterpriseAnalysis, InvestmentAnalysis, MarketPriceObservation, RiskInput, calculate
+from app.routers.economicsid import EnterpriseAnalysis, InvestmentAnalysis, MarketPriceObservation, CostBenchmarkObservation, RiskInput, calculate
 
 
 class EconomicsIDCalculationTests(unittest.TestCase):
@@ -105,6 +105,25 @@ class EconomicsIDCalculationTests(unittest.TestCase):
                 market_type="retail", observed_on="2026-06-01",
                 price=100, currency="1N2", unit="kg",
                 collection_method="market_survey",
+            )
+
+    def test_cost_benchmark_import_uses_database_category_vocabulary(self):
+        item = CostBenchmarkObservation(
+            source_id="00000000-0000-0000-0000-000000000002",
+            cost_category="fertilizer", item_name="NPK 15:15:15",
+            observed_on="2026-06-01", amount=45000,
+            currency="NGN", unit="50kg_bag",
+        )
+        self.assertEqual(item.cost_category, "fertilizer")
+        self.assertEqual(item.unit, "50kg_bag")
+
+    def test_cost_benchmark_import_rejects_unknown_category(self):
+        with self.assertRaises(ValidationError):
+            CostBenchmarkObservation(
+                source_id="00000000-0000-0000-0000-000000000002",
+                cost_category="fake_category", item_name="Test",
+                observed_on="2026-06-01", amount=1,
+                currency="NGN", unit="bag",
             )
 
 
