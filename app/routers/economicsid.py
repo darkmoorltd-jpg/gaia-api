@@ -10,7 +10,6 @@ from typing import Optional, List, Literal
 
 from fastapi import APIRouter, Header, HTTPException, Query
 from pydantic import BaseModel, Field, model_validator
-from supabase import create_client
 
 from app.services.auth import verify_supabase_token
 
@@ -23,6 +22,10 @@ METHODOLOGY_VERSION = "economicsid-1.0.0"
 def db():
     if not SUPABASE_SERVICE_KEY:
         raise HTTPException(503, "EconomicsID database service is not configured")
+    try:
+        from supabase import create_client
+    except ImportError as exc:
+        raise HTTPException(503, "Supabase client dependency is unavailable") from exc
     return create_client(SUPABASE_URL, SUPABASE_SERVICE_KEY)
 
 
