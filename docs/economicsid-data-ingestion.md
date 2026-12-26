@@ -8,8 +8,8 @@
 4. Every imported observation is stored as `pending`. Pending rows are excluded from farmer-facing market-price and cost-benchmark endpoints.
 5. A qualified reviewer checks commodity mapping, geography, market type, observation date, amount, currency, unit, source and supporting evidence.
 6. Review market prices through `POST /economicsid/review/market-prices/{id}/verify` and cost benchmarks through `POST /economicsid/review/cost-benchmarks/{id}/verify`. Verification sets the reviewer UUID and timestamp and writes an audit event.
-7. Only verified observations are exposed by farmer-facing read endpoints.
-
+7. The API calls service-role-only PostgreSQL functions in `database/economicsid_review_rpcs.sql`; each status update and audit insert runs atomically in one database transaction. The RPC functions explicitly revoke execution from `public`, `anon` and `authenticated`.
+8. Only verified observations are exposed by farmer-facing read endpoints.
 ## Render environment
 
 Set these server-side environment variables before activating ingestion/review:
