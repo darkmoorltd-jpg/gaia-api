@@ -1,0 +1,27 @@
+name: EconomicsID calculation tests
+
+on:
+  pull_request:
+    paths:
+      - "app/routers/economicsid.py"
+      - "tests/test_economicsid.py"
+      - ".github/workflows/economicsid-tests.yml"
+  push:
+    branches: [main]
+    paths:
+      - "app/routers/economicsid.py"
+      - "tests/test_economicsid.py"
+      - ".github/workflows/economicsid-tests.yml"
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install minimal test dependencies
+        run: python -m pip install fastapi==0.115.0 pydantic==2.9.2 "pyjwt[crypto]==2.10.0" requests==2.32.3
+      - name: Run EconomicsID tests
+        run: python -m unittest tests.test_economicsid -v
