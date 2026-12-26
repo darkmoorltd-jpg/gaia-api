@@ -251,12 +251,12 @@ def validate_and_map_claims(source_id: str, job_id: str, claims: list[dict],
 
 def process_job(job: dict) -> dict:
     job_id, source_id = job["id"], job["source_id"]
-    db_patch("gaia_validation.evidence_extraction_jobs", {"id": f"eq.{job_id}"},
-             {"status": "processing", "model_name": MODEL, "prompt_version": PROMPT_VERSION,
-              "error_message": None})
+    db_rpc("gaia_worker_update_job", {"p_job_id": job_id, "p_payload":
+           {"status": "processing", "model_name": MODEL, "prompt_version": PROMPT_VERSION,
+            "error_message": None}})
     try:
-        sources = db_get("gaia_knowledge.sources", {"id": f"eq.{source_id}", "select": "*"})
-        if not sources:
+        sources = db_rpc("gaia_worker_get_source", {"p_source_id": source_id})
+        if not sources or not isinstance(sources[0], dict):
             raise RuntimeError("Referenced source record does not exist")
         source = sources[0]
         sections, retrieval_mode, fingerprint = retrieve_source(source)
@@ -264,27 +264,26 @@ def process_job(job: dict) -> dict:
         rows = validate_and_map_claims(source_id, job_id, extracted, sections)
         # Make retries idempotent: preserve existing verified passages for this job
         # and only insert genuinely new exact quotations.
-        existing = db_get("gaia_validation.evidence_claims",
-                          {"job_id": f"eq.{job_id}", "select": "exact_passage"})
-        existing_quotes = {item.get("exact_passage") for item in existing}
+        existing = db_rpc("gaia_worker_get_claim_quotes", {"p_job_id": job_id})
+        existing_quotes = {item.get("exact_passage") for item in existing if isinstance(item, dict)}
         rows = [row for row in rows if row["exact_passage"] not in existing_quotes]
         # A source with no verifiable claims is a successful extraction with zero claims;
         # it is not permission to synthesize claims from its abstract/metadata.
-        db_insert("gaia_validation.evidence_claims", rows)
-        db_patch("gaia_validation.evidence_extraction_jobs", {"id": f"eq.{job_id}"},
-                 {"status": "extracted", "document_fingerprint": fingerprint,
-                  "source_fingerprint": fingerprint, "retrieval_mode": retrieval_mode,
-                  "retrieved_url": sections[0].get("source_url") or source.get("url"),
-                  "retrieved_content_type": sections[0].get("content_type"),
-                  "retrieved_at": datetime.now(timezone.utc).isoformat(),
-                  "model_name": f"{MODEL}:{retrieval_mode}", "prompt_version": PROMPT_VERSION,
-                  "completed_at": datetime.now(timezone.utc).isoformat(), "error_message": None})
+        db_rpc("gaia_worker_insert_claims", {"p_rows": rows})
+        db_rpc("gaia_worker_update_job", {"p_job_id": job_id, "p_payload":
+               {"status": "extracted", "document_fingerprint": fingerprint,
+                "source_fingerprint": fingerprint, "retrieval_mode": retrieval_mode,
+                "retrieved_url": sections[0].get("source_url") or source.get("url"),
+                "retrieved_content_type": sections[0].get("content_type"),
+                "retrieved_at": datetime.now(timezone.utc).isoformat(),
+                "model_name": f"{MODEL}:{retrieval_mode}", "prompt_version": PROMPT_VERSION,
+                "completed_at": datetime.now(timezone.utc).isoformat(), "error_message": None}})
         return {"job_id": job_id, "status": "extracted", "retrieval_mode": retrieval_mode,
                 "claims_proposed": len(rows), "claims_rejected_quote_check": len(extracted)-len(rows)}
     except Exception as exc:
-        db_patch("gaia_validation.evidence_extraction_jobs", {"id": f"eq.{job_id}"},
-                 {"status": "failed", "error_message": str(exc)[:2000],
-                  "completed_at": datetime.now(timezone.utc).isoformat()})
+        db_rpc("gaia_worker_update_job", {"p_job_id": job_id, "p_payload":
+               {"status": "failed", "error_message": str(exc)[:2000],
+                "completed_at": datetime.now(timezone.utc).isoformat()}})
         return {"job_id": job_id, "status": "failed", "error": str(exc)[:300]}
 
 
