@@ -1,6 +1,7 @@
 import unittest
 
-from app.routers.economicsid import EnterpriseAnalysis, CostLine, calculate
+from pydantic import ValidationError
+from app.routers.economicsid import EnterpriseAnalysis, InvestmentAnalysis, RiskInput, calculate
 
 
 class EconomicsIDCalculationTests(unittest.TestCase):
@@ -51,6 +52,39 @@ class EconomicsIDCalculationTests(unittest.TestCase):
         self.assertIsNotNone(out["npv"])
         self.assertIsNotNone(out["irr_percent"])
         self.assertIsNotNone(out["payback_period_years"])
+
+    def test_gross_margin_excludes_fixed_costs(self):
+        out = calculate(self.request(
+            costs=[
+                {"category": "seed", "item": "Seed", "quantity": 1, "unit": "lot", "unit_cost": 10000},
+                {"category": "machinery", "item": "Equipment hire", "quantity": 1, "unit": "lot",
+                 "unit_cost": 20000, "cost_behavior": "fixed"},
+            ],
+            fixed_costs=5000,
+        ))
+        self.assertEqual(out["gross_margin"], 1_615_000)
+        self.assertEqual(out["fixed_costs"], 25_000)
+        self.assertEqual(out["total_cost"], 35_000)
+        self.assertEqual(out["net_profit"], 1_590_000)
+
+    def test_incompatible_yield_and_selling_units_rejected(self):
+        with self.assertRaises(ValidationError):
+            self.request(yield_unit="kg", selling_unit="tonne")
+
+    def test_investment_cashflow_horizon_must_match(self):
+        with self.assertRaises(ValidationError):
+            InvestmentAnalysis(
+                project_name="Irrigation project", sector="crop",
+                projection_years=5, discount_rate=0.12, initial_capex=100000,
+                annual_net_cashflows=[30000, 30000], currency="NGN",
+            )
+
+    def test_risk_category_matches_database_vocabulary(self):
+        risk = RiskInput(
+            risk_category="market_access", risk_name="Poor road access",
+            likelihood_score=4, impact_score=3,
+        )
+        self.assertEqual(risk.likelihood_score * risk.impact_score, 12)
 
 
 if __name__ == "__main__":
