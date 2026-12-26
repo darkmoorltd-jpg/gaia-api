@@ -1,0 +1,50 @@
+name: GAIA Poultry Evidence Extraction
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ids:
+        description: Comma-separated gaia_knowledge.sources UUIDs to process
+        required: true
+        type: string
+        default: "23fd06ad-335b-4825-93b0-6b09506d20d8,1c283ced-40bc-451d-bc27-465b2553f128,3f93b72b-a9b9-496e-8394-e98105a26952,05b74620-551a-4050-a2de-b830d81e0390,c5d5ccd3-4138-4138-8809-edc80b566721"
+      limit:
+        description: Maximum queued jobs to claim (1-5 for this initial poultry batch)
+        required: true
+        type: choice
+        options:
+          - "1"
+          - "2"
+          - "3"
+          - "4"
+          - "5"
+        default: "5"
+
+permissions:
+  contents: read
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SUPABASE_URL: https://pxvtvuwlpzwlkdoxjrep.supabase.co
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      SCIENTIFIC_EXTRACTION_MODEL: llama-3.3-70b-versatile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install minimal worker dependencies
+        run: python -m pip install --disable-pip-version-check requests==2.32.3 pypdf==5.1.0 beautifulsoup4==4.12.3
+      - name: Validate required secrets
+        run: |
+          test -n "$SUPABASE_SERVICE_KEY" || (echo "Missing GitHub Actions secret: SUPABASE_SERVICE_KEY" && exit 1)
+          test -n "$GROQ_API_KEY" || (echo "Missing GitHub Actions secret: GROQ_API_KEY" && exit 1)
+      - name: Extract evidence claims
+        run: |
+          python -m app.workers.scientific_evidence_worker \
+            --limit "${{ inputs.limit }}" \
+            --source-ids "${{ inputs.source_ids }}"
