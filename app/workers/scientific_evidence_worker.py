@@ -147,7 +147,7 @@ def retrieve_source(source: dict) -> tuple[list[dict], str, str]:
         abstract_parts = [el.text or "" for el in root.findall(".//Abstract/AbstractText")]
         title = " ".join((el.text or "") for el in root.findall(".//ArticleTitle"))
         abstract = " ".join(x for x in abstract_parts if x).strip()
-        text = "\\n".join(x for x in (title, abstract) if x)
+        text = "\n".join(x for x in (title, abstract) if x)
         if not text:
             raise RuntimeError(f"PubMed {pmid} has no retrievable abstract")
         fingerprint = hashlib.sha256(xml_response.content).hexdigest()
@@ -179,7 +179,7 @@ def retrieve_source(source: dict) -> tuple[list[dict], str, str]:
                 continue
             if node.name in ("h1", "h2", "h3"):
                 if current_parts:
-                    section_text = "\\n".join(current_parts).strip()
+                    section_text = "\n".join(current_parts).strip()
                     if len(section_text) >= 25:
                         sections.append({"text": section_text, "page_or_section": current_heading,
                                          "source_url": response.url, "content_type": "text/html"})
@@ -187,7 +187,7 @@ def retrieve_source(source: dict) -> tuple[list[dict], str, str]:
             else:
                 current_parts.append(value)
         if current_parts:
-            section_text = "\\n".join(current_parts).strip()
+            section_text = "\n".join(current_parts).strip()
             if len(section_text) >= 25:
                 sections.append({"text": section_text, "page_or_section": current_heading,
                                  "source_url": response.url, "content_type": "text/html"})
@@ -204,6 +204,7 @@ def build_prompt(source: dict, sections: list[dict]) -> str:
     )
     return f"""Extract only explicit scientific claims from this source. Return JSON object
 {{"claims":[...]}}. Do not use outside knowledge or infer missing values.
+For veterinary/poultry sources, explicitly capture the named host species (do not generalize chicken findings to ducks, turkeys, geese or quail), disease/pathogen identity, clinical signs, transmission route, epidemiological context, and laboratory diagnostic method only when stated. Distinguish clinical signs from confirmed diagnosis and do not infer transmission from co-occurrence.
 Each claim must contain:
 claim_type (one of {sorted(CLAIM_TYPES)}), claim_text, structured_value (object),
 population (object), geography (object), life_stage (string|null),
