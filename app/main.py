@@ -295,6 +295,43 @@ async def health():
 # ============================================================
 # L1 ENDPOINT
 # ============================================================
+@app.get("/identity/resolve")
+async def resolve_identity(
+    domain: str = Query(..., pattern="^(crop|weed|animal|aquatic)$"),
+    name: str = Query(..., min_length=1, max_length=200),
+    language_code: Optional[str] = Query(None, max_length=12),
+    country_code: Optional[str] = Query(None, max_length=2),
+    authorization: str = Header(None),
+):
+    """Resolve a scientific/common/local name to a canonical DarkmoorAI taxon identity."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Missing Bearer token")
+    try:
+        verify_supabase_token(authorization.split(" ", 1)[1])
+    except Exception:
+        raise HTTPException(401, "Invalid token")
+    try:
+        result = http_requests.post(
+            SUPABASE_URL + "/rest/v1/rpc/gaia_resolve_taxon",
+            headers=HEADERS,
+            json={"p_domain": domain, "p_name": name,
+                  "p_language_code": language_code, "p_country_code": country_code},
+            timeout=6,
+        )
+        if result.status_code != 200:
+            print(f"[identity] resolver HTTP {result.status_code}: {result.text[:160]}", flush=True)
+            raise HTTPException(503, "Identity resolver temporarily unavailable")
+        matches = result.json() or []
+        return {"ok": True, "domain": domain, "query": name,
+                "match_count": len(matches), "matches": matches,
+                "status": "matched" if matches else "unmatched"}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        print(f"[identity] resolver failed: {exc}", flush=True)
+        raise HTTPException(503, "Identity resolver temporarily unavailable")
+
+
 @app.post("/quality-check")
 async def quality_check(
     image: UploadFile = File(...),
@@ -362,32 +399,43 @@ async def identify_crop(
         common = species.get("commonNames") or []
         score = float(r.get("score") or 0)
         crop = None
+        match_meta = None
         try:
-            if gbif_id:
+            if sci:
+                resolved = http_requests.post(
+                    SUPABASE_URL + "/rest/v1/rpc/gaia_resolve_taxon",
+                    headers=HEADERS,
+                    json={"p_domain": "crop", "p_name": sci,
+                          "p_language_code": None, "p_country_code": None},
+                    timeout=4,
+                )
+                if resolved.status_code == 200 and resolved.json():
+                    match_meta = resolved.json()[0]
+                    crop = {
+                        "crop_key": match_meta.get("canonical_key"),
+                        "common_name": match_meta.get("common_name"),
+                        "scientific_name": match_meta.get("scientific_name"),
+                    }
+            if not crop and gbif_id:
                 resp = http_requests.get(
                     SUPABASE_URL + "/rest/v1/kb_crops", headers=HEADERS,
-                    params={"gbif_taxon_id": "eq." + str(gbif_id), "select": "*", "limit": 1},
+                    params={"gbif_taxon_id": "eq." + str(gbif_id),
+                            "select": "crop_key,common_name,scientific_name", "limit": 1},
                     timeout=3,
                 )
                 if resp.status_code == 200 and resp.json():
                     crop = resp.json()[0]
-            if not crop and sci:
-                genus = sci.split(" ")[0]
-                resp = http_requests.get(
-                    SUPABASE_URL + "/rest/v1/kb_crops", headers=HEADERS,
-                    params={"scientific_name": "ilike." + genus + "%", "select": "*", "limit": 1},
-                    timeout=3,
-                )
-                if resp.status_code == 200 and resp.json():
-                    crop = resp.json()[0]
-        except Exception:
-            pass
+        except Exception as exc:
+            print(f"[identity] crop resolver failed: {exc}", flush=True)
         suggestions.append({
             "crop_key": crop["crop_key"] if crop else None,
+            "common_name": crop.get("common_name") if crop else None,
             "scientific_name": sci,
             "common_names": common[:3],
             "score": round(score, 3),
             "supported": crop is not None,
+            "identity_match_type": (match_meta or {}).get("match_type"),
+            "identity_review_status": (match_meta or {}).get("review_status"),
         })
 
     top_supported = next((s for s in suggestions if s["supported"]), None)
@@ -664,25 +712,27 @@ async def identify_weed(
             confidence = float(top.get("score") or 0)
 
             if sci:
-                genus = sci.split(" ")[0]
-                r = http_requests.get(
-                    f"{SUPABASE_URL}/rest/v1/kb_weeds",
+                resolved = http_requests.post(
+                    SUPABASE_URL + "/rest/v1/rpc/gaia_resolve_taxon",
                     headers=HEADERS,
-                    params={"scientific_name": "ilike." + genus + "%", "select": "*"},
-                    timeout=5,
+                    json={"p_domain": "weed", "p_name": sci,
+                          "p_language_code": None, "p_country_code": None},
+                    timeout=4,
                 )
-                if r.status_code == 200 and r.json():
-                    candidates = r.json()
-                    exact = next((c for c in candidates if c["scientific_name"].lower() == sci.lower()), None)
-                    if exact:
-                        weed_match = exact
+                if resolved.status_code == 200 and resolved.json():
+                    identity = resolved.json()[0]
+                    r = http_requests.get(
+                        f"{SUPABASE_URL}/rest/v1/kb_weeds",
+                        headers=HEADERS,
+                        params={"weed_key": "eq." + identity["canonical_key"], "select": "*", "limit": 1},
+                        timeout=5,
+                    )
+                    if r.status_code == 200 and r.json():
+                        weed_match = r.json()[0]
                         is_weed = True
-                        message = "Weed identified: " + exact["common_name"]
-                    else:
-                        weed_match = candidates[0]
-                        is_weed = True
-                        confidence = confidence * 0.5
-                        message = "Possible " + candidates[0]["common_name"] + " — species uncertain, verify visually"
+                        message = "Weed identified: " + weed_match["common_name"]
+                # Never infer a weed from genus-only similarity. Unmatched species
+                # remain unclassified until a reviewed taxon mapping exists.
 
             # Volunteer check — is the "weed" actually a crop seedling?
             if not is_weed:
