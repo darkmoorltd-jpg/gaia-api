@@ -4,12 +4,17 @@ Run with: python -m unittest discover -s tests -v
 No live provider call or real identity document is used.
 """
 import unittest
+import io
+
+from PIL import Image
+from fastapi import HTTPException
 
 from app.routers.identity_document import (
     _date_key,
     _mask,
     _norm,
     _validate,
+    _validate_image,
 )
 
 
@@ -65,6 +70,26 @@ class IdentityDocumentValidationTests(unittest.TestCase):
     def test_unknown_document_type_fails_closed(self):
         self.assertFalse(_validate("unknown", "12345678901", None)[0])
 
+
+
+class IdentityDocumentImageGateTests(unittest.TestCase):
+    def _png(self):
+        image = Image.new("RGB", (800, 600), "white")
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+        return buffer.getvalue()
+
+    def test_valid_png_passes_content_validation(self):
+        _validate_image(self._png(), "image/png")
+
+    def test_wrong_declared_mime_is_rejected(self):
+        with self.assertRaises(HTTPException) as caught:
+            _validate_image(self._png(), "image/jpeg")
+        self.assertEqual(caught.exception.status_code, 415)
+
+    def test_non_image_bytes_are_rejected(self):
+        with self.assertRaises(HTTPException):
+            _validate_image(b"this is not an image", "image/png")
 
 if __name__ == "__main__":
     unittest.main()
