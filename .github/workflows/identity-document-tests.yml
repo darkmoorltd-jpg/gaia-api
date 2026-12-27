@@ -17,6 +17,7 @@ on:
       - "tests/test_bioid_pad.py"
       - "tests/test_bioid_capture_integrity.py"
       - "tests/test_bioid_play_integrity.py"
+      - "tests/test_bioid_android_attestation.py"
       - "tests/test_bioid_temporal.py"
       - "tests/test_bioid_live_frames.py"
       - "tests/test_bioid_temporal_completion.py"
