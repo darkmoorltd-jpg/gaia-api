@@ -214,6 +214,8 @@ class IdentityDocumentRouteFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["extracted"]["identity_number_masked"], "*******8901")
         self.assertNotIn("12345678901", str(result))
         self.assertFalse(result["sensitive_values_returned"])
+        self.assertNotIn("provider", result)
+        self.assertIn("DarkmoorAI", result["engine"])
         read_mock.assert_awaited_once()
 
     async def test_ocr_document_type_contradiction_rejected(self):
