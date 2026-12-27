@@ -131,6 +131,14 @@ async def identity_document_ocr(
     last_name = _field(fields, "LastName", "Surname")
     name = _field(fields, "FullName", "Name") or " ".join(x for x in (first_name, last_name) if x) or None
     dob = _field(fields, "DateOfBirth", "BirthDate")
+    if not name:
+        surname = re.search(r"(?:SURNAME|LAST\\s+NAME)\\s*[:#-]\\s*([A-Z][A-Z '\\-]{1,40})", text_upper)
+        given = re.search(r"(?:FIRST\\s+NAME|GIVEN\\s+NAME)\\s*[:#-]\\s*([A-Z][A-Z '\\-]{1,40})", text_upper)
+        if surname or given:
+            name = " ".join(x.group(1).strip() for x in (given, surname) if x)
+    if not dob:
+        dob_match = re.search(r"(?:DATE\\s+OF\\s+BIRTH|BIRTH\\s+DATE|DOB)\\s*[:#-]\\s*(\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[/-]\\d{1,2}[/-]\\d{4})", text_upper)
+        dob = dob_match.group(1) if dob_match else None
     number = _field(fields, "DocumentNumber", "PersonalNumber", "NationalIdNumber", "IdNumber")
     text_upper = content.upper()
     if document_type in ("nin_slip", "bvn_document") and not number:
@@ -154,16 +162,17 @@ async def identity_document_ocr(
     if expected_date_of_birth and dob:
         dob_match = re.sub(r"\D", "", dob)[:8] == re.sub(r"\D", "", expected_date_of_birth)[:8]
 
-    checks = [v for v in (number_match, name_match, dob_match) if v is not None]
-    all_match = bool(checks) and all(checks)
+    required_matches = [name_match, dob_match]
+    if expected_number:
+        required_matches.append(number_match)
     if not valid:
         status = "manual_review"
-    elif checks and not all_match:
+    elif any(value is False for value in required_matches):
         status = "mismatch"
-    elif checks:
+    elif all(value is True for value in required_matches):
         status = "matched"
     else:
-        status = "ocr_extracted"
+        status = "manual_review"
 
     return {
         "ok": True,
