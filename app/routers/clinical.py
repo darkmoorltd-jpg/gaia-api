@@ -260,6 +260,99 @@ def _save_clinical_chat_message(uid: str, role: str, content: str) -> None:
         raise HTTPException(status_code=502, detail="Could not securely save this conversation")
 
 
+
+def _patient_context_snapshot(uid: str) -> dict:
+    """Build a provenance-labelled patient context from authenticated records."""
+    headers = _service_headers()
+    def read_table(table: str, select: str, limit: int = 30) -> list:
+        try:
+            response = requests.get(
+                SUPABASE_URL + "/rest/v1/" + table,
+                headers=headers,
+                params={
+                    "select": select,
+                    "user_id": "eq." + uid,
+                    "order": "created_at.desc,id.desc",
+                    "limit": str(limit),
+                },
+                timeout=15,
+            )
+            if response.status_code != 200:
+                log.error("Patient context read failed for %s: %s", table, response.status_code)
+                raise HTTPException(status_code=502, detail="Could not load your clinical context")
+            rows = response.json()
+            return rows if isinstance(rows, list) else []
+        except requests.RequestException:
+            log.exception("Patient context service unavailable for %s", table)
+            raise HTTPException(status_code=502, detail="Clinical data service unavailable")
+
+    try:
+        profile_response = requests.get(
+            SUPABASE_URL + "/rest/v1/client_health_profiles",
+            headers=headers,
+            params={
+                "select": "condition,current_weight_kg,target_weight_kg,systolic_bp,diastolic_bp,blood_sugar_mgdl,dietary_restrictions,medications,trimester,is_breastfeeding,known_allergies,created_at",
+                "user_id": "eq." + uid,
+                "limit": "1",
+            },
+            timeout=15,
+        )
+        if profile_response.status_code != 200:
+            log.error("Patient profile context read failed: %s", profile_response.status_code)
+            raise HTTPException(status_code=502, detail="Could not load your clinical profile")
+        profiles = profile_response.json()
+        profile = profiles[0] if profiles else None
+    except requests.RequestException:
+        log.exception("Patient profile context service unavailable")
+        raise HTTPException(status_code=502, detail="Clinical data service unavailable")
+
+    checkins = read_table(
+        "daily_checkins",
+        "id,date,systolic_bp,diastolic_bp,blood_sugar_mgdl,weight_kg,water_intake_liters,notes,created_at",
+    )
+    scans = read_table("meal_scans", "id,condition,analysis,created_at", 20)
+
+    timeline = []
+    for row in checkins:
+        timeline.append({
+            "event_id": str(row.get("id")),
+            "type": "vital_measurement",
+            "occurred_at": row.get("created_at") or row.get("date"),
+            "source": "patient_entered_measurement",
+            "evidence_status": "patient_reported_measurement",
+            "data": {k: row.get(k) for k in (
+                "date", "systolic_bp", "diastolic_bp", "blood_sugar_mgdl",
+                "weight_kg", "water_intake_liters", "notes"
+            ) if row.get(k) is not None},
+        })
+    for row in scans:
+        timeline.append({
+            "event_id": str(row.get("id")),
+            "type": "meal_scan",
+            "occurred_at": row.get("created_at"),
+            "source": "ai_image_analysis",
+            "evidence_status": "ai_estimate_not_verified",
+            "data": {"reported_condition": row.get("condition"), "analysis": row.get("analysis")},
+        })
+    timeline.sort(key=lambda item: item.get("occurred_at") or "", reverse=True)
+    return {
+        "profile": {
+            **profile,
+            "_source": "patient_onboarding",
+            "_evidence_status": "patient_provided_not_independently_verified",
+        } if profile else None,
+        "timeline": timeline[:50],
+        "generated_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
+        "disclaimer": "Patient-entered values and AI-generated estimates are not independently verified clinical findings.",
+    }
+
+
+@router.get("/clinical/context")
+async def clinical_patient_context(authorization: Optional[str] = Header(default=None)):
+    uid = _patient_id(authorization)
+    return _patient_context_snapshot(uid)
+
+
 @router.get("/clinical/chat/history")
 async def clinical_chat_history(authorization: Optional[str] = Header(default=None)):
     uid = _patient_id(authorization)
@@ -282,7 +375,15 @@ async def chat(req: ChatReq, authorization: Optional[str] = Header(default=None)
         "or other emergency symptoms, advise immediate emergency medical care. "
         "For clinical decisions, recommend review by a qualified clinician."
     )
-    messages = [{"role": "system", "content": system_prompt}]
+    context = _patient_context_snapshot(uid)
+    context_text = (
+        "Structured patient context (use cautiously; distinguish patient-provided data from AI estimates): "
+        + str(context)
+    )[:12000]
+    messages = [
+        {"role": "system", "content": system_prompt},
+        {"role": "system", "content": context_text},
+    ]
     for item in history:
         if item.get("role") in {"user", "assistant"} and item.get("content"):
             messages.append({"role": item["role"], "content": str(item["content"])[:3000]})
