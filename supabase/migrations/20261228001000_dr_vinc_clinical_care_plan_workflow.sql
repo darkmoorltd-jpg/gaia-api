@@ -72,3 +72,6 @@ $$;
 drop trigger if exists clinical_care_plan_audit_trigger on public.clinical_care_plans;
 create trigger clinical_care_plan_audit_trigger after insert or update on public.clinical_care_plans
 for each row execute function public.audit_clinical_care_plan_change();
+
+revoke all on function public.audit_clinical_care_plan_change() from public, anon, authenticated;
+grant execute on function public.audit_clinical_care_plan_change() to service_role;
