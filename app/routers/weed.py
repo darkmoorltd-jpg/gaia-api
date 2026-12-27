@@ -349,33 +349,40 @@ async def verify_crop(
             if sci:
                 pn_species.append(sci)
 
-    # ── Match Pl@ntNet to crop_species ──
+    # ── Match only Pl@ntNet's top-ranked species to crop catalogue ──
     pn_matches = match_species_by_scientific_name("weedid_crop_species", pn_species)
-    # PostgREST IN queries do not preserve Pl@ntNet rank; restore model order.
     pn_rank = {name.lower(): index for index, name in enumerate(pn_species)}
     pn_matches.sort(key=lambda row: pn_rank.get((row.get("scientific_name") or "").lower(), 999))
-    top_pn_match = pn_matches[0] if pn_matches else None
+    pn_top_scientific = pn_species[0] if pn_species else None
+    top_pn_match = next(
+        (row for row in pn_matches
+         if (row.get("scientific_name") or "").lower() == (pn_top_scientific or "").lower()),
+        None,
+    )
 
-    # ── Decide verification_status ──
+    # ── Decide verification_status without promoting a lower-ranked alternative ──
     verification_status = "unconfirmed"
     matched_species_id = None
     confidence = None
-
     if image and plantnet_raw and plantnet_raw.get("results"):
         confidence = plantnet_raw["results"][0].get("score")
 
-    if top_pn_match:
-        matched_species_id = top_pn_match["id"]
-        # If user declared and it doesn't match → mismatch
-        if manual_species and manual_species["id"] != matched_species_id:
-            verification_status = "mismatch"
-        else:
+    if image:
+        if manual_species and pn_top_scientific:
+            declared_scientific = (manual_species.get("scientific_name") or "").lower()
+            if declared_scientific == pn_top_scientific.lower():
+                matched_species_id = manual_species["id"]
+                verification_status = "verified"
+            else:
+                verification_status = "mismatch"
+        elif top_pn_match:
+            matched_species_id = top_pn_match["id"]
             verification_status = "verified"
+        else:
+            verification_status = "unconfirmed"
     elif manual_species:
         matched_species_id = manual_species["id"]
         verification_status = "manual"
-    else:
-        verification_status = "unconfirmed"
 
     # ── Save verification row ──
     verification_row = supa_post("weedid_crop_verifications", {
