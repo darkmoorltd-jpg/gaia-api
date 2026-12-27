@@ -53,6 +53,22 @@ def _validate_image(raw: bytes, mime: str) -> None:
         raise HTTPException(415, "The uploaded file is not a valid, readable image.")
 
 
+def _normalize_document_type(value: Optional[str]) -> Optional[str]:
+    if not isinstance(value, str):
+        return None
+    key = re.sub(r"\\s+", " ", value.strip().lower())
+    aliases = {
+        "nin": "nin_slip", "nin slip": "nin_slip", "national identity number": "nin_slip",
+        "bvn": "bvn_document", "bvn document": "bvn_document",
+        "voter card": "voters_card", "voters card": "voters_card", "voter's card": "voters_card",
+        "passport": "international_passport", "international passport": "international_passport",
+        "driver licence": "drivers_licence", "drivers licence": "drivers_licence",
+        "driver's licence": "drivers_licence", "drivers license": "drivers_licence",
+        "driver's license": "drivers_licence",
+    }
+    return key if key in DOC_TYPES else aliases.get(key)
+
+
 def _mask(value: Optional[str], keep: int = 4) -> Optional[str]:
     if not value:
         return None
@@ -251,9 +267,7 @@ async def identity_document_ocr(
 
     try:
         classification = await _deepseek_classify(raw, mime, api_key)
-        detected_type = classification.get("detected_document_type")
-        aliases = {"nin": "nin_slip", "bvn": "bvn_document", "voter card": "voters_card", "passport": "international_passport", "drivers_license": "drivers_licence"}
-        detected_type = aliases.get(str(detected_type).strip().lower(), detected_type)
+        detected_type = _normalize_document_type(classification.get("detected_document_type"))
         try:
             confidence = float(classification.get("confidence", 0))
         except (TypeError, ValueError):
@@ -273,7 +287,7 @@ async def identity_document_ocr(
         raise HTTPException(503, "Identity OCR is temporarily unavailable.")
 
     # Reject any contradiction between pre-OCR classification and OCR output.
-    if extracted.get("document_type_detected") != document_type:
+    if _normalize_document_type(extracted.get("document_type_detected")) != document_type:
         raise HTTPException(422, "The document content does not match the selected type. No identity fields were accepted.")
 
     # Enforce the requested document class; do not trust model-provided document type.
