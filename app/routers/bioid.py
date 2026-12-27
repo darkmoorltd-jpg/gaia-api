@@ -15,7 +15,7 @@ from typing import Optional
 
 import numpy as np
 from PIL import Image, ImageStat, UnidentifiedImageError
-from fastapi import APIRouter, File, Header, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from app.services.auth import verify_supabase_token
@@ -247,6 +247,69 @@ async def cancel_liveness_session(
         "session_id": rows[0]["id"],
         "status": rows[0]["status"],
         "liveness_verified": False,
+    }
+
+
+@router.post("/liveness-sessions/{session_id}/frames")
+async def submit_live_frame(
+    session_id: str,
+    sequence_no: int = Form(...),
+    frame: UploadFile = File(...),
+    x_bioid_nonce: Optional[str] = Header(None, alias="X-BioID-Nonce"),
+    authorization: Optional[str] = Header(None),
+):
+    """Accept one ordered frame and record server receipt metadata only.
+
+    This is a transport/sequence ledger, not trusted camera attestation, PAD,
+    landmark inference, or liveness verification. The image is not persisted.
+    """
+    claims = _authenticate(authorization)
+    try:
+        parsed_session_id = str(uuid.UUID(session_id))
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(400, "Invalid liveness session identifier.")
+    if not x_bioid_nonce or len(x_bioid_nonce) < 20 or len(x_bioid_nonce) > 128:
+        raise HTTPException(400, "A valid session nonce is required.")
+    if sequence_no < 0 or sequence_no > 59:
+        raise HTTPException(422, "Frame sequence must be between 0 and 59.")
+
+    raw = b""
+    try:
+        raw = await frame.read(MAX_BYTES + 1)
+        if len(raw) > MAX_BYTES:
+            raise HTTPException(413, "Each live frame must be 5 MB or smaller.")
+        result = _inspect_capture(raw, (frame.content_type or "").lower())
+        frame_digest = hashlib.sha256(raw).hexdigest()
+    finally:
+        await frame.close()
+        del raw
+
+    nonce_hash = hashlib.sha256(x_bioid_nonce.encode("utf-8")).hexdigest()
+    rows = await _bioid_rpc("bioid_record_live_frame", {
+        "p_session_id": parsed_session_id,
+        "p_farmer_id": claims["sub"],
+        "p_nonce_hash_hex": nonce_hash,
+        "p_sequence_no": sequence_no,
+        "p_frame_digest_hex": frame_digest,
+    })
+    if not rows:
+        raise HTTPException(409, "Frame rejected: session, sequence, expiry or replay check failed.")
+    receipt = rows[0]
+    return {
+        "ok": True,
+        "session_id": receipt["session_id"],
+        "sequence_no": receipt["accepted_sequence_no"],
+        "frames_received": receipt["frame_count"],
+        "server_received_at": receipt["received_at"],
+        "session_expires_at": receipt["session_expires_at"],
+        "face_count": result["face_count"],
+        "capture_preflight_passed": True,
+        "frame_retained": False,
+        "pad_evaluation_completed": False,
+        "temporal_challenge_verified": False,
+        "liveness_verified": False,
+        "identity_verified": False,
+        "message": "Frame receipt recorded. Camera authenticity, temporal actions and presentation attacks are not yet evaluated.",
     }
 
 
