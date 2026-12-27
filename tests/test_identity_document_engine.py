@@ -1,0 +1,70 @@
+"""Unit tests for DarkmoorAI identity-document OCR validation.
+
+Run with: python -m unittest discover -s tests -v
+No live provider call or real identity document is used.
+"""
+import unittest
+
+from app.routers.identity_document import (
+    _date_key,
+    _mask,
+    _norm,
+    _validate,
+)
+
+
+class IdentityDocumentMaskingTests(unittest.TestCase):
+    def test_nin_and_bvn_are_masked_to_last_four(self):
+        self.assertEqual(_mask("12345678901"), "*******8901")
+        self.assertEqual(_mask("123 456 789 01"), "*******8901")
+
+    def test_short_values_are_fully_masked(self):
+        self.assertEqual(_mask("123"), "***")
+
+    def test_empty_value_stays_none(self):
+        self.assertIsNone(_mask(None))
+
+
+class IdentityDocumentNormalizationTests(unittest.TestCase):
+    def test_name_normalization_ignores_case_and_punctuation(self):
+        self.assertEqual(_norm("Owei-Prosper"), _norm("OWEI PROSPER"))
+
+    def test_supported_date_formats_normalize(self):
+        expected = "19980412"
+        for value in ("1998-04-12", "12/04/1998", "12-04-1998", "12.04.1998"):
+            with self.subTest(value=value):
+                self.assertEqual(_date_key(value), expected)
+
+    def test_invalid_date_is_not_accepted(self):
+        self.assertIsNone(_date_key("not-a-date"))
+
+
+class IdentityDocumentValidationTests(unittest.TestCase):
+    def test_nin_requires_exactly_eleven_digits(self):
+        self.assertTrue(_validate("nin_slip", "12345678901", None)[0])
+        self.assertFalse(_validate("nin_slip", "1234567890", None)[0])
+        self.assertFalse(_validate("nin_slip", "123456789012", None)[0])
+
+    def test_bvn_requires_exactly_eleven_digits(self):
+        self.assertTrue(_validate("bvn_document", "10987654321", None)[0])
+        self.assertFalse(_validate("bvn_document", "1098765432", None)[0])
+
+    def test_voter_card_number_has_document_specific_length(self):
+        self.assertTrue(_validate("voters_card", "ABC123456789", None)[0])
+        self.assertFalse(_validate("voters_card", "ABC12", None)[0])
+
+    def test_passport_requires_mrz_and_document_number(self):
+        mrz = "P<NGADOE<<JOHN<<<<<<<<<<<<<<<<<<<<<<<<<<<<\nA12345678< N NGA9804121M3001019<<<<<<<<<<<<<<08"
+        self.assertTrue(_validate("international_passport", "A12345678", mrz)[0])
+        self.assertFalse(_validate("international_passport", "A12345678", None)[0])
+
+    def test_drivers_licence_number_has_document_specific_length(self):
+        self.assertTrue(_validate("drivers_licence", "ABC1234567", None)[0])
+        self.assertFalse(_validate("drivers_licence", "ABC12", None)[0])
+
+    def test_unknown_document_type_fails_closed(self):
+        self.assertFalse(_validate("unknown", "12345678901", None)[0])
+
+
+if __name__ == "__main__":
+    unittest.main()
