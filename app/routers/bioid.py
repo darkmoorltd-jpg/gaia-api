@@ -9,6 +9,7 @@ import os
 import math
 import secrets
 import hashlib
+import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -246,6 +247,83 @@ async def cancel_liveness_session(
         "session_id": rows[0]["id"],
         "status": rows[0]["status"],
         "liveness_verified": False,
+    }
+
+
+@router.post("/liveness-sessions/{session_id}/capture")
+async def submit_liveness_capture(
+    session_id: str,
+    frames: list[UploadFile] = File(...),
+    x_bioid_nonce: Optional[str] = Header(None, alias="X-BioID-Nonce"),
+    authorization: Optional[str] = Header(None),
+):
+    """Validate an ephemeral frame batch and atomically consume one attempt.
+
+    This endpoint is deliberately fail-closed: it does not claim that the
+    requested head/blink actions occurred and cannot mark liveness as verified.
+    Frames are processed in memory and discarded; no PAD model is wired yet.
+    """
+    claims = _authenticate(authorization)
+    try:
+        parsed_session_id = str(uuid.UUID(session_id))
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(400, "Invalid liveness session identifier.")
+
+    if not x_bioid_nonce or len(x_bioid_nonce) < 20 or len(x_bioid_nonce) > 128:
+        raise HTTPException(400, "A valid session nonce is required.")
+    if len(frames) < 2 or len(frames) > 8:
+        raise HTTPException(422, "Submit between 2 and 8 ordered capture frames.")
+
+    total_bytes = 0
+    exact_digests = set()
+    accepted_frames = []
+    for index, upload in enumerate(frames):
+        raw = await upload.read(MAX_BYTES + 1)
+        total_bytes += len(raw)
+        if total_bytes > 15 * 1024 * 1024:
+            raise HTTPException(413, "Capture batch exceeds the 15 MB limit.")
+        digest = hashlib.sha256(raw).hexdigest()
+        if digest in exact_digests:
+            raise HTTPException(422, "Duplicate frame detected. Capture a fresh sequence.")
+        exact_digests.add(digest)
+        result = _inspect_capture(raw, (upload.content_type or "").lower())
+        accepted_frames.append({
+            "frame_index": index,
+            "face_count": result["face_count"],
+            "image_width": result["image_width"],
+            "image_height": result["image_height"],
+            "brightness_score": result["brightness_score"],
+            "contrast_score": result["contrast_score"],
+        })
+        # Drop the byte buffer reference as soon as the frame is inspected.
+        del raw
+
+    nonce_hash = hashlib.sha256(x_bioid_nonce.encode("utf-8")).hexdigest()
+    rows = await _bioid_rpc("bioid_consume_liveness_attempt", {
+        "p_session_id": parsed_session_id,
+        "p_farmer_id": claims["sub"],
+        "p_nonce_hash_hex": nonce_hash,
+    })
+    if not rows:
+        raise HTTPException(409, "Capture session is invalid, expired, cancelled or out of attempts.")
+
+    session = rows[0]
+    return {
+        "ok": True,
+        "session_id": session["id"],
+        "session_status": session["status"],
+        "capture_preflight_passed": True,
+        "frames_received": len(accepted_frames),
+        "frames": accepted_frames,
+        "challenge_sequence": session["challenge_sequence"],
+        "attempts_remaining": max(0, session["max_attempts"] - session["attempt_count"]),
+        "frames_retained": False,
+        "pad_evaluation_completed": False,
+        "challenge_actions_verified": False,
+        "liveness_verified": False,
+        "identity_verified": False,
+        "next_step": "pad_and_temporal_verification_not_configured",
+        "message": "Capture quality passed. Motion, replay resistance and presentation-attack detection have not been verified.",
     }
 
 
