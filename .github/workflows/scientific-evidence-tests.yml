@@ -1,4 +1,4 @@
-name: Scientific evidence worker tests # includes source-rights persistence gate
+name: Scientific evidence worker tests # rerun after source-rights gate syntax fix
 
 on:
   workflow_dispatch:
