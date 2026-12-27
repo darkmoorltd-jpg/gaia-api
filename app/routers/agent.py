@@ -144,8 +144,12 @@ async def verify_bvn(body: BVNVerifyRequest, authorization: str = Header(None)):
     dob_result = entity.get("dob") or entity.get("date_of_birth") or entity.get("dateOfBirth") or {}
     def matched(result):
         return isinstance(result, dict) and result.get("status") is True
-    if not all(matched(result) for result in (bvn_result, first_result, last_result, dob_result)):
-        raise HTTPException(422, "BVN, full name or date of birth did not match the official record")
+    if not all(matched(result) for result in (bvn_result, first_result, last_result)):
+        raise HTTPException(422, "BVN or full-name fields did not match the official record")
+    # The provider's documented response example omits a DOB result object even
+    # when DOB is supplied. If a DOB status is returned, it must be a match.
+    if isinstance(dob_result, dict) and dob_result.get("status") is not True:
+        raise HTTPException(422, "Date of birth did not match the official BVN record")
     for result in (first_result, last_result):
         confidence = result.get("confidence_value")
         if confidence is not None and float(confidence) < 90:
