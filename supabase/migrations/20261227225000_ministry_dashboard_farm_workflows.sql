@@ -192,7 +192,7 @@ begin
 end; $$;
 
 -- Guard previously unscoped aggregate Ministry RPCs with the active access record.
-do $
+do $guard$
 begin
   if to_regprocedure('public.ministry_cooperative_network()') is not null and to_regprocedure('public.ministry_cooperative_network_internal()') is null then alter function public.ministry_cooperative_network() rename to ministry_cooperative_network_internal; end if;
   if to_regprocedure('public.ministry_disease_map(integer)') is not null and to_regprocedure('public.ministry_disease_map_internal(integer)') is null then alter function public.ministry_disease_map(integer) rename to ministry_disease_map_internal; end if;
@@ -206,7 +206,7 @@ begin
   if to_regprocedure('public.ministry_program_delivery()') is not null and to_regprocedure('public.ministry_program_delivery_internal()') is null then alter function public.ministry_program_delivery() rename to ministry_program_delivery_internal; end if;
   if to_regprocedure('public.ministry_rosca_oversight(text)') is not null and to_regprocedure('public.ministry_rosca_oversight_internal(text)') is null then alter function public.ministry_rosca_oversight(text) rename to ministry_rosca_oversight_internal; end if;
   if to_regprocedure('public.ministry_yield_gap()') is not null and to_regprocedure('public.ministry_yield_gap_internal()') is null then alter function public.ministry_yield_gap() rename to ministry_yield_gap_internal; end if;
-end $;
+end $guard$;
 
 create or replace function public.ministry_cooperative_network() returns json language plpgsql security definer set search_path=public as $$ begin
   if auth.uid() is null or coalesce(public.ministry_scope()->>'level','none')='none' then raise exception 'ministry access required' using errcode='42501'; end if;
