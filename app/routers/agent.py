@@ -104,6 +104,8 @@ async def verify_bvn(body: BVNVerifyRequest, authorization: str = Header(None)):
     processing_approved = os.environ.get("DOJAH_PROCESSING_APPROVED", "").lower() == "true"
     if not secret or not app_id or not base_url or not processing_approved:
         raise HTTPException(503, "BVN verification is not activated. Provider credentials, legal approval and a configured environment are required.")
+    if base_url not in ("https://sandbox.dojah.io", "https://api.dojah.io"):
+        raise HTTPException(503, "BVN provider base URL is not on the approved host allowlist")
 
     parts = body.full_name.strip().split()
     first_name = parts[0]
