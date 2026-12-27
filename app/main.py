@@ -467,7 +467,9 @@ async def identify_crop(
             "identity_review_status": (match_meta or {}).get("review_status"),
         })
 
-    top_supported = next((s for s in suggestions if s["supported"]), None)
+    # Only the top botanical candidate may auto-map to a crop. Never promote
+    # a lower-ranked candidate merely because it exists in the crop catalogue.
+    top_supported = suggestions[0] if suggestions and suggestions[0]["supported"] else None
     if top_supported and top_supported["score"] >= 0.65:
         return {"ok": True, "is_plant": True, "confidence_level": "high",
                 "detected_crop_key": top_supported["crop_key"],
