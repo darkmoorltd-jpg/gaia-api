@@ -230,6 +230,17 @@ def _staff_record(uid: str) -> dict:
     return rows[0]
 
 
+
+def _staff_can_access_patient(staff: dict, patient_id: str) -> bool:
+    if staff.get("staff_role") == "clinical_admin":
+        return True
+    assignments = _db_get("clinical_staff_patient_assignments", {
+        "select": "patient_user_id", "clinician_user_id": "eq." + staff["user_id"],
+        "patient_user_id": "eq." + patient_id, "is_active": "eq.true", "limit": "1"
+    })
+    return bool(assignments)
+
+
 def _audit_alert(alert_id: str, actor: Optional[str], action: str, details: Optional[dict] = None) -> None:
     _db_insert("clinical_alert_audit", {
         "alert_id": alert_id, "actor_user_id": actor, "action": action, "details": details or {}
@@ -352,12 +363,20 @@ async def staff_clinical_alert_queue(
     status: str = "open", authorization: Optional[str] = Header(default=None)
 ):
     uid = _patient_id(authorization)
-    _staff_record(uid)
+    staff = _staff_record(uid)
     if status not in {"open", "acknowledged", "resolved", "all"}:
         raise HTTPException(status_code=422, detail="Invalid alert status filter")
     params = {"select": "*", "order": "created_at.desc", "limit": "200"}
     if status != "all":
         params["status"] = "eq." + status
+    if staff.get("staff_role") == "clinician":
+        assignments = _db_get("clinical_staff_patient_assignments", {
+            "select": "patient_user_id", "clinician_user_id": "eq." + uid, "is_active": "eq.true", "limit": "500"
+        })
+        patient_ids = [a["patient_user_id"] for a in assignments]
+        if not patient_ids:
+            return {"alerts": []}
+        params["patient_id"] = "in.(" + ",".join(patient_ids) + ")"
     return {"alerts": _db_get("clinical_alerts", params)}
 
 
@@ -370,6 +389,10 @@ async def staff_alert_action(
     current = _db_get("clinical_alerts", {"select": "id,status", "id": "eq." + alert_id, "limit": "1"})
     if not current:
         raise HTTPException(status_code=404, detail="Alert not found")
+    staff = _staff_record(uid)
+    alert_patient = _db_get("clinical_alerts", {"select": "patient_id", "id": "eq." + alert_id, "limit": "1"})
+    if not alert_patient or not _staff_can_access_patient(staff, alert_patient[0]["patient_id"]):
+        raise HTTPException(status_code=403, detail="You are not assigned to this patient")
     old_status = current[0]["status"]
     now = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()
     if req.action == "acknowledge":
@@ -393,6 +416,21 @@ async def staff_alert_action(
         raise HTTPException(status_code=409, detail="Alert status changed; refresh and try again")
     _audit_alert(alert_id, uid, action, {"previous_status": old_status, "resolution_note": req.resolution_note if action == "resolved" else None})
     return {"ok": True, "alert": updated[0]}
+
+
+
+@router.get("/clinical/staff/alerts/{alert_id}/audit")
+async def staff_alert_audit(alert_id: str, authorization: Optional[str] = Header(default=None)):
+    uid = _patient_id(authorization)
+    staff = _staff_record(uid)
+    alert = _db_get("clinical_alerts", {"select": "id,patient_id", "id": "eq." + alert_id, "limit": "1"})
+    if not alert or not _staff_can_access_patient(staff, alert[0]["patient_id"]):
+        raise HTTPException(status_code=404, detail="Alert not found")
+    events = _db_get("clinical_alert_audit", {
+        "select": "id,actor_user_id,action,details,created_at",
+        "alert_id": "eq." + alert_id, "order": "created_at.asc,id.asc", "limit": "100"
+    })
+    return {"audit": events}
 
 
 @router.get("/clinical/staff/thresholds")
