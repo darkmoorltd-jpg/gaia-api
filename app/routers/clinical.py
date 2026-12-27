@@ -449,8 +449,10 @@ async def staff_create_threshold(req: ClinicalThresholdCreate, authorization: Op
     if not __import__("math").isfinite(req.threshold_value):
         raise HTTPException(status_code=422, detail="Threshold must be a finite number")
     rows = _db_insert("clinical_alert_thresholds", {
-        **req.model_dump(), "is_active": False, "approved_by": None, "approved_at": None
+        **req.model_dump(), "is_active": False, "approved_by": None, "approved_at": None, "created_by": uid
     })
+    if rows:
+        _db_insert("clinical_threshold_audit", {"threshold_id": rows[0]["id"], "actor_user_id": uid, "action": "created", "details": {"metric": req.metric, "severity": req.severity, "evidence_reference": req.evidence_reference}})
     return {"ok": True, "threshold": rows[0] if rows else None, "requires_independent_review": True}
 
 
@@ -460,16 +462,35 @@ async def staff_activate_threshold(threshold_id: str, authorization: Optional[st
     staff = _staff_record(uid)
     if staff["staff_role"] != "clinical_admin":
         raise HTTPException(status_code=403, detail="Clinical administrator access required")
-    row = _db_get("clinical_alert_thresholds", {"select": "id,metric,comparator,threshold_value,severity,label,evidence_reference", "id": "eq." + threshold_id, "limit": "1"})
+    row = _db_get("clinical_alert_thresholds", {"select": "id,metric,comparator,threshold_value,severity,label,evidence_reference,created_by,is_active", "id": "eq." + threshold_id, "limit": "1"})
     if not row:
         raise HTTPException(status_code=404, detail="Threshold not found")
+    if row[0].get("created_by") == uid:
+        raise HTTPException(status_code=409, detail="A different clinical administrator must independently approve this threshold")
+    if row[0].get("is_active"):
+        raise HTTPException(status_code=409, detail="Threshold is already active")
     now = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()
     updated = _db_patch("clinical_alert_thresholds", {"id": "eq." + threshold_id, "is_active": "eq.false"}, {
         "is_active": True, "approved_by": uid, "approved_at": now, "updated_at": now
     })
     if not updated:
         raise HTTPException(status_code=409, detail="Threshold is already active or changed")
+    _db_insert("clinical_threshold_audit", {"threshold_id": threshold_id, "actor_user_id": uid, "action": "activated", "details": {"approved_by_independent_admin": True, "evidence_reference": row[0]["evidence_reference"]}})
     return {"ok": True, "threshold": updated[0], "approval_recorded": True}
+
+
+
+@router.get("/clinical/staff/thresholds/{threshold_id}/audit")
+async def staff_threshold_audit(threshold_id: str, authorization: Optional[str] = Header(default=None)):
+    uid = _patient_id(authorization)
+    staff = _staff_record(uid)
+    if staff.get("staff_role") != "clinical_admin":
+        raise HTTPException(status_code=403, detail="Clinical administrator access required")
+    events = _db_get("clinical_threshold_audit", {
+        "select": "id,actor_user_id,action,details,created_at",
+        "threshold_id": "eq." + threshold_id, "order": "created_at.asc,id.asc", "limit": "100"
+    })
+    return {"audit": events}
 
 
 @router.post("/clinical/staff/thresholds/{threshold_id}/deactivate")
@@ -484,6 +505,7 @@ async def staff_deactivate_threshold(threshold_id: str, authorization: Optional[
     })
     if not updated:
         raise HTTPException(status_code=404, detail="Active threshold not found")
+    _db_insert("clinical_threshold_audit", {"threshold_id": threshold_id, "actor_user_id": uid, "action": "deactivated", "details": {}})
     return {"ok": True, "threshold": updated[0]}
 
 
