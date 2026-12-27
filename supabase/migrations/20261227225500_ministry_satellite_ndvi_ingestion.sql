@@ -41,9 +41,15 @@ begin
   ) values(
     p_farm_id,coalesce(p_observed_date,current_date),'NDVI',p_ndvi,v_total,
     v_healthy,v_moderate,v_stressed,v_bare,'gaia-api-sentinel-2',p_pixel_breakdown
-  );
+  )
+  on conflict(farm_id,captured_date,index_type) do update set
+    mean_value=excluded.mean_value,pixel_count=excluded.pixel_count,
+    healthy_pct=excluded.healthy_pct,moderate_pct=excluded.moderate_pct,
+    stressed_pct=excluded.stressed_pct,bare_pct=excluded.bare_pct,
+    source=excluded.source,raw_response=excluded.raw_response;
   insert into public.farm_ndvi_history(farm_id,user_id,observed_date,ndvi)
-  values(p_farm_id,v_farmer_id,coalesce(p_observed_date,current_date),p_ndvi);
+  values(p_farm_id,v_farmer_id,coalesce(p_observed_date,current_date),p_ndvi)
+  on conflict(farm_id,observed_date) do update set ndvi=excluded.ndvi,user_id=excluded.user_id;
   update public.farmer_registry set latest_ndvi=p_ndvi,latest_ndvi_at=now(),
     latest_ndvi_health=case when p_ndvi>=0.6 then 'healthy' when p_ndvi>=0.4 then 'moderate' when p_ndvi>=0.2 then 'stressed' else 'bare' end,
     satellite_verified=true,satellite_verified_at=now(),updated_at=now()
