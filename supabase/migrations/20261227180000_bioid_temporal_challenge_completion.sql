@@ -96,6 +96,7 @@ begin
      or p_expected_observation_set_digest is null
      or p_expected_observation_set_digest !~ '^[0-9a-f]{64}$'
      or p_temporal_passed is null
+     or p_verified_actions is null
      or jsonb_typeof(p_verified_actions) <> 'array'
      or jsonb_array_length(p_verified_actions) > 4 then
     raise exception 'invalid temporal completion payload' using errcode = '22023';
