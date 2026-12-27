@@ -1,8 +1,9 @@
-"""DarkmoorAI BioID capture gate.
+"""DarkmoorAI BioID capture and temporal-challenge pipeline.
 
-This module performs face-presence and capture-quality checks only. It does NOT
-perform identity recognition, liveness/PAD, or prove that a face belongs to a
-person. Images are processed in memory and are never persisted or logged.
+Raw images are processed in memory and are never persisted or logged. Derived
+facial signals are encrypted before short-lived private-schema storage. This
+module does not implement PAD, trusted camera attestation, face recognition,
+or identity verification.
 """
 import io
 import os
@@ -332,7 +333,7 @@ async def submit_live_frame(
         "landmark_extraction_completed": True,
         "landmark_signals_retained": True,
         "observation_encrypted_at_rest": True,
-        "observation_retention": "session-scoped; purge required on completion/expiry",
+        "observation_retention": "session-scoped; purged on completion or by one-minute expiry sweep",
         "frame_retained": False,
         "pad_evaluation_completed": False,
         "temporal_challenge_verified": False,
