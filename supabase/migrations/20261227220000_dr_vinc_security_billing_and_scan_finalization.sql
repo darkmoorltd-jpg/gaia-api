@@ -59,6 +59,15 @@ drop policy if exists family_links_select_participant on public.family_links;
 create policy family_links_select_participant on public.family_links
   for select to authenticated
   using ((select auth.uid()) = sponsor_id or (select auth.uid()) = patient_id);
+
+-- Family sponsors may read clinical chat only while patient consent is active.
+drop policy if exists "Sponsors can view patient chats" on public.clinical_chats;
+drop policy if exists "Active approved sponsors can view patient chats" on public.clinical_chats;
+create policy "Active approved sponsors can view patient chats" on public.clinical_chats
+  for select to authenticated
+  using (exists (select 1 from public.family_links fl
+    where fl.sponsor_id=(select auth.uid()) and fl.patient_id=clinical_chats.user_id
+      and fl.status='active' and fl.revoked_at is null));
 revoke all on public.family_links from anon, authenticated;
 grant select on public.family_links to authenticated;
 grant all on public.family_links to service_role;
@@ -189,7 +198,7 @@ set search_path=public,pg_temp
 as $function$
 declare v_remaining integer;
 begin
-  if auth.role()<>'service_role' then raise exception 'Service role required' using errcode='42501'; end if;
+  if (auth.jwt() ->> 'role') <> 'service_role' then raise exception 'Service role required' using errcode='42501'; end if;
   if p_user_id is null or coalesce(length(trim(p_analysis)),0)=0 then raise exception 'Invalid meal scan payload'; end if;
   update public.care_subscriptions set scan_credits=scan_credits-1
    where user_id=p_user_id and status='active' and scan_credits>0
