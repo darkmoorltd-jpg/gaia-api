@@ -38,6 +38,11 @@ class NINVerifyRequest(BaseModel):
     first_name: Optional[str] = None
     last_name: Optional[str] = None
 
+class BVNVerifyRequest(BaseModel):
+    bvn: str
+    full_name: str
+    date_of_birth: str
+
 
 
 
@@ -80,6 +85,88 @@ async def _get_agent(authorization: str):
         return user_id, prof
 
 
+@router.post("/verify-bvn")
+async def verify_bvn(body: BVNVerifyRequest, authorization: str = Header(None)):
+    """Server-side BVN validation. Never logs or returns BVN biodata."""
+    if not SERVICE_KEY:
+        raise HTTPException(500, "Service key not configured")
+    agent_id, _agent_prof = await _get_agent(authorization)
+    bvn = (body.bvn or "").strip()
+    if len(bvn) != 11 or not bvn.isdigit():
+        raise HTTPException(400, "BVN must be exactly 11 digits")
+    if not body.full_name.strip() or not body.date_of_birth:
+        raise HTTPException(400, "Full name and date of birth are required for BVN matching")
+
+    secret = os.environ.get("DOJAH_SECRET_KEY", "")
+    app_id = os.environ.get("DOJAH_APP_ID", "")
+    if not secret or not app_id:
+        raise HTTPException(503, "BVN verification is not configured. Registration is blocked until an approved provider is configured.")
+
+    parts = body.full_name.strip().split()
+    first_name = parts[0]
+    last_name = parts[-1] if len(parts) > 1 else ""
+    if not last_name:
+        raise HTTPException(400, "Enter the farmer's full legal name as recorded on the identity document")
+    base_url = os.environ.get("DOJAH_BASE_URL", "https://api.dojah.io").rstrip("/")
+
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            response = await client.get(
+                base_url + "/v1/kyc/bvn",
+                params={
+                    "bvn": bvn,
+                    "first_name": first_name,
+                    "last_name": last_name,
+                    "dob": body.date_of_birth[:10],
+                },
+                headers={"Authorization": secret, "AppId": app_id, "Accept": "application/json"},
+            )
+            if response.status_code == 401:
+                raise HTTPException(503, "BVN verification provider credentials were rejected")
+            if response.status_code == 429:
+                raise HTTPException(503, "BVN verification is temporarily rate limited; try again later")
+            if response.status_code < 200 or response.status_code >= 300:
+                raise HTTPException(503, "BVN verification provider is unavailable; registration is blocked")
+            payload = response.json()
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(503, "Could not reach the BVN verification provider")
+
+    entity = payload.get("entity") or payload.get("data") or payload
+    if not isinstance(entity, dict):
+        raise HTTPException(422, "BVN could not be verified")
+    returned_first = str(entity.get("first_name") or entity.get("firstName") or "").strip().casefold()
+    returned_last = str(entity.get("last_name") or entity.get("lastName") or "").strip().casefold()
+    returned_dob = str(entity.get("dob") or entity.get("date_of_birth") or entity.get("dateOfBirth") or "").strip()[:10]
+    requested_dob = body.date_of_birth.strip()[:10]
+    if not returned_first or not returned_last or not returned_dob:
+        raise HTTPException(422, "The verification provider did not return sufficient matching fields")
+    if returned_first != first_name.casefold() or returned_last != last_name.casefold() or returned_dob != requested_dob:
+        raise HTTPException(422, "BVN details do not match the farmer's verified name and date of birth")
+
+    provider_reference = str(entity.get("reference") or entity.get("reference_id") or "")[:120] or None
+    async with httpx.AsyncClient(timeout=15) as proof_client:
+        proof = await proof_client.post(
+            SUPABASE_URL + "/rest/v1/farmer_bvn_verification_proofs",
+            headers={
+                "apikey": SERVICE_KEY,
+                "Authorization": "Bearer " + SERVICE_KEY,
+                "Content-Type": "application/json",
+                "Prefer": "return=minimal",
+            },
+            json={
+                "bvn": bvn,
+                "agent_id": agent_id,
+                "provider": "dojah",
+                "provider_reference": provider_reference,
+            },
+        )
+        if proof.status_code not in (200, 201, 204):
+            raise HTTPException(503, "Could not persist BVN verification proof; registration is blocked")
+    return {"verified": True, "provider": "authorised_identity_provider", "message": "BVN verified successfully"}
+
+
 @router.post("/agent/register-farmer")
 async def register_farmer(body: RegisterFarmerBody, authorization: str = Header(None)):
     if not SERVICE_KEY:
@@ -91,6 +178,23 @@ async def register_farmer(body: RegisterFarmerBody, authorization: str = Header(
     bvn = (body.bvn or '').strip()
     if len(bvn) != 11 or not bvn.isdigit():
         raise HTTPException(400, 'BVN must be exactly 11 digits')
+    # Require a short-lived server-issued BVN proof bound to this agent and number.
+    async with httpx.AsyncClient(timeout=15) as bvn_client:
+        bvn_proof = await bvn_client.get(
+            SUPABASE_URL + "/rest/v1/farmer_bvn_verification_proofs",
+            params={
+                "select": "id",
+                "bvn": "eq." + bvn,
+                "agent_id": "eq." + agent_id,
+                "expires_at": "gt.now()",
+                "limit": "1",
+            },
+            headers={"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY},
+        )
+        if bvn_proof.status_code != 200:
+            raise HTTPException(503, "Could not validate BVN verification proof")
+        if not bvn_proof.json():
+            raise HTTPException(422, "Verify the farmer's BVN before registration")
 
     # Never trust a client-side boolean. Re-verify the submitted NIN server-side.
     nin = (body.nin or '').strip()
@@ -136,7 +240,9 @@ async def register_farmer(body: RegisterFarmerBody, authorization: str = Header(
             params={"select": "user_id", "phone": "eq." + phone},
             headers={"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY},
         )
-        if r.status_code == 200 and r.json():
+        if r.status_code != 200:
+            raise HTTPException(503, "Could not check phone uniqueness; registration is blocked")
+        if r.json():
             raise HTTPException(409, "A farmer with this phone already exists")
 
         # Check NIN in both canonical profile and farmer registry stores.
@@ -146,7 +252,9 @@ async def register_farmer(body: RegisterFarmerBody, authorization: str = Header(
                 params={'select': 'user_id' if table == 'farmer_registry' else 'user_id', 'nin': 'eq.' + nin},
                 headers={'apikey': SERVICE_KEY, 'Authorization': 'Bearer ' + SERVICE_KEY},
             )
-            if check.status_code == 200 and check.json():
+            if check.status_code != 200:
+                raise HTTPException(503, 'Could not check NIN uniqueness; registration is blocked')
+            if check.json():
                 raise HTTPException(409, 'This NIN is already linked to another account')
 
         # Check BVN in both identity stores when supplied.
@@ -157,7 +265,9 @@ async def register_farmer(body: RegisterFarmerBody, authorization: str = Header(
                     params={'select': 'user_id', 'bvn': 'eq.' + bvn},
                     headers={'apikey': SERVICE_KEY, 'Authorization': 'Bearer ' + SERVICE_KEY},
                 )
-                if check.status_code == 200 and check.json():
+                if check.status_code != 200:
+                    raise HTTPException(503, 'Could not check BVN uniqueness; registration is blocked')
+                if check.json():
                     raise HTTPException(409, 'This BVN is already linked to another account')
 
         # Check by email if provided
@@ -168,7 +278,9 @@ async def register_farmer(body: RegisterFarmerBody, authorization: str = Header(
                 params={"select": "user_id", "email": "eq." + check_email},
                 headers={"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY},
             )
-            if r.status_code == 200 and r.json():
+            if r.status_code != 200:
+                raise HTTPException(503, "Could not check email uniqueness; registration is blocked")
+            if r.json():
                 raise HTTPException(409, "A farmer with this email already exists")
 
         r = await client.post(
