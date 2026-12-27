@@ -598,19 +598,21 @@ async def weed_diagnose(
     for row in id_rows:
         supa_post("weedid_identifications", row)
 
-    # ── Save threat assessment ──
+    # ── Save threat assessment only for a knowledge-base-selected weed ──
     threat = decision.get("threat") or {}
-    assessment = supa_post("weedid_threat_assessments", {
-        "scan_id": scan_id,
-        "severity": threat.get("severity", "medium"),
-        "infestation_level": threat.get("infestation_level", "moderate"),
-        "crop_damage_potential": threat.get("crop_damage_potential"),
-        "spread_risk": threat.get("spread_risk"),
-        "management_priority": threat.get("management_priority"),
-        "threat_score": threat.get("threat_score"),
-        "assessment_details": threat,
-    })
-    assessment_id = assessment.get("id") if assessment else None
+    assessment_id = None
+    if top_species_id:
+        assessment = supa_post("weedid_threat_assessments", {
+            "scan_id": scan_id,
+            "severity": threat.get("severity", "medium"),
+            "infestation_level": threat.get("infestation_level", "moderate"),
+            "crop_damage_potential": threat.get("crop_damage_potential"),
+            "spread_risk": threat.get("spread_risk"),
+            "management_priority": threat.get("management_priority"),
+            "threat_score": threat.get("threat_score"),
+            "assessment_details": threat,
+        })
+        assessment_id = assessment.get("id") if assessment else None
 
     # ── Save recommendations ──
     rec_count = 0
@@ -646,7 +648,6 @@ async def weed_diagnose(
     plantnet_species = plantnet_first.get("species") or {}
     selected_weed = next((m for m in matched_weeds if m.get("id") == top_species_id), None)
     selected_common = ((selected_weed or {}).get("common_names") or [])
-    selected_scientific = (selected_weed or {}).get("scientific_name") or decision.get("top_species_label")
     plantnet_common = plantnet_species.get("commonNames") or []
     plantnet_top = {
         "scientific_name": plantnet_species.get("scientificNameWithoutAuthor"),
@@ -655,8 +656,11 @@ async def weed_diagnose(
         "confidence": plantnet_first.get("score"),
         "source": "Pl@ntNet",
     }
+    selected_scientific = (
+        (selected_weed or {}).get("scientific_name") or plantnet_top["scientific_name"]
+    )
     identification_status = decision.get("identification_status") or "insufficient_data"
-    if not decision and not candidate_ids:
+    if not top_species_id and identification_status == "confident":
         identification_status = "insufficient_data"
 
     return {
