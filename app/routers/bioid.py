@@ -331,7 +331,7 @@ async def submit_live_frame(
         "face_count": result["face_count"],
         "capture_preflight_passed": True,
         "landmark_extraction_completed": True,
-        "landmark_signals_retained": True,
+        "encrypted_observation_stored": True,
         "observation_encrypted_at_rest": True,
         "observation_retention": "session-scoped; purged on completion or by one-minute expiry sweep",
         "frame_retained": False,
@@ -382,6 +382,12 @@ async def complete_temporal_challenge(
         for expected_sequence, row in enumerate(rows):
             if int(row["sequence_no"]) != expected_sequence:
                 raise ValueError("frame sequence is not contiguous")
+            if row["session_id"] != parsed_session_id:
+                raise ValueError("observation session binding mismatch")
+            if row["observation_set_digest"] != digest:
+                raise ValueError("observation set changed during retrieval")
+            if row["challenge_sequence"] != challenge:
+                raise ValueError("challenge sequence changed during retrieval")
             if row["model_id"] != "mediapipe-face-landmarker-float16-v1":
                 raise ValueError("unexpected landmark model")
             ciphertext = bytes.fromhex(row["observation_ciphertext_hex"])
@@ -389,6 +395,8 @@ async def complete_temporal_challenge(
             if signal.get("model_id") != row["model_id"] or signal.get("face_count") != 1:
                 raise ValueError("observation provenance or face count mismatch")
             received = datetime.fromisoformat(row["received_at"].replace("Z", "+00:00"))
+            if received.tzinfo is None:
+                raise ValueError("database receipt timestamp has no timezone")
             timestamp_ms = int(round(received.timestamp() * 1000))
             observations.append(FaceObservation(
                 timestamp_ms=timestamp_ms,
