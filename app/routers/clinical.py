@@ -347,6 +347,67 @@ def _patient_context_snapshot(uid: str) -> dict:
     }
 
 
+
+def _build_clinical_trends(rows: list) -> dict:
+    """Summarize recent patient-entered measurements without diagnosing."""
+    metrics = {
+        "systolic_bp": "mmHg", "diastolic_bp": "mmHg",
+        "blood_sugar_mgdl": "mg/dL", "weight_kg": "kg",
+        "water_intake_liters": "L",
+    }
+    summaries = {}
+    for field, unit in metrics.items():
+        values = []
+        for row in rows:
+            raw = row.get(field)
+            if raw is None:
+                continue
+            try:
+                value = float(raw)
+            except (TypeError, ValueError):
+                continue
+            if value == value and abs(value) != float("inf"):
+                values.append(value)
+        if values:
+            latest = values[0]
+            previous = values[1] if len(values) > 1 else None
+            summaries[field] = {
+                "latest": latest, "previous": previous,
+                "change": round(latest - previous, 2) if previous is not None else None,
+                "minimum": round(min(values), 2), "maximum": round(max(values), 2),
+                "readings": len(values), "unit": unit,
+                "trend_status": "insufficient_data" if previous is None else "descriptive_only",
+            }
+    return {
+        "metrics": summaries, "readings_considered": len(rows),
+        "method": "Most recent patient-entered records; descriptive arithmetic only.",
+        "disclaimer": "These summaries are not diagnoses, risk scores, or treatment recommendations. Measurements may be inaccurate or taken under different conditions. Discuss persistent changes with a qualified clinician.",
+    }
+
+
+@router.get("/clinical/trends")
+async def clinical_patient_trends(authorization: Optional[str] = Header(default=None)):
+    uid = _patient_id(authorization)
+    try:
+        response = requests.get(
+            SUPABASE_URL + "/rest/v1/daily_checkins",
+            headers=_service_headers(),
+            params={
+                "select": "id,date,systolic_bp,diastolic_bp,blood_sugar_mgdl,weight_kg,water_intake_liters,created_at",
+                "user_id": "eq." + uid, "order": "created_at.desc,id.desc", "limit": "90",
+            },
+            timeout=15,
+        )
+        if response.status_code != 200:
+            log.error("Clinical trends read failed: %s %s", response.status_code, response.text[:300])
+            raise HTTPException(status_code=502, detail="Could not load measurement trends")
+        rows = response.json()
+        return _build_clinical_trends(rows if isinstance(rows, list) else [])
+    except requests.RequestException:
+        log.exception("Clinical trends service unavailable")
+        raise HTTPException(status_code=502, detail="Measurement trends are temporarily unavailable")
+
+
 @router.get("/clinical/context")
 async def clinical_patient_context(authorization: Optional[str] = Header(default=None)):
     uid = _patient_id(authorization)
