@@ -29,6 +29,7 @@ from app.routers.eudr import router as eudr_router
 from app.routers.logistics import router as logistics_router
 from app.routers.clinical import router as clinical_router
 from app.routers.domain_diagnostics import router as domain_diagnostics_router
+from app.routers.veterinary_intelligence import router as veterinary_intelligence_router
 from app.routers.domain_vision import router as domain_vision_router
 from app.routers.satellite import router as satellite_router
 from app.routers.translate import router as translate_router
@@ -83,6 +84,7 @@ app.include_router(eudr_router)
 app.include_router(logistics_router)
 app.include_router(clinical_router)
 app.include_router(domain_diagnostics_router)
+app.include_router(veterinary_intelligence_router)
 app.include_router(domain_vision_router)
 app.include_router(satellite_router)
 app.include_router(translate_router)
