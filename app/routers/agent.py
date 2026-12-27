@@ -22,7 +22,7 @@ class RegisterFarmerBody(BaseModel):
     full_name: str
     phone: str
     nin: str
-    bvn: Optional[str] = None
+    bvn: str
     email: Optional[str] = None
     password: Optional[str] = None
     state: str
@@ -87,6 +87,11 @@ async def register_farmer(body: RegisterFarmerBody, authorization: str = Header(
 
     agent_id, _agent_prof = await _get_agent(authorization)
 
+    # Both identity numbers are mandatory; reject before calling external verification.
+    bvn = (body.bvn or '').strip()
+    if len(bvn) != 11 or not bvn.isdigit():
+        raise HTTPException(400, 'BVN must be exactly 11 digits')
+
     # Never trust a client-side boolean. Re-verify the submitted NIN server-side.
     nin = (body.nin or '').strip()
     if len(nin) != 11 or not nin.isdigit():
@@ -109,10 +114,6 @@ async def register_farmer(body: RegisterFarmerBody, authorization: str = Header(
         )
         if proof.status_code not in (200, 201, 204):
             raise HTTPException(503, 'Could not persist NIN verification proof; registration is blocked')
-    bvn = (body.bvn or '').strip()
-    if bvn and (len(bvn) != 11 or not bvn.isdigit()):
-        raise HTTPException(400, 'BVN must be exactly 11 digits')
-
     phone = normalize_phone(body.phone)
     if not phone or len(phone) < 10:
         raise HTTPException(400, "Invalid phone number")
