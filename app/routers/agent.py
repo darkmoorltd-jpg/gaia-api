@@ -379,6 +379,11 @@ async def register_farmer(body: RegisterFarmerBody, authorization: str = Header(
         )
         if r.status_code not in (200, 201, 204):
             await client.delete(
+                SUPABASE_URL + "/rest/v1/user_scans",
+                params={"user_id": "eq." + farmer_id},
+                headers={"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY},
+            )
+            await client.delete(
                 SUPABASE_URL + "/rest/v1/user_profiles",
                 params={"user_id": "eq." + farmer_id},
                 headers={"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY},
