@@ -38,9 +38,9 @@ RULES = {
     "diagnostic_test": re.compile(r"diagnos(is|tic)|laboratory tests?|laboratory diagnosis|testing", re.I),
     "management_guidance": re.compile(r"prevention|control measures?|biosecurity|vaccination|surveillance", re.I),
 }
-TEST_TERMS = re.compile(r"\\b(PCR|RT-PCR|ELISA|virus isolation|antigen|antibody|laboratory confirmation|fluorescent antibody|diagnostic test)\\b", re.I)
-GUIDANCE_TERMS = re.compile(r"\\b(prevent|prevention|control|biosecurity|vaccinat|surveillance|disinfect|movement control|reporting)\\w*\\b", re.I)
-SIGN_TERMS = re.compile(r"\\b(signs?|symptoms?|fever|paralysis|salivation|ataxia|lesions?|lameness|vesicles?)\\b", re.I)
+TEST_TERMS = re.compile(r"\b(PCR|RT-PCR|ELISA|virus isolation|antigen|antibody|laboratory confirmation|fluorescent antibody|diagnostic test)\b", re.I)
+GUIDANCE_TERMS = re.compile(r"\b(prevent|prevention|control|biosecurity|vaccinat|surveillance|disinfect|movement control|reporting)\w*\b", re.I)
+SIGN_TERMS = re.compile(r"\b(signs?|symptoms?|fever|paralysis|salivation|ataxia|lesions?|lameness|vesicles?)\b", re.I)
 
 
 def validate_url(url: str) -> None:
@@ -50,8 +50,8 @@ def validate_url(url: str) -> None:
 
 
 def normalize(value: str) -> str:
-    value = value.replace("\\u00a0", " ").replace("\\u2019", "'").replace("\\u2013", "-").replace("\\u2014", "-")
-    return re.sub(r"\\s+", " ", value).strip()
+    value = value.replace("\u00a0", " ").replace("\u2019", "'").replace("\u2013", "-").replace("\u2014", "-")
+    return re.sub(r"\s+", " ", value).strip()
 
 
 def fetch_page(url: str, session: requests.Session | None = None) -> dict:
@@ -102,7 +102,7 @@ def sentence_candidates(disease_key: str, page: dict) -> list[dict]:
         for candidate_type, heading_rule in RULES.items():
             if not heading_rule.search(heading):
                 continue
-            for sentence in re.split(r"(?<=[.!?])\\s+", body):
+            for sentence in re.split(r"(?<=[.!?])\s+", body):
                 sentence = normalize(sentence)
                 if len(sentence) < 24 or len(sentence) > 1800:
                     continue
