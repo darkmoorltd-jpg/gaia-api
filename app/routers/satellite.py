@@ -11,9 +11,9 @@ from fastapi.responses import Response
 log = logging.getLogger('gaia.satellite')
 router = APIRouter()
 
-CLIENT_ID = os.environ.get("SENTINEL_CLIENT_ID", "sh-866fb988-5387-4d82-bb2d-6c2c2aab2e60")
-CLIENT_SECRET = os.environ.get("SENTINEL_CLIENT_SECRET", "jG8r1sNnkLLHYAuhUMzDSwcwSwywvu3IV0nhRdAinNDeadueT5qANvRIgy4lo9rd2K1qzVPt21e5lQ7pEazC7h")
-INSTANCE_ID = os.environ.get("SENTINEL_INSTANCE_ID", "575061f7-641d-4d0c-afd2-7cc9516e1848")
+CLIENT_ID = os.environ.get("SENTINEL_CLIENT_ID", "")
+CLIENT_SECRET = os.environ.get("SENTINEL_CLIENT_SECRET", "")
+INSTANCE_ID = os.environ.get("SENTINEL_INSTANCE_ID", "")
 
 TOKEN_URL = "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token"
 PROCESS_URL = "https://sh.dataspace.copernicus.eu/api/v1/process"
@@ -23,6 +23,8 @@ _token_cache = {"token": None, "expires_at": 0}
 
 
 async def _get_token() -> str:
+    if not CLIENT_ID or not CLIENT_SECRET:
+        raise HTTPException(503, "Sentinel Hub credentials are not configured.")
     now = time.time()
     if _token_cache["token"] and _token_cache["expires_at"] > now + 60:
         return _token_cache["token"]
@@ -242,6 +244,8 @@ async def satellite_wmts(
     time_mode: str = Query("latest"),
 ):
     """Direct WMTS proxy - much faster than Process API."""
+    if not INSTANCE_ID:
+        raise HTTPException(503, "Sentinel Hub instance is not configured.")
     import math
     lat_rad = math.radians(lat)
     n = 2.0 ** z
