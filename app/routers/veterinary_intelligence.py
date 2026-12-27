@@ -98,6 +98,11 @@ class VeterinaryCandidateReviewRequest(BaseModel):
     rationale: str = Field(min_length=20, max_length=4000)
 
 
+class VeterinaryCandidatePromotionRequest(BaseModel):
+    guidance_type: str | None = Field(default=None, pattern="^(treatment|supportive_care|biosecurity|vaccination|prevention|reporting|withdrawal_period|public_health)$")
+    species_taxon_id: str | None = Field(default=None, min_length=36, max_length=36)
+
+
 class VeterinaryReviewRequest(BaseModel):
     entity_table: str = Field(pattern="^(disease|host|sign|diagnostic_test|management_guidance)$")
     entity_id: str = Field(min_length=36, max_length=36)
@@ -273,6 +278,45 @@ async def review_veterinary_evidence_candidate(
             raise HTTPException(409, "Candidate could not be reviewed; it may have changed or no longer be pending.")
         raise HTTPException(502, "Candidate review could not be recorded")
     return {"ok": True, "review": response.json(), "promotion_performed": False}
+
+
+@router.post("/animalid/veterinary/evidence-candidates/{candidate_id}/promote")
+async def promote_veterinary_evidence_candidate(
+    candidate_id: str,
+    body: VeterinaryCandidatePromotionRequest,
+    authorization: str = Header(None),
+):
+    """Map an accepted candidate into a pending canonical record; never auto-approve it."""
+    claims = _claims(authorization)
+    reviewer = _verified_reviewer(claims)
+    if not re.fullmatch(r"[0-9a-fA-F-]{36}", candidate_id):
+        raise HTTPException(422, "Invalid candidate identifier")
+    target_config = body.model_dump(exclude_none=True)
+    try:
+        response = requests.post(
+            f"{SUPABASE_URL}/rest/v1/rpc/gaia_vet_promote_evidence_candidate",
+            headers={**_headers(), "Content-Type": "application/json"},
+            json={
+                "p_candidate_id": candidate_id,
+                "p_reviewer_id": reviewer["reviewer_id"],
+                "p_target_config": target_config,
+            },
+            timeout=20,
+        )
+    except requests.RequestException:
+        raise HTTPException(503, "Veterinary evidence promotion service is temporarily unavailable")
+    if response.status_code >= 400:
+        print(f"[vet-candidate-promotion] RPC failed: {response.status_code} {response.text[:300]}", flush=True)
+        if response.status_code in (400, 404, 409, 422):
+            raise HTTPException(409, "Candidate cannot be promoted. It may not be accepted, may already be promoted, or may require structured adjudication.")
+        raise HTTPException(502, "Evidence candidate promotion failed")
+    result = response.json()
+    return {
+        "ok": True,
+        "promotion": result,
+        "canonical_record_approved": False,
+        "message": "A pending canonical record was created. A separate veterinary expert must review and approve it before use.",
+    }
 
 
 @router.get("/animalid/veterinary/diseases")
