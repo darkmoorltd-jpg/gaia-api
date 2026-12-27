@@ -114,13 +114,8 @@ async def verify_bvn(body: BVNVerifyRequest, authorization: str = Header(None)):
     try:
         async with httpx.AsyncClient(timeout=20) as client:
             response = await client.get(
-                base_url + "/v1/kyc/bvn",
-                params={
-                    "bvn": bvn,
-                    "first_name": first_name,
-                    "last_name": last_name,
-                    "dob": body.date_of_birth[:10],
-                },
+                base_url + "/api/v1/kyc/bvn",
+                params={"bvn": bvn},
                 headers={"Authorization": secret, "AppId": app_id, "Accept": "application/json"},
             )
             if response.status_code == 401:
