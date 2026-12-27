@@ -354,6 +354,16 @@ async def register_farmer(body: RegisterFarmerBody, authorization: str = Header(
         )
         if r.status_code not in (200, 201, 204):
             await client.delete(
+                SUPABASE_URL + "/rest/v1/farmer_bvn_verification_proofs",
+                params={"bvn": "eq." + bvn, "agent_id": "eq." + agent_id},
+                headers={"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY},
+            )
+            await client.delete(
+                SUPABASE_URL + "/rest/v1/farmer_nin_verification_proofs",
+                params={"nin": "eq." + nin, "agent_id": "eq." + agent_id},
+                headers={"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY},
+            )
+            await client.delete(
                 SUPABASE_URL + "/auth/v1/admin/users/" + farmer_id,
                 headers={"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY},
             )
