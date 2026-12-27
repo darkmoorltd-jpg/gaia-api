@@ -5,9 +5,12 @@ No live provider call or real identity document is used.
 """
 import unittest
 import io
+import os
+from unittest.mock import AsyncMock, patch
 
 from PIL import Image
-from fastapi import HTTPException
+from fastapi import HTTPException, UploadFile
+import app.routers.identity_document as identity_module
 
 from app.routers.identity_document import (
     _date_key,
@@ -132,6 +135,103 @@ class IdentityDocumentClassificationGateTests(unittest.TestCase):
             "detected_document_type": "NIN Slip",
             "confidence": 0.95,
         }, "nin_slip"), 0.95)
+
+
+
+class IdentityDocumentRouteFlowTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        image = Image.new("RGB", (900, 700), "white")
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+        self.image_bytes = buffer.getvalue()
+
+    async def _invoke(self, classification, extracted=None):
+        upload = UploadFile(filename="synthetic.png", file=io.BytesIO(self.image_bytes), headers={"content-type": "image/png"})
+        with patch.dict(os.environ, {"DEEPSEEK_API_KEY": "test-key"}), \
+             patch.object(identity_module, "_get_agent", new=AsyncMock(return_value={"id": "test-agent"})), \
+             patch.object(identity_module, "_deepseek_classify", new=AsyncMock(return_value=classification)), \
+             patch.object(identity_module, "_deepseek_read", new=AsyncMock(return_value=extracted or {})) as read_mock:
+            try:
+                result = await identity_module.identity_document_ocr(
+                    document_type="nin_slip",
+                    image=upload,
+                    expected_number=None,
+                    expected_full_name=None,
+                    expected_date_of_birth=None,
+                    authorization="Bearer synthetic-test-token",
+                )
+                return result, read_mock
+            except HTTPException as exc:
+                return exc, read_mock
+
+    async def test_non_identity_image_rejected_before_ocr(self):
+        result, read_mock = await self._invoke({
+            "is_identity_document": False,
+            "detected_document_type": "not_identity_document",
+            "confidence": 0.99,
+        })
+        self.assertIsInstance(result, HTTPException)
+        self.assertEqual(result.status_code, 422)
+        read_mock.assert_not_awaited()
+
+    async def test_wrong_document_class_rejected_before_ocr(self):
+        result, read_mock = await self._invoke({
+            "is_identity_document": True,
+            "detected_document_type": "international_passport",
+            "confidence": 0.99,
+        })
+        self.assertIsInstance(result, HTTPException)
+        self.assertEqual(result.status_code, 422)
+        read_mock.assert_not_awaited()
+
+    async def test_classifier_uncertainty_rejected_before_ocr(self):
+        result, read_mock = await self._invoke({
+            "is_identity_document": True,
+            "detected_document_type": "nin_slip",
+            "confidence": 0.60,
+        })
+        self.assertIsInstance(result, HTTPException)
+        self.assertEqual(result.status_code, 422)
+        read_mock.assert_not_awaited()
+
+    async def test_matching_document_runs_ocr_and_masks_identity_number(self):
+        result, read_mock = await self._invoke(
+            {
+                "is_identity_document": True,
+                "detected_document_type": "nin_slip",
+                "confidence": 0.98,
+            },
+            {
+                "document_type_detected": "NIN Slip",
+                "full_name": "SYNTHETIC TEST PERSON",
+                "date_of_birth": "1998-04-12",
+                "identity_number": "12345678901",
+                "readability": "clear",
+                "uncertain_fields": [],
+            },
+        )
+        self.assertIsInstance(result, dict)
+        self.assertEqual(result["extracted"]["identity_number_masked"], "*******8901")
+        self.assertNotIn("12345678901", str(result))
+        self.assertFalse(result["sensitive_values_returned"])
+        read_mock.assert_awaited_once()
+
+    async def test_ocr_document_type_contradiction_rejected(self):
+        result, read_mock = await self._invoke(
+            {
+                "is_identity_document": True,
+                "detected_document_type": "nin_slip",
+                "confidence": 0.98,
+            },
+            {
+                "document_type_detected": "international_passport",
+                "identity_number": "12345678901",
+            },
+        )
+        self.assertIsInstance(result, HTTPException)
+        self.assertEqual(result.status_code, 422)
+        self.assertNotIn("12345678901", result.detail)
+
 
 if __name__ == "__main__":
     unittest.main()
