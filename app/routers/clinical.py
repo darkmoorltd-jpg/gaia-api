@@ -1050,3 +1050,52 @@ async def clinical_staff_access_audit(
         "target_user_id": "eq." + target_uid, "order": "created_at.desc,id.desc", "limit": "100"
     })
     return {"audit": events}
+
+
+@router.get("/clinical/staff/patients/{patient_uid}/workspace")
+async def clinical_staff_patient_workspace(
+    patient_uid: str, authorization: Optional[str] = Header(default=None)
+):
+    """Read-only, assignment-scoped clinical workspace for an existing patient."""
+    uid = _patient_id(authorization)
+    staff = _staff_record(uid)
+    import uuid as _uuid
+    try:
+        patient_uid = str(_uuid.UUID(patient_uid))
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Invalid patient user ID")
+
+    if not _staff_can_access_patient(staff, patient_uid):
+        # Avoid confirming whether an unassigned patient account exists.
+        raise HTTPException(status_code=404, detail="Patient workspace not found")
+
+    identity = _db_get("user_profiles", {
+        "select": "user_id,first_name,last_name,email",
+        "user_id": "eq." + patient_uid, "limit": "1"
+    })
+    if not identity:
+        raise HTTPException(status_code=404, detail="Patient workspace not found")
+
+    context = _patient_context_snapshot(patient_uid)
+    readings = _db_get("daily_checkins", {
+        "select": "id,date,systolic_bp,diastolic_bp,blood_sugar_mgdl,weight_kg,water_intake_liters,notes,created_at",
+        "user_id": "eq." + patient_uid, "order": "created_at.desc,id.desc", "limit": "90"
+    })
+    alerts = _db_get("clinical_alerts", {
+        "select": "id,category,severity,title,description,status,created_at,acknowledged_at,resolved_at,resolution_note",
+        "patient_id": "eq." + patient_uid, "order": "created_at.desc", "limit": "100"
+    })
+    return {
+        "patient": identity[0],
+        "health_profile": context.get("profile"),
+        "readings": readings,
+        "trends": _build_clinical_trends(readings),
+        "meal_scans": [
+            item for item in context.get("timeline", []) if item.get("type") == "meal_scan"
+        ],
+        "alerts": alerts,
+        "evidence_disclaimer": context.get("disclaimer"),
+        "access_scope": "clinical_admin_all_patients" if staff.get("staff_role") == "clinical_admin" else "active_assignment",
+        "generated_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
+        "read_only": True,
+    }
