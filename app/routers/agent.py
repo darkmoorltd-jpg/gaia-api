@@ -4,6 +4,7 @@ import httpx
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 from typing import Optional
+from app.routers.nin import NINRequest, verify_nin
 
 router = APIRouter()
 
@@ -20,6 +21,8 @@ NINJA_PATH = os.environ.get("NINJA_VERIFY_PATH", "/v1/nin")   # common path
 class RegisterFarmerBody(BaseModel):
     full_name: str
     phone: str
+    nin: str
+    bvn: Optional[str] = None
     email: Optional[str] = None
     password: Optional[str] = None
     state: str
@@ -84,6 +87,17 @@ async def register_farmer(body: RegisterFarmerBody, authorization: str = Header(
 
     agent_id, _agent_prof = await _get_agent(authorization)
 
+    # Never trust a client-side boolean. Re-verify the submitted NIN server-side.
+    nin = (body.nin or '').strip()
+    if len(nin) != 11 or not nin.isdigit():
+        raise HTTPException(400, 'NIN must be exactly 11 digits')
+    nin_result = await verify_nin(NINRequest(nin=nin), authorization)
+    if not nin_result.get('verified') or not nin_result.get('full_name'):
+        raise HTTPException(422, 'NIN verification failed. Farmer registration is blocked.')
+    bvn = (body.bvn or '').strip()
+    if bvn and (len(bvn) != 11 or not bvn.isdigit()):
+        raise HTTPException(400, 'BVN must be exactly 11 digits')
+
     phone = normalize_phone(body.phone)
     if not phone or len(phone) < 10:
         raise HTTPException(400, "Invalid phone number")
@@ -99,7 +113,8 @@ async def register_farmer(body: RegisterFarmerBody, authorization: str = Header(
         temp_password = secrets.token_urlsafe(6)  # ~8 chars
 
     async with httpx.AsyncClient(timeout=30) as client:
-        # Check by phone
+        # Check every unique identity before creating an Auth user.
+        # Database unique indexes provide the final race-condition protection.
         r = await client.get(
             SUPABASE_URL + "/rest/v1/user_profiles",
             params={"select": "user_id", "phone": "eq." + phone},
@@ -107,6 +122,27 @@ async def register_farmer(body: RegisterFarmerBody, authorization: str = Header(
         )
         if r.status_code == 200 and r.json():
             raise HTTPException(409, "A farmer with this phone already exists")
+
+        # Check NIN in both canonical profile and farmer registry stores.
+        for table in ('user_profiles', 'farmer_registry'):
+            check = await client.get(
+                SUPABASE_URL + '/rest/v1/' + table,
+                params={'select': 'user_id' if table == 'farmer_registry' else 'user_id', 'nin': 'eq.' + nin},
+                headers={'apikey': SERVICE_KEY, 'Authorization': 'Bearer ' + SERVICE_KEY},
+            )
+            if check.status_code == 200 and check.json():
+                raise HTTPException(409, 'This NIN is already linked to another account')
+
+        # Check BVN in both identity stores when supplied.
+        if bvn:
+            for table in ('user_profiles', 'farmer_registry'):
+                check = await client.get(
+                    SUPABASE_URL + '/rest/v1/' + table,
+                    params={'select': 'user_id', 'bvn': 'eq.' + bvn},
+                    headers={'apikey': SERVICE_KEY, 'Authorization': 'Bearer ' + SERVICE_KEY},
+                )
+                if check.status_code == 200 and check.json():
+                    raise HTTPException(409, 'This BVN is already linked to another account')
 
         # Check by email if provided
         if body.email:
