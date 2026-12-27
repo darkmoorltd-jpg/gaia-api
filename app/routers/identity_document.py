@@ -94,7 +94,8 @@ async def identity_document_ocr(
         raise HTTPException(503, "Identity document OCR is not configured. Contact the platform administrator.")
 
     headers = {"Ocp-Apim-Subscription-Key": key, "Content-Type": image.content_type}
-    analyze_url = endpoint + "/documentintelligence/documentModels/prebuilt-idDocument:analyze?api-version=2024-11-30"
+    model_id = "prebuilt-idDocument" if document_type == "international_passport" else "prebuilt-read"
+    analyze_url = endpoint + f"/documentintelligence/documentModels/{model_id}:analyze?api-version=2024-11-30"
     try:
         async with httpx.AsyncClient(timeout=30) as client:
             start = await client.post(analyze_url, headers=headers, content=raw)
@@ -126,15 +127,21 @@ async def identity_document_ocr(
     documents = result.get("documents") or []
     fields = (documents[0].get("fields") or {}) if documents else {}
     content = result.get("content") or ""
-    name = _field(fields, "FullName", "Name", "GivenNames")
+    first_name = _field(fields, "FirstName", "GivenNames")
+    last_name = _field(fields, "LastName", "Surname")
+    name = _field(fields, "FullName", "Name") or " ".join(x for x in (first_name, last_name) if x) or None
     dob = _field(fields, "DateOfBirth", "BirthDate")
     number = _field(fields, "DocumentNumber", "PersonalNumber", "NationalIdNumber", "IdNumber")
-    if document_type == "nin_slip" and not number:
-        candidates = re.findall(r"(?<!\d)\d{11}(?!\d)", content)
+    text_upper = content.upper()
+    if document_type in ("nin_slip", "bvn_document") and not number:
+        candidates = list(dict.fromkeys(re.findall(r"(?<!\\d)\\d{11}(?!\\d)", content)))
         number = candidates[0] if len(candidates) == 1 else None
-    if document_type == "bvn_document" and not number:
-        candidates = re.findall(r"(?<!\d)\d{11}(?!\d)", content)
-        number = candidates[0] if len(candidates) == 1 else None
+    elif document_type == "voters_card" and not number:
+        match = re.search(r"(?:VIN|VOTER(?:S)?\\s*(?:IDENTIFICATION)?\\s*(?:NUMBER|NO\\.?))\\s*[:#-]?\\s*([A-Z0-9]{8,24})", text_upper)
+        number = match.group(1) if match else None
+    elif document_type == "drivers_licence" and not number:
+        match = re.search(r"(?:DRIVER'?S?\\s*LICEN[CS]E|LICEN[CS]E)\\s*(?:NUMBER|NO\\.?|#)\\s*[:#-]?\\s*([A-Z0-9-]{6,24})", text_upper)
+        number = match.group(1) if match else None
 
     valid, validation_message = _validate(document_type, number, content, fields)
     number_match = None
