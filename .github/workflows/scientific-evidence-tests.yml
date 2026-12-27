@@ -7,6 +7,7 @@ on:
       - "app/workers/woah_veterinary_ingestion.py"
       - "tests/test_scientific_evidence_worker.py"
       - "tests/test_woah_veterinary_ingestion.py"
+      - "tests/test_veterinary_diagnostic_tests.py"
       - "app/routers/domain_diagnostics.py"
       - "tests/test_domain_diagnostics.py"
       - "app/main.py"
@@ -37,4 +38,4 @@ jobs:
       - name: Install test dependencies
         run: python -m pip install --upgrade pip requests pypdf beautifulsoup4 fastapi==0.115.0 pydantic==2.9.2 pyjwt[crypto]==2.10.0
       - name: Run unit tests
-        run: python -m unittest tests.test_scientific_evidence_worker tests.test_domain_diagnostics tests.test_woah_veterinary_ingestion -v
+        run: python -m unittest tests.test_scientific_evidence_worker tests.test_domain_diagnostics tests.test_woah_veterinary_ingestion tests.test_veterinary_diagnostic_tests -v
