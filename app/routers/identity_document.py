@@ -3,8 +3,9 @@
 DeepSeek Vision performs image reading. Sensitive values are processed in memory,
 never logged or returned in full. OCR is not authoritative identity verification.
 """
-import asyncio
 import base64
+import io
+import warnings
 import json
 import os
 import re
@@ -14,6 +15,7 @@ from typing import Optional
 
 import httpx
 from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
+from PIL import Image, UnidentifiedImageError
 
 from app.routers.agent import _get_agent
 
@@ -23,6 +25,32 @@ DOC_TYPES = {"nin_slip", "bvn_document", "voters_card", "international_passport"
 DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
 DEEPSEEK_MODEL = "deepseek-flash"
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
+MIME_FORMATS = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}
+MAX_IMAGE_DIMENSION = 8192
+MAX_IMAGE_PIXELS = 40000000
+
+
+def _validate_image(raw: bytes, mime: str) -> None:
+    if mime not in ALLOWED_IMAGE_TYPES:
+        raise HTTPException(415, "Upload a JPEG, PNG or WEBP image.")
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(io.BytesIO(raw)) as img:
+                if img.format != MIME_FORMATS[mime]:
+                    raise HTTPException(415, "File contents do not match the declared image type.")
+                if getattr(img, "is_animated", False) or getattr(img, "n_frames", 1) != 1:
+                    raise HTTPException(422, "Animated images are not accepted.")
+                width, height = img.size
+                if width < 300 or height < 200:
+                    raise HTTPException(422, "Image resolution is too low. Retake the document photo.")
+                if width > MAX_IMAGE_DIMENSION or height > MAX_IMAGE_DIMENSION or width * height > MAX_IMAGE_PIXELS:
+                    raise HTTPException(413, "Image dimensions exceed supported safety limits.")
+                img.verify()
+    except HTTPException:
+        raise
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError, Image.DecompressionBombWarning):
+        raise HTTPException(415, "The uploaded file is not a valid, readable image.")
 
 
 def _mask(value: Optional[str], keep: int = 4) -> Optional[str]:
@@ -100,6 +128,38 @@ def _extract_response(text: str) -> dict:
     if not isinstance(parsed, dict):
         raise ValueError("Model response has invalid structure")
     return parsed
+
+
+async def _deepseek_classify(raw: bytes, mime: str, api_key: str) -> dict:
+    """Mandatory classification gate before OCR; extracts no personal data."""
+    encoded = base64.b64encode(raw).decode("ascii")
+    prompt = """Classify the main image content. Return ONLY JSON:
+{"is_identity_document":true,"detected_document_type":"nin_slip|bvn_document|voters_card|international_passport|drivers_licence|other|not_identity_document","confidence":0.0,"reason":"brief non-sensitive reason"}.
+Only classify an identity document when one is visibly shown. A person, face,
+animal, cow, dog, plant, landscape, building, receipt, banknote, ordinary paper
+or unrelated screenshot is NOT an identity document. Do not infer type from
+the user's selection. If uncertain, return false and not_identity_document."""
+    payload = {"model": DEEPSEEK_MODEL, "messages": [
+        {"role": "system", "content": "Conservative image classifier. Reject uncertain or unrelated images."},
+        {"role": "user", "content": [
+            {"type": "text", "text": prompt},
+            {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{encoded}"}},
+        ]},
+    ], "temperature": 0, "max_tokens": 300, "response_format": {"type": "json_object"}}
+    async with httpx.AsyncClient(timeout=httpx.Timeout(45.0, connect=10.0)) as client:
+        response = await client.post(DEEPSEEK_URL,
+            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+            json=payload)
+    if response.status_code == 401:
+        raise HTTPException(503, "Identity document service credentials are invalid.")
+    if response.status_code == 429:
+        raise HTTPException(503, "Identity document service is temporarily rate-limited.")
+    if response.status_code != 200:
+        raise HTTPException(503, "Document classification is temporarily unavailable.")
+    try:
+        return _extract_response(response.json()["choices"][0]["message"]["content"])
+    except Exception:
+        raise HTTPException(503, "Document classification returned an unreadable response.")
 
 
 async def _deepseek_read(raw: bytes, mime: str, document_type: str, api_key: str) -> dict:
@@ -183,14 +243,27 @@ async def identity_document_ocr(
     if not raw or len(raw) > MAX_BYTES:
         raise HTTPException(413, "Document image must be between 1 byte and 10 MB.")
     mime = (image.content_type or "").lower()
-    if mime not in ALLOWED_IMAGE_TYPES:
-        raise HTTPException(415, "Upload a JPEG, PNG or WEBP image. PDF and TIFF are not supported by this image OCR route.")
+    _validate_image(raw, mime)
 
     api_key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
     if not api_key:
         raise HTTPException(503, "Identity document OCR is not configured. Contact the platform administrator.")
 
     try:
+        classification = await _deepseek_classify(raw, mime, api_key)
+        detected_type = classification.get("detected_document_type")
+        aliases = {"nin": "nin_slip", "bvn": "bvn_document", "voter card": "voters_card", "passport": "international_passport", "drivers_license": "drivers_licence"}
+        detected_type = aliases.get(str(detected_type).strip().lower(), detected_type)
+        try:
+            confidence = float(classification.get("confidence", 0))
+        except (TypeError, ValueError):
+            confidence = 0.0
+        if classification.get("is_identity_document") is not True or detected_type not in DOC_TYPES:
+            raise HTTPException(422, "This image does not appear to contain a supported identity document. Upload the correct document.")
+        if detected_type != document_type:
+            raise HTTPException(422, "Document mismatch: the image type differs from the document type selected.")
+        if confidence < 0.75:
+            raise HTTPException(422, "The document type could not be identified confidently. Retake the photo with the entire document visible and in focus.")
         extracted = await _deepseek_read(raw, mime, document_type, api_key)
     except HTTPException:
         raise
@@ -198,6 +271,10 @@ async def identity_document_ocr(
         raise HTTPException(504, "Identity OCR timed out. Please retry.")
     except Exception:
         raise HTTPException(503, "Identity OCR is temporarily unavailable.")
+
+    # Reject any contradiction between pre-OCR classification and OCR output.
+    if extracted.get("document_type_detected") != document_type:
+        raise HTTPException(422, "The document content does not match the selected type. No identity fields were accepted.")
 
     # Enforce the requested document class; do not trust model-provided document type.
     name = extracted.get("full_name")
