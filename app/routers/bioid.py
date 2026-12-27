@@ -20,6 +20,7 @@ from pydantic import BaseModel
 
 from app.services.auth import verify_supabase_token
 from app.services.bioid_landmarks import extract_landmark_signals, LandmarkUnavailable, LandmarkRejected
+from app.services.bioid_observation_crypto import encrypt_observation, ObservationEncryptionUnavailable
 
 router = APIRouter(prefix="/bioid", tags=["DarkmoorAI BioID"])
 
@@ -288,7 +289,17 @@ async def submit_live_frame(
             raise HTTPException(422, "The frame did not produce reliable facial landmark signals.")
         if landmark_signals["face_count"] != 1:
             raise HTTPException(422, "Exactly one face is required for landmark analysis.")
-        # Signals are discarded; temporal aggregation and PAD are not active.
+        # Derived biometric signals are encrypted before crossing the database boundary.
+        # The encryption key is mandatory; fail closed when it is absent or invalid.
+        try:
+            observation_ciphertext = encrypt_observation({
+                "yaw_radians": landmark_signals["yaw_radians"],
+                "blink_score": landmark_signals["blink_score"],
+                "face_count": landmark_signals["face_count"],
+                "model_id": landmark_signals["model_id"],
+            })
+        except ObservationEncryptionUnavailable:
+            raise HTTPException(503, "BioID secure observation storage is not configured.")
         del landmark_signals
         frame_digest = hashlib.sha256(raw).hexdigest()
     finally:
@@ -302,6 +313,8 @@ async def submit_live_frame(
         "p_nonce_hash_hex": nonce_hash,
         "p_sequence_no": sequence_no,
         "p_frame_digest_hex": frame_digest,
+        "p_observation_ciphertext_hex": observation_ciphertext.hex(),
+        "p_model_id": "mediapipe-face-landmarker-float16-v1",
     })
     if not rows:
         raise HTTPException(409, "Frame rejected: session, sequence, expiry or replay check failed.")
@@ -316,7 +329,9 @@ async def submit_live_frame(
         "face_count": result["face_count"],
         "capture_preflight_passed": True,
         "landmark_extraction_completed": True,
-        "landmark_signals_retained": False,
+        "landmark_signals_retained": True,
+        "observation_encrypted_at_rest": True,
+        "observation_retention": "session-scoped; purge required on completion/expiry",
         "frame_retained": False,
         "pad_evaluation_completed": False,
         "temporal_challenge_verified": False,
