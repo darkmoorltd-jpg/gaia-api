@@ -451,7 +451,7 @@ async def rollback_farmer_registration(body: RollbackFarmerBody, authorization: 
     async with httpx.AsyncClient(timeout=25) as client:
         profile = await client.get(
             SUPABASE_URL + "/rest/v1/user_profiles",
-            params={"select": "user_id,role,registered_by_agent_id,verification_status", "user_id": "eq." + body.farmer_id},
+            params={"select": "user_id,role,registered_by_agent_id,verification_status,bvn", "user_id": "eq." + body.farmer_id},
             headers={"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY},
         )
         if profile.status_code != 200 or not profile.json():
