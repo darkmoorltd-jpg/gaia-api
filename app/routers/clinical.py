@@ -1400,6 +1400,8 @@ async def clinical_adherence_task_create(plan_id: str, req: AdherenceTaskCreate,
     plan = _care_plan_row(plan_id)
     if plan["clinician_user_id"] != uid and staff.get("staff_role") != "clinical_admin":
         raise HTTPException(status_code=403, detail="Care plan access denied")
+    if not _staff_can_access_patient(staff, plan["patient_user_id"]):
+        raise HTTPException(status_code=403, detail="An active patient assignment is required")
     if plan["status"] != "active":
         raise HTTPException(status_code=409, detail="Adherence tasks can only be created from an active care plan")
     interventions = plan.get("interventions") or []
@@ -1570,3 +1572,23 @@ def _db_rpc(function_name: str, payload: dict):
     except requests.RequestException:
         log.exception("Clinical RPC unavailable: %s", function_name)
         raise HTTPException(status_code=502, detail="Adherence records service unavailable")
+
+
+@router.get("/clinical/adherence/tasks/{task_id}/audit")
+async def clinical_adherence_task_audit(task_id: str, authorization: Optional[str] = Header(default=None)):
+    uid = _patient_id(authorization)
+    tasks = _db_get("clinical_adherence_tasks", {
+        "select": "id,patient_user_id,clinician_user_id", "id": "eq." + task_id, "limit": "1"
+    })
+    if not tasks:
+        raise HTTPException(status_code=404, detail="Adherence task not found")
+    task = tasks[0]
+    if task["patient_user_id"] != uid:
+        staff = _staff_record(uid)
+        if not _staff_can_access_patient(staff, task["patient_user_id"]):
+            raise HTTPException(status_code=404, detail="Adherence task not found")
+    events = _db_get("clinical_adherence_audit", {
+        "select": "id,actor_user_id,actor_role,action,entry_id,details,created_at",
+        "task_id": "eq." + task_id, "order": "created_at.asc,id.asc", "limit": "200"
+    })
+    return {"audit": events}
