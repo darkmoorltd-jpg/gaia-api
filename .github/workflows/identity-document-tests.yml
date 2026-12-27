@@ -10,6 +10,7 @@ on:
       - "tests/test_bioid_capture_pipeline.py"
       - "app/services/bioid_temporal.py"
       - "tests/test_bioid_temporal.py"
+      - "tests/test_bioid_live_frames.py"
       - "supabase/migrations/*bioid*.sql"
       - "requirements.txt"
       - "tests/test_identity_document_engine.py"
