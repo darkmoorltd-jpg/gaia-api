@@ -9,7 +9,7 @@ class VeterinaryEvidenceCandidateReviewTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(vet, "_claims", return_value={"sub":"user-1"}), \
              patch.object(vet, "_verified_reviewer", side_effect=HTTPException(403, "not verified")):
             with self.assertRaises(HTTPException) as raised:
-                await vet.veterinary_evidence_candidates(authorization="Bearer token", disease_key="rabies")
+                await vet.veterinary_evidence_candidates(authorization="Bearer token")
         self.assertEqual(raised.exception.status_code, 403)
 
     async def test_candidate_queue_attaches_disease_and_source(self):
@@ -29,6 +29,7 @@ class VeterinaryEvidenceCandidateReviewTests(unittest.IsolatedAsyncioTestCase):
         response.json.return_value={"ok":True,"review_status":"accepted","promotion_performed":False}
         with patch.object(vet, "_claims", return_value={"sub":"user-1"}), \
              patch.object(vet, "_verified_reviewer", return_value={"reviewer_id":"r-1"}), \
+             patch.object(vet, "SERVICE_KEY", "test-service-key"), \
              patch.object(vet.requests, "post", return_value=response) as post:
             result=await vet.review_veterinary_evidence_candidate(
                 "12345678-1234-1234-1234-123456789012",
