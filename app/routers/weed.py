@@ -125,6 +125,38 @@ def resolve_crop_alias(name: str) -> list[dict]:
 def match_species_by_scientific_name(table: str, scientific_names: list[str]) -> list[dict]:
     if not scientific_names:
         return []
+    if table == "weedid_species":
+        resolved = []
+        seen = set()
+        for name in scientific_names:
+            try:
+                r = http_requests.post(
+                    f"{SUPABASE_URL}/rest/v1/rpc/gaia_resolve_taxon",
+                    headers=HEADERS,
+                    json={"p_domain": "weed", "p_name": name,
+                          "p_language_code": None, "p_country_code": None},
+                    timeout=6,
+                )
+                matches = r.json() if r.status_code == 200 else []
+                for match in matches or []:
+                    scientific = match.get("scientific_name")
+                    if not scientific or scientific.lower() in seen:
+                        continue
+                    rows = supa_get(table, {
+                        "scientific_name": f"eq.{scientific}",
+                        "select": "id,scientific_name,common_names,family",
+                        "limit": "1",
+                    })
+                    if rows:
+                        rows[0]["identity_match_type"] = match.get("match_type")
+                        rows[0]["identity_review_status"] = match.get("review_status")
+                        resolved.extend(rows)
+                        seen.add(scientific.lower())
+            except Exception as e:
+                print(f"[weed] universal taxon resolver failed: {e}", flush=True)
+        if resolved:
+            return resolved
+        return []
     if table == "weedid_crop_species":
         resolved = []
         seen = set()
