@@ -22,7 +22,7 @@ create policy meal_scans_owner_insert on public.meal_scans
   for insert to authenticated with check ((select auth.uid()) = user_id);
 create policy meal_scans_owner_delete on public.meal_scans
   for delete to authenticated using ((select auth.uid()) = user_id);
-revoke all on public.meal_scans from anon;
+revoke all on public.meal_scans from anon, authenticated;
 grant select, insert, delete on public.meal_scans to authenticated;
 grant all on public.meal_scans to service_role;
 
@@ -54,7 +54,6 @@ alter table public.family_links
 alter table public.family_links drop constraint if exists family_links_status_check;
 alter table public.family_links add constraint family_links_status_check
   check (status in ('pending','active','revoked'));
-update public.family_links set status='pending', approved_at=null where status='active';
 drop policy if exists family_links_view on public.family_links;
 drop policy if exists family_links_select_participant on public.family_links;
 create policy family_links_select_participant on public.family_links
