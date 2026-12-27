@@ -100,15 +100,16 @@ async def verify_bvn(body: BVNVerifyRequest, authorization: str = Header(None)):
 
     secret = os.environ.get("DOJAH_SECRET_KEY", "")
     app_id = os.environ.get("DOJAH_APP_ID", "")
-    if not secret or not app_id:
-        raise HTTPException(503, "BVN verification is not configured. Registration is blocked until an approved provider is configured.")
+    base_url = os.environ.get("DOJAH_BASE_URL", "").rstrip("/")
+    processing_approved = os.environ.get("DOJAH_PROCESSING_APPROVED", "").lower() == "true"
+    if not secret or not app_id or not base_url or not processing_approved:
+        raise HTTPException(503, "BVN verification is not activated. Provider credentials, legal approval and a configured environment are required.")
 
     parts = body.full_name.strip().split()
     first_name = parts[0]
     last_name = parts[-1] if len(parts) > 1 else ""
     if not last_name:
         raise HTTPException(400, "Enter the farmer's full legal name as recorded on the identity document")
-    base_url = os.environ.get("DOJAH_BASE_URL", "https://api.dojah.io").rstrip("/")
 
     try:
         async with httpx.AsyncClient(timeout=20) as client:
