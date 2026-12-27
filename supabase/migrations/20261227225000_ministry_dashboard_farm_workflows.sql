@@ -191,6 +191,28 @@ begin
   return jsonb_build_object('ok',true,'farmer_id',p_farmer_id,'farmer_farm_id',v_farmer_farm_id,'farm_id',v_farm_id,'area_hectares',round(v_area_ha::numeric,4),'vertices',v_vertices);
 end; $$;
 
+-- Backfill existing registered farm boundaries into the satellite farm index.
+insert into public.farms(
+  user_id,name,crop,boundary,area_m2,area_acres,area_hectares,
+  boundary_length_m,perimeter_m,perimeter_meters,centroid_lat,centroid_lng,
+  state,lga,community,ward,polygon,centroid,completed
+)
+select
+  fr.user_id,coalesce(fr.full_name,'Farmer')||' Farm',coalesce(fr.primary_crops,fr.crop),
+  fr.farm_polygon_geojson,
+  ST_Area(g.geom::geography),ST_Area(g.geom::geography)/4046.8564224,ST_Area(g.geom::geography)/10000.0,
+  ST_Perimeter(g.geom::geography),ST_Perimeter(g.geom::geography),ST_Perimeter(g.geom::geography),
+  ST_Y(ST_Centroid(g.geom)),ST_X(ST_Centroid(g.geom)),
+  fr.state,fr.lga,fr.community,fr.ward,g.geom,ST_Centroid(g.geom),true
+from public.farmer_registry fr
+cross join lateral (
+  select ST_SetSRID(ST_GeomFromGeoJSON(fr.farm_polygon_geojson::text),4326) geom
+) g
+where fr.user_id is not null
+  and fr.farm_polygon_geojson->>'type'='Polygon'
+  and ST_IsValid(g.geom)
+  and not exists(select 1 from public.farms f where f.user_id=fr.user_id);
+
 -- Guard previously unscoped aggregate Ministry RPCs with the active access record.
 do $guard$
 begin
