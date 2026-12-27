@@ -8,6 +8,7 @@ on:
       - "app/routers/bioid.py"
       - "tests/test_bioid_capture.py"
       - "tests/test_bioid_capture_pipeline.py"
+      - "supabase/migrations/*bioid*.sql"
       - "requirements.txt"
       - "tests/test_identity_document_engine.py"
       - ".github/workflows/identity-document-tests.yml"
@@ -17,6 +18,8 @@ on:
       - "app/routers/bioid.py"
       - "tests/test_identity_document_engine.py"
       - "tests/test_bioid_capture.py"
+      - "tests/test_bioid_capture_pipeline.py"
+      - "supabase/migrations/*bioid*.sql"
       - "requirements.txt"
       - ".github/workflows/identity-document-tests.yml"
 
