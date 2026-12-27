@@ -41,14 +41,17 @@ class BioIDLiveFrameTests(unittest.TestCase):
         "frame_count": 1,
         "session_expires_at": "2026-12-27T13:01:30Z",
     }])
+    @patch("app.routers.bioid.extract_landmark_signals", return_value={"face_count": 1, "yaw_radians": 0.1, "blink_score": 0.0, "landmark_count": 478, "model_id": "test"})
     @patch("app.routers.bioid._inspect_capture", return_value={"face_count": 1})
     @patch("app.routers.bioid._authenticate", return_value=CLAIMS)
-    def test_frame_receipt_never_claims_liveness(self, _auth, _inspect, rpc):
+    def test_frame_receipt_never_claims_liveness(self, _auth, _inspect, _landmarks, rpc):
         result = asyncio.run(submit_live_frame(
             self.SESSION, 0, upload(b"frame-0"), "n" * 32, "Bearer test"
         ))
         self.assertEqual(result["sequence_no"], 0)
         self.assertEqual(result["frames_received"], 1)
+        self.assertTrue(result["landmark_extraction_completed"])
+        self.assertFalse(result["landmark_signals_retained"])
         self.assertFalse(result["pad_evaluation_completed"])
         self.assertFalse(result["temporal_challenge_verified"])
         self.assertFalse(result["liveness_verified"])
