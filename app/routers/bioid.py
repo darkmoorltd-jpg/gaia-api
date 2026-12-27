@@ -20,7 +20,8 @@ from pydantic import BaseModel
 
 from app.services.auth import verify_supabase_token
 from app.services.bioid_landmarks import extract_landmark_signals, LandmarkUnavailable, LandmarkRejected
-from app.services.bioid_observation_crypto import encrypt_observation, ObservationEncryptionUnavailable
+from app.services.bioid_observation_crypto import encrypt_observation, decrypt_observation, ObservationEncryptionUnavailable
+from app.services.bioid_temporal import FaceObservation, evaluate_temporal_challenge
 
 router = APIRouter(prefix="/bioid", tags=["DarkmoorAI BioID"])
 
@@ -338,6 +339,100 @@ async def submit_live_frame(
         "liveness_verified": False,
         "identity_verified": False,
         "message": "Frame receipt recorded. Camera authenticity, temporal actions and presentation attacks are not yet evaluated.",
+    }
+
+
+@router.post("/liveness-sessions/{session_id}/complete")
+async def complete_temporal_challenge(
+    session_id: str,
+    x_bioid_nonce: Optional[str] = Header(None, alias="X-BioID-Nonce"),
+    authorization: Optional[str] = Header(None),
+):
+    """Evaluate server-derived temporal signals, then atomically finalize and purge them.
+
+    A pass means only that the observed landmark signals matched the issued
+    action sequence. It is not PAD, trusted camera capture, liveness proof,
+    face recognition, or identity verification.
+    """
+    claims = _authenticate(authorization)
+    try:
+        parsed_session_id = str(uuid.UUID(session_id))
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(400, "Invalid liveness session identifier.")
+    if not x_bioid_nonce or len(x_bioid_nonce) < 20 or len(x_bioid_nonce) > 128:
+        raise HTTPException(400, "A valid session nonce is required.")
+
+    nonce_hash = hashlib.sha256(x_bioid_nonce.encode("utf-8")).hexdigest()
+    rows = await _bioid_rpc("bioid_get_temporal_observations", {
+        "p_session_id": parsed_session_id,
+        "p_farmer_id": claims["sub"],
+        "p_nonce_hash_hex": nonce_hash,
+    })
+    if not rows:
+        raise HTTPException(409, "Session is unavailable, expired, or has no usable observations.")
+
+    first = rows[0]
+    digest = first["observation_set_digest"]
+    challenge = first["challenge_sequence"]
+    observations = []
+    evaluation_error = None
+
+    try:
+        for expected_sequence, row in enumerate(rows):
+            if int(row["sequence_no"]) != expected_sequence:
+                raise ValueError("frame sequence is not contiguous")
+            if row["model_id"] != "mediapipe-face-landmarker-float16-v1":
+                raise ValueError("unexpected landmark model")
+            ciphertext = bytes.fromhex(row["observation_ciphertext_hex"])
+            signal = decrypt_observation(ciphertext)
+            if signal.get("model_id") != row["model_id"] or signal.get("face_count") != 1:
+                raise ValueError("observation provenance or face count mismatch")
+            received = datetime.fromisoformat(row["received_at"].replace("Z", "+00:00"))
+            timestamp_ms = int(round(received.timestamp() * 1000))
+            observations.append(FaceObservation(
+                timestamp_ms=timestamp_ms,
+                face_count=signal["face_count"],
+                yaw_delta=signal["yaw_radians"],
+                blink_score=signal["blink_score"],
+            ))
+        evaluation = evaluate_temporal_challenge(observations, challenge)
+    except ObservationEncryptionUnavailable:
+        # Keep the session fail-closed; the short TTL purge remains the fallback.
+        raise HTTPException(503, "BioID observation decryption is unavailable.")
+    except Exception:
+        evaluation_error = "invalid_or_unreadable_observation"
+        from app.services.bioid_temporal import TemporalEvaluation
+        evaluation = TemporalEvaluation(False, (), evaluation_error)
+
+    finalized = await _bioid_rpc("bioid_finalize_temporal_challenge", {
+        "p_session_id": parsed_session_id,
+        "p_farmer_id": claims["sub"],
+        "p_nonce_hash_hex": nonce_hash,
+        "p_expected_observation_set_digest": digest,
+        "p_temporal_passed": evaluation.passed,
+        "p_verified_actions": list(evaluation.verified_actions),
+    })
+    if not finalized:
+        raise HTTPException(409, "Session changed during evaluation or could not be finalized.")
+
+    outcome = finalized[0]
+    return {
+        "ok": True,
+        "session_id": outcome["session_id"],
+        "session_status": outcome["session_status"],
+        "temporal_challenge_verified": bool(outcome["temporal_challenge_verified"]),
+        "verified_actions": list(evaluation.verified_actions),
+        "evaluation_reason": evaluation.reason,
+        "observations_purged": True,
+        "pad_evaluation_completed": False,
+        "liveness_verified": False,
+        "identity_verified": False,
+        "message": (
+            "The requested motion sequence matched the server-derived facial signals. "
+            "Presentation attacks and camera authenticity remain unverified."
+            if evaluation.passed else
+            "The temporal challenge did not pass. This result does not establish identity."
+        ),
     }
 
 
