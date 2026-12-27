@@ -115,32 +115,41 @@ async def verify_bvn(body: BVNVerifyRequest, authorization: str = Header(None)):
         async with httpx.AsyncClient(timeout=20) as client:
             response = await client.get(
                 base_url + "/api/v1/kyc/bvn",
-                params={"bvn": bvn},
+                params={
+                    "bvn": bvn,
+                    "first_name": first_name,
+                    "last_name": last_name,
+                    "dob": body.date_of_birth[:10],
+                },
                 headers={"Authorization": secret, "AppId": app_id, "Accept": "application/json"},
             )
             if response.status_code == 401:
                 raise HTTPException(503, "BVN verification provider credentials were rejected")
-            if response.status_code == 429:
-                raise HTTPException(503, "BVN verification is temporarily rate limited; try again later")
-            if response.status_code < 200 or response.status_code >= 300:
-                raise HTTPException(503, "BVN verification provider is unavailable; registration is blocked")
+            if response.status_code in (400, 404):
+                raise HTTPException(422, "BVN was not found or did not pass identity validation")
+            if response.status_code in (402, 424, 429) or response.status_code < 200 or response.status_code >= 300:
+                raise HTTPException(503, "BVN verification provider is unavailable or requires billing attention; registration is blocked")
             payload = response.json()
     except HTTPException:
         raise
     except Exception:
         raise HTTPException(503, "Could not reach the BVN verification provider")
 
-    entity = payload.get("entity") or payload.get("data") or payload
+    entity = payload.get("entity") or payload.get("data") or {}
     if not isinstance(entity, dict):
         raise HTTPException(422, "BVN could not be verified")
-    returned_first = str(entity.get("first_name") or entity.get("firstName") or "").strip().casefold()
-    returned_last = str(entity.get("last_name") or entity.get("lastName") or "").strip().casefold()
-    returned_dob = str(entity.get("dob") or entity.get("date_of_birth") or entity.get("dateOfBirth") or "").strip()[:10]
-    requested_dob = body.date_of_birth.strip()[:10]
-    if not returned_first or not returned_last or not returned_dob:
-        raise HTTPException(422, "The verification provider did not return sufficient matching fields")
-    if returned_first != first_name.casefold() or returned_last != last_name.casefold() or returned_dob != requested_dob:
-        raise HTTPException(422, "BVN details do not match the farmer's verified name and date of birth")
+    bvn_result = entity.get("bvn") or {}
+    first_result = entity.get("first_name") or entity.get("firstName") or {}
+    last_result = entity.get("last_name") or entity.get("lastName") or {}
+    dob_result = entity.get("dob") or entity.get("date_of_birth") or entity.get("dateOfBirth") or {}
+    def matched(result):
+        return isinstance(result, dict) and result.get("status") is True
+    if not all(matched(result) for result in (bvn_result, first_result, last_result, dob_result)):
+        raise HTTPException(422, "BVN, full name or date of birth did not match the official record")
+    for result in (first_result, last_result):
+        confidence = result.get("confidence_value")
+        if confidence is not None and float(confidence) < 90:
+            raise HTTPException(422, "BVN name match confidence is below the required threshold")
 
     provider_reference = str(entity.get("reference") or entity.get("reference_id") or "")[:120] or None
     async with httpx.AsyncClient(timeout=15) as proof_client:
