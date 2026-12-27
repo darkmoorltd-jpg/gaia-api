@@ -351,6 +351,9 @@ async def verify_crop(
 
     # ── Match Pl@ntNet to crop_species ──
     pn_matches = match_species_by_scientific_name("weedid_crop_species", pn_species)
+    # PostgREST IN queries do not preserve Pl@ntNet rank; restore model order.
+    pn_rank = {name.lower(): index for index, name in enumerate(pn_species)}
+    pn_matches.sort(key=lambda row: pn_rank.get((row.get("scientific_name") or "").lower(), 999))
     top_pn_match = pn_matches[0] if pn_matches else None
 
     # ── Decide verification_status ──
