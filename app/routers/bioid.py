@@ -23,6 +23,7 @@ from app.services.auth import verify_supabase_token
 from app.services.bioid_landmarks import extract_landmark_signals, LandmarkUnavailable, LandmarkRejected
 from app.services.bioid_observation_crypto import encrypt_observation, decrypt_observation, ObservationEncryptionUnavailable
 from app.services.bioid_temporal import FaceObservation, evaluate_temporal_challenge
+from app.services.bioid_play_integrity import (\n    build_bioid_request_hash, decode_and_verify_play_integrity,\n    PlayIntegrityUnavailable, PlayIntegrityRejected,\n)
 
 router = APIRouter(prefix="/bioid", tags=["DarkmoorAI BioID"])
 
@@ -34,6 +35,10 @@ BIOID_CONSENT_VERSION = os.environ.get("BIOID_CONSENT_VERSION", "")
 class LivenessSessionRequest(BaseModel):
     consent_confirmed: bool
     consent_version: str
+
+
+class AndroidIntegrityTokenRequest(BaseModel):
+    integrity_token: str
 
 MAX_BYTES = 5 * 1024 * 1024
 MIN_SIDE = 320
@@ -529,6 +534,118 @@ async def submit_liveness_capture(
         "identity_verified": False,
         "next_step": "pad_and_temporal_verification_not_configured",
         "message": "Capture quality passed. Motion, replay resistance and presentation-attack detection have not been verified.",
+    }
+
+
+
+
+@router.get("/liveness-sessions/{session_id}/android-attestation/challenge")
+async def get_android_attestation_challenge(
+    session_id: str,
+    x_bioid_nonce: Optional[str] = Header(None, alias="X-BioID-Nonce"),
+    authorization: Optional[str] = Header(None),
+):
+    """Return the Standard Integrity requestHash bound to this user's session."""
+    claims = _authenticate(authorization)
+    try:
+        parsed_session_id = str(uuid.UUID(session_id))
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(400, "Invalid liveness session identifier.")
+    if not x_bioid_nonce or not 20 <= len(x_bioid_nonce) <= 128:
+        raise HTTPException(400, "A valid session nonce is required.")
+    nonce_hash = hashlib.sha256(x_bioid_nonce.encode("utf-8")).hexdigest()
+    rows = await _bioid_rpc("bioid_get_android_attestation_context", {
+        "p_session_id": parsed_session_id,
+        "p_farmer_id": claims["sub"],
+        "p_nonce_hash_hex": nonce_hash,
+    })
+    if not rows:
+        raise HTTPException(404, "Active BioID session not found.")
+    request_hash = build_bioid_request_hash(
+        user_id=claims["sub"],
+        session_id=parsed_session_id,
+        nonce_hash_hex=nonce_hash,
+    )
+    return {
+        "ok": True,
+        "provider": "google_play_integrity_standard",
+        "request_hash": request_hash,
+        "expires_at": rows[0]["expires_at"],
+        "challenge_sequence": rows[0]["challenge_sequence"],
+        "liveness_verified": False,
+        "identity_verified": False,
+        "message": "Use this exact requestHash in the Android Standard Integrity token request. This challenge does not itself verify the device.",
+    }
+
+
+@router.post("/liveness-sessions/{session_id}/android-attestation")
+async def verify_android_attestation(
+    session_id: str,
+    body: AndroidIntegrityTokenRequest,
+    x_bioid_nonce: Optional[str] = Header(None, alias="X-BioID-Nonce"),
+    authorization: Optional[str] = Header(None),
+):
+    """Decode and validate the opaque Android Standard Integrity token on server."""
+    claims = _authenticate(authorization)
+    try:
+        parsed_session_id = str(uuid.UUID(session_id))
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(400, "Invalid liveness session identifier.")
+    if not x_bioid_nonce or not 20 <= len(x_bioid_nonce) <= 128:
+        raise HTTPException(400, "A valid session nonce is required.")
+    nonce_hash = hashlib.sha256(x_bioid_nonce.encode("utf-8")).hexdigest()
+    rows = await _bioid_rpc("bioid_get_android_attestation_context", {
+        "p_session_id": parsed_session_id,
+        "p_farmer_id": claims["sub"],
+        "p_nonce_hash_hex": nonce_hash,
+    })
+    if not rows:
+        raise HTTPException(404, "Active BioID session not found.")
+    expected_hash = build_bioid_request_hash(
+        user_id=claims["sub"],
+        session_id=parsed_session_id,
+        nonce_hash_hex=nonce_hash,
+    )
+    try:
+        result = decode_and_verify_play_integrity(
+            body.integrity_token,
+            expected_request_hash=expected_hash,
+        )
+    except PlayIntegrityUnavailable:
+        raise HTTPException(503, "Android platform attestation is not configured or temporarily unavailable.")
+    except PlayIntegrityRejected as exc:
+        raise HTTPException(403, str(exc))
+
+    token_digest = hashlib.sha256(body.integrity_token.encode("utf-8")).hexdigest()
+    recorded = await _bioid_rpc("bioid_record_android_attestation", {
+        "p_session_id": parsed_session_id,
+        "p_farmer_id": claims["sub"],
+        "p_nonce_hash_hex": nonce_hash,
+        "p_token_digest_hex": token_digest,
+        "p_request_hash": result.request_hash,
+        "p_package_name": result.package_name,
+        "p_certificate_sha256_digest": result.certificate_sha256_digest,
+        "p_app_recognition_verdict": result.app_recognition_verdict,
+        "p_device_recognition_verdict": list(result.device_recognition_verdict),
+        "p_app_licensing_verdict": result.app_licensing_verdict,
+        "p_provider_timestamp_ms": result.timestamp_ms,
+    })
+    if not recorded:
+        raise HTTPException(409, "Attestation was already used or the BioID session is no longer valid.")
+    return {
+        "ok": True,
+        "session_id": parsed_session_id,
+        "attestation_id": recorded[0]["attestation_id"],
+        "provider": "google_play_integrity_standard",
+        "platform_integrity_verified": True,
+        "app_recognition_verdict": result.app_recognition_verdict,
+        "device_recognition_verdict": list(result.device_recognition_verdict),
+        "app_licensing_verdict": result.app_licensing_verdict,
+        "trusted_camera_capture": False,
+        "pad_evaluation_completed": False,
+        "liveness_verified": False,
+        "identity_verified": False,
+        "message": "Android app/device integrity signals were verified and bound to this BioID session. Camera provenance, PAD and identity remain unverified.",
     }
 
 
