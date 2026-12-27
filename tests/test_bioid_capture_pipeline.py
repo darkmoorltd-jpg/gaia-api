@@ -61,6 +61,25 @@ class BioIDCapturePipelineTests(unittest.TestCase):
         self.assertFalse(result["identity_verified"])
         self.assertEqual(result["next_step"], "pad_and_temporal_verification_not_configured")
         rpc.assert_awaited_once()
+        payload = rpc.await_args.args[1]
+        self.assertEqual(len(payload["p_capture_digest_hex"]), 64)
+        self.assertEqual(len(payload["p_nonce_hash_hex"]), 64)
+
+
+    @patch("app.routers.bioid._bioid_rpc", new_callable=AsyncMock, return_value=[])
+    @patch("app.routers.bioid._inspect_capture", return_value={
+        "face_count": 1, "image_width": 400, "image_height": 400,
+        "brightness_score": 120.0, "contrast_score": 35.0,
+    })
+    @patch("app.routers.bioid._authenticate", return_value=CLAIMS)
+    def test_replayed_batch_is_rejected_by_database_guard(self, _auth, _inspect, rpc):
+        with self.assertRaises(HTTPException) as err:
+            asyncio.run(submit_liveness_capture(
+                self.SESSION, [upload(b"fresh-one"), upload(b"fresh-two")],
+                "n" * 32, "Bearer test",
+            ))
+        self.assertEqual(err.exception.status_code, 409)
+        rpc.assert_awaited_once()
 
 
 if __name__ == "__main__":
