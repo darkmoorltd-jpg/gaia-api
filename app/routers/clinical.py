@@ -1032,3 +1032,21 @@ async def clinical_staff_set_assignment(
         "patient_user_id": patient_uid
     })
     return {"ok": True, "assignment": result}
+
+
+@router.get("/clinical/staff/access/{target_uid}/audit")
+async def clinical_staff_access_audit(
+    target_uid: str, authorization: Optional[str] = Header(default=None)
+):
+    uid = _patient_id(authorization)
+    _require_clinical_admin(uid)
+    import uuid as _uuid
+    try:
+        target_uid = str(_uuid.UUID(target_uid))
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Invalid staff user ID")
+    events = _db_get("clinical_staff_access_audit", {
+        "select": "id,target_user_id,actor_user_id,action,details,created_at",
+        "target_user_id": "eq." + target_uid, "order": "created_at.desc,id.desc", "limit": "100"
+    })
+    return {"audit": events}
