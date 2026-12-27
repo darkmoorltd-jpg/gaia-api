@@ -23,7 +23,10 @@ from app.services.auth import verify_supabase_token
 from app.services.bioid_landmarks import extract_landmark_signals, LandmarkUnavailable, LandmarkRejected
 from app.services.bioid_observation_crypto import encrypt_observation, decrypt_observation, ObservationEncryptionUnavailable
 from app.services.bioid_temporal import FaceObservation, evaluate_temporal_challenge
-from app.services.bioid_play_integrity import (\n    build_bioid_request_hash, decode_and_verify_play_integrity,\n    PlayIntegrityUnavailable, PlayIntegrityRejected,\n)
+from app.services.bioid_play_integrity import (
+    build_bioid_request_hash, decode_and_verify_play_integrity,
+    PlayIntegrityUnavailable, PlayIntegrityRejected,
+)
 
 router = APIRouter(prefix="/bioid", tags=["DarkmoorAI BioID"])
 
