@@ -834,3 +834,197 @@ async def chat(req: ChatReq, authorization: Optional[str] = Header(default=None)
     except (KeyError, ValueError, TypeError):
         log.exception("Unexpected clinical chat response")
         raise HTTPException(status_code=502, detail="Dr. Vinc returned an invalid response. Your question was saved.")
+
+
+# ============================================================
+# CLINICAL STAFF ACCESS MANAGEMENT
+# Clinical-admin only. Initial clinical_admin bootstrap is
+# deliberately out-of-band (service-role database operation).
+# ============================================================
+class ClinicalStaffGrant(BaseModel):
+    user_id: str = Field(min_length=36, max_length=36)
+    staff_role: str = Field(default="clinician", pattern="^clinician$")
+
+
+class ClinicalStaffStatus(BaseModel):
+    is_active: bool
+
+
+class ClinicalPatientAssignment(BaseModel):
+    patient_user_id: str = Field(min_length=36, max_length=36)
+    is_active: bool = True
+
+
+def _require_clinical_admin(uid: str) -> dict:
+    staff = _staff_record(uid)
+    if staff.get("staff_role") != "clinical_admin":
+        raise HTTPException(status_code=403, detail="Clinical administrator access required")
+    return staff
+
+
+def _staff_access_audit(target_uid: str, actor_uid: str, action: str, details: Optional[dict] = None) -> None:
+    _db_insert("clinical_staff_access_audit", {
+        "target_user_id": target_uid, "actor_user_id": actor_uid,
+        "action": action, "details": details or {}
+    })
+
+
+@router.get("/clinical/staff/access")
+async def clinical_staff_access_list(authorization: Optional[str] = Header(default=None)):
+    uid = _patient_id(authorization)
+    _require_clinical_admin(uid)
+    staff_rows = _db_get("clinical_staff_access", {
+        "select": "user_id,staff_role,is_active,granted_by,granted_at,updated_at",
+        "order": "granted_at.desc", "limit": "300"
+    })
+    ids = [row["user_id"] for row in staff_rows]
+    profiles = _db_get("user_profiles", {
+        "select": "user_id,first_name,last_name,email",
+        "user_id": "in.(" + ",".join(ids) + ")" if ids else "eq.00000000-0000-0000-0000-000000000000",
+        "limit": "300"
+    }) if ids else []
+    by_id = {p["user_id"]: p for p in profiles}
+    return {"staff": [{**row, "profile": by_id.get(row["user_id"], {})} for row in staff_rows]}
+
+
+@router.post("/clinical/staff/access")
+async def clinical_staff_grant(req: ClinicalStaffGrant, authorization: Optional[str] = Header(default=None)):
+    uid = _patient_id(authorization)
+    _require_clinical_admin(uid)
+    import uuid as _uuid
+    try:
+        target_uid = str(_uuid.UUID(req.user_id))
+    except ValueError:
+        raise HTTPException(status_code=422, detail="A valid account user ID is required")
+    if target_uid == uid:
+        raise HTTPException(status_code=422, detail="You cannot provision yourself as clinical staff")
+    profile = _db_get("user_profiles", {
+        "select": "user_id,first_name,last_name,email",
+        "user_id": "eq." + target_uid, "limit": "1"
+    })
+    if not profile:
+        raise HTTPException(status_code=404, detail="User profile not found. The person must have an existing account.")
+    existing = _db_get("clinical_staff_access", {
+        "select": "user_id,staff_role,is_active", "user_id": "eq." + target_uid, "limit": "1"
+    })
+    now = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()
+    if existing:
+        updated = _db_patch("clinical_staff_access", {"user_id": "eq." + target_uid}, {
+            "staff_role": "clinician", "is_active": True, "granted_by": uid, "updated_at": now
+        })
+        result = updated[0] if updated else existing[0]
+        action = "activated" if not existing[0].get("is_active") else "role_changed"
+    else:
+        rows = _db_insert("clinical_staff_access", {
+            "user_id": target_uid, "staff_role": "clinician", "is_active": True,
+            "granted_by": uid, "granted_at": now, "updated_at": now
+        })
+        result = rows[0] if rows else None
+        action = "granted"
+    _staff_access_audit(target_uid, uid, action, {"staff_role": "clinician"})
+    return {"ok": True, "staff": result, "profile": profile[0]}
+
+
+@router.patch("/clinical/staff/access/{target_uid}")
+async def clinical_staff_update_access(
+    target_uid: str, req: ClinicalStaffStatus, authorization: Optional[str] = Header(default=None)
+):
+    uid = _patient_id(authorization)
+    _require_clinical_admin(uid)
+    import uuid as _uuid
+    try:
+        target_uid = str(_uuid.UUID(target_uid))
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Invalid staff user ID")
+    rows = _db_get("clinical_staff_access", {
+        "select": "user_id,staff_role,is_active", "user_id": "eq." + target_uid, "limit": "1"
+    })
+    if not rows:
+        raise HTTPException(status_code=404, detail="Clinical staff record not found")
+    if rows[0]["staff_role"] == "clinical_admin":
+        raise HTTPException(status_code=403, detail="Clinical administrator accounts require out-of-band security administration")
+    now = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()
+    updated = _db_patch("clinical_staff_access", {"user_id": "eq." + target_uid}, {
+        "is_active": req.is_active, "updated_at": now
+    })
+    if not req.is_active:
+        _db_patch("clinical_staff_patient_assignments", {
+            "clinician_user_id": "eq." + target_uid, "is_active": "eq.true"
+        }, {"is_active": False})
+    _staff_access_audit(target_uid, uid, "activated" if req.is_active else "deactivated", {})
+    return {"ok": True, "staff": updated[0] if updated else None}
+
+
+@router.get("/clinical/staff/patients")
+async def clinical_patient_directory(
+    search: str = "", authorization: Optional[str] = Header(default=None)
+):
+    uid = _patient_id(authorization)
+    _require_clinical_admin(uid)
+    term = (search or "").strip()[:80]
+    params = {
+        "select": "user_id,first_name,last_name,email",
+        "order": "first_name.asc", "limit": "30"
+    }
+    if term:
+        safe = term.replace("%", "").replace("*", "")
+        params["or"] = "(first_name.ilike.*" + safe + "*,last_name.ilike.*" + safe + "*,email.ilike.*" + safe + "*)"
+    rows = _db_get("user_profiles", params)
+    return {"patients": rows}
+
+
+@router.get("/clinical/staff/assignments")
+async def clinical_staff_assignments(authorization: Optional[str] = Header(default=None)):
+    uid = _patient_id(authorization)
+    _require_clinical_admin(uid)
+    assignments = _db_get("clinical_staff_patient_assignments", {
+        "select": "clinician_user_id,patient_user_id,assigned_by,is_active,assigned_at",
+        "order": "assigned_at.desc", "limit": "1000"
+    })
+    return {"assignments": assignments}
+
+
+@router.post("/clinical/staff/assignments")
+async def clinical_staff_set_assignment(
+    req: ClinicalPatientAssignment, authorization: Optional[str] = Header(default=None)
+):
+    uid = _patient_id(authorization)
+    _require_clinical_admin(uid)
+    import uuid as _uuid
+    try:
+        patient_uid = str(_uuid.UUID(req.patient_user_id))
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Invalid patient user ID")
+    clinician = _db_get("clinical_staff_access", {
+        "select": "user_id,staff_role,is_active", "user_id": "eq." + req.patient_user_id, "limit": "1"
+    })
+    if not clinician or clinician[0]["staff_role"] != "clinician" or not clinician[0]["is_active"]:
+        raise HTTPException(status_code=422, detail="Select an active clinician account")
+    patient = _db_get("user_profiles", {
+        "select": "user_id", "user_id": "eq." + patient_uid, "limit": "1"
+    })
+    if not patient:
+        raise HTTPException(status_code=404, detail="Patient account not found")
+    existing = _db_get("clinical_staff_patient_assignments", {
+        "select": "clinician_user_id,patient_user_id,is_active",
+        "clinician_user_id": "eq." + req.patient_user_id,
+        "patient_user_id": "eq." + patient_uid, "limit": "1"
+    })
+    if existing:
+        updated = _db_patch("clinical_staff_patient_assignments", {
+            "clinician_user_id": "eq." + req.patient_user_id,
+            "patient_user_id": "eq." + patient_uid
+        }, {"is_active": req.is_active, "assigned_by": uid})
+        result = updated[0] if updated else existing[0]
+    else:
+        if not req.is_active:
+            raise HTTPException(status_code=404, detail="Assignment not found")
+        created = _db_insert("clinical_staff_patient_assignments", {
+            "clinician_user_id": req.patient_user_id, "patient_user_id": patient_uid,
+            "assigned_by": uid, "is_active": True
+        })
+        result = created[0] if created else None
+    _staff_access_audit(req.patient_user_id, uid, "patient_assigned" if req.is_active else "patient_unassigned", {
+        "patient_user_id": patient_uid
+    })
+    return {"ok": True, "assignment": result}
