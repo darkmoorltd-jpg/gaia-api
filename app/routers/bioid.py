@@ -19,6 +19,7 @@ from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from app.services.auth import verify_supabase_token
+from app.services.bioid_landmarks import extract_landmark_signals, LandmarkUnavailable, LandmarkRejected
 
 router = APIRouter(prefix="/bioid", tags=["DarkmoorAI BioID"])
 
@@ -279,6 +280,16 @@ async def submit_live_frame(
         if len(raw) > MAX_BYTES:
             raise HTTPException(413, "Each live frame must be 5 MB or smaller.")
         result = _inspect_capture(raw, (frame.content_type or "").lower())
+        try:
+            landmark_signals = extract_landmark_signals(raw)
+        except LandmarkUnavailable:
+            raise HTTPException(503, "BioID landmark intelligence is unavailable.")
+        except LandmarkRejected:
+            raise HTTPException(422, "The frame did not produce reliable facial landmark signals.")
+        if landmark_signals["face_count"] != 1:
+            raise HTTPException(422, "Exactly one face is required for landmark analysis.")
+        # Signals are discarded; temporal aggregation and PAD are not active.
+        del landmark_signals
         frame_digest = hashlib.sha256(raw).hexdigest()
     finally:
         await frame.close()
@@ -304,6 +315,8 @@ async def submit_live_frame(
         "session_expires_at": receipt["session_expires_at"],
         "face_count": result["face_count"],
         "capture_preflight_passed": True,
+        "landmark_extraction_completed": True,
+        "landmark_signals_retained": False,
         "frame_retained": False,
         "pad_evaluation_completed": False,
         "temporal_challenge_verified": False,
