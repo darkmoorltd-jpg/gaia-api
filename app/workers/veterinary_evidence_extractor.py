@@ -225,7 +225,8 @@ def run(apply: bool = False, session: requests.Session | None = None) -> dict:
         "sources_processed": len([x for x in report if x["status"] in ("staged", "dry_run")]),
         "candidates_proposed": sum(x.get("candidate_count", 0) for x in report),
         "new_candidates_persisted": sum(x.get("persisted_new_candidates", 0) for x in report),
-        "approvals_performed": 0,\n        "reuse_permission_required_for_persistence": True,
+        "approvals_performed": 0,
+        "reuse_permission_required_for_persistence": True,
         "results": report,
     }
 
