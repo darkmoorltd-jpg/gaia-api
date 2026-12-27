@@ -37,6 +37,17 @@ class BioIDAndroidAttestationRouteTests(unittest.TestCase):
         self.assertEqual(rpc.await_args.args[0], "bioid_get_android_attestation_context")
 
     @patch("app.routers.bioid._authenticate", return_value=CLAIMS)
+    def test_missing_nonce_is_rejected_before_database_lookup(self, _auth):
+        rpc = AsyncMock()
+        with patch("app.routers.bioid._bioid_rpc", rpc):
+            with self.assertRaises(HTTPException) as err:
+                asyncio.run(get_android_attestation_challenge(
+                    self.SESSION, None, "Bearer test"
+                ))
+        self.assertEqual(err.exception.status_code, 400)
+        rpc.assert_not_awaited()
+
+    @patch("app.routers.bioid._authenticate", return_value=CLAIMS)
     def test_challenge_rejects_missing_session_or_wrong_nonce(self, _auth):
         with patch("app.routers.bioid._bioid_rpc", new_callable=AsyncMock, return_value=[]):
             with self.assertRaises(HTTPException) as err:
