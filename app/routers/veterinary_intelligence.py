@@ -228,7 +228,7 @@ async def veterinary_evidence_candidates(
         "limit": 100,
     }) if disease_ids else []
     sources = _get("gaia_taxon_sources", {
-        "select": "source_id,source_key,source_name,publisher,source_url,citation,source_version,access_level,license_name",
+        "select": "source_id,source_name,publisher,source_url,citation,source_version,access_level,license_name",
         "source_id": "in.(" + ",".join(source_ids) + ")",
         "limit": 100,
     }) if source_ids else []
