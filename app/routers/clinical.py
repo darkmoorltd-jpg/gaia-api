@@ -1417,6 +1417,8 @@ async def clinical_adherence_task_create(plan_id: str, req: AdherenceTaskCreate,
     today = _adherence_today()
     if start < today or start > today + __import__("datetime").timedelta(days=365):
         raise HTTPException(status_code=422, detail="Start date must be today or within the next 365 days")
+    if req.cadence in ("daily", "weekly") and end is None:
+        raise HTTPException(status_code=422, detail="Recurring adherence tasks require an end date")
     if end and (end < start or end > start + __import__("datetime").timedelta(days=366)):
         raise HTTPException(status_code=422, detail="End date must be between the start date and 366 days later")
     if req.cadence == "weekly" and req.weekday is None:
