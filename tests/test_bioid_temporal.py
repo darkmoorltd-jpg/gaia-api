@@ -93,6 +93,14 @@ class BioIDTemporalEvaluatorTests(unittest.TestCase):
             "invalid_observation",
         )
 
+    def test_non_numeric_signal_fails_closed(self):
+        obs = self.observations([0.0] * 6)
+        obs[3] = FaceObservation(obs[3].timestamp_ms, 1, "left", 0.05)
+        self.assertEqual(
+            evaluate_temporal_challenge(obs, ["blink"]).reason,
+            "invalid_observation",
+        )
+
     def test_duplicate_challenge_action_fails(self):
         obs = self.observations([0.0] * 6)
         self.assertEqual(
