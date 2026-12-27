@@ -15,6 +15,8 @@ from app.routers.identity_document import (
     _norm,
     _validate,
     _validate_image,
+    _normalize_document_type,
+    _classification_decision,
 )
 
 
@@ -90,6 +92,46 @@ class IdentityDocumentImageGateTests(unittest.TestCase):
     def test_non_image_bytes_are_rejected(self):
         with self.assertRaises(HTTPException):
             _validate_image(b"this is not an image", "image/png")
+
+
+class IdentityDocumentClassificationGateTests(unittest.TestCase):
+    def test_document_type_aliases_normalize_whitespace(self):
+        self.assertEqual(_normalize_document_type("International   Passport"), "international_passport")
+        self.assertEqual(_normalize_document_type("Voter's Card"), "voters_card")
+        self.assertEqual(_normalize_document_type("Driver's Licence"), "drivers_licence")
+
+    def test_animal_or_non_document_classification_is_rejected(self):
+        with self.assertRaises(HTTPException):
+            _classification_decision({
+                "is_identity_document": False,
+                "detected_document_type": "not_identity_document",
+                "confidence": 0.99,
+            }, "nin_slip")
+
+    def test_wrong_document_type_is_rejected(self):
+        with self.assertRaises(HTTPException):
+            _classification_decision({
+                "is_identity_document": True,
+                "detected_document_type": "international_passport",
+                "confidence": 0.99,
+            }, "nin_slip")
+
+    def test_low_missing_and_non_finite_confidence_fail_closed(self):
+        for confidence in (0.74, None, float("nan"), float("inf"), 1.01):
+            with self.subTest(confidence=confidence):
+                with self.assertRaises(HTTPException):
+                    _classification_decision({
+                        "is_identity_document": True,
+                        "detected_document_type": "nin_slip",
+                        "confidence": confidence,
+                    }, "nin_slip")
+
+    def test_valid_matching_document_passes(self):
+        self.assertEqual(_classification_decision({
+            "is_identity_document": True,
+            "detected_document_type": "NIN Slip",
+            "confidence": 0.95,
+        }, "nin_slip"), 0.95)
 
 if __name__ == "__main__":
     unittest.main()
