@@ -346,7 +346,6 @@ async def identity_document_ocr(
     return {
         "ok": True,
         "engine": "DarkmoorAI Identity Document Intelligence",
-        "provider": "DeepSeek Vision",
         "document_type": document_type,
         "status": status,
         "document_format_valid": valid,
