@@ -1,5 +1,6 @@
 import os
 import secrets
+from datetime import datetime, timezone
 import httpx
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
@@ -186,7 +187,7 @@ async def register_farmer(body: RegisterFarmerBody, authorization: str = Header(
                 "select": "id",
                 "bvn": "eq." + bvn,
                 "agent_id": "eq." + agent_id,
-                "expires_at": "gt.now()",
+                "expires_at": "gt." + datetime.now(timezone.utc).isoformat(),
                 "limit": "1",
             },
             headers={"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY},
