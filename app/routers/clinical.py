@@ -184,9 +184,9 @@ async def log_vitals(
         raise HTTPException(status_code=422, detail="Systolic pressure must be greater than diastolic pressure")
 
     values = {
-        "blood_sugar_mgdl": req.blood_sugar_mgdl,
-        "systolic_bp": req.systolic_bp,
-        "diastolic_bp": req.diastolic_bp,
+        "blood_sugar_mgdl": round(req.blood_sugar_mgdl) if req.blood_sugar_mgdl is not None else None,
+        "systolic_bp": round(req.systolic_bp) if req.systolic_bp is not None else None,
+        "diastolic_bp": round(req.diastolic_bp) if req.diastolic_bp is not None else None,
     }
     _persist_vitals(uid, values)
 
