@@ -30,3 +30,5 @@ qrcode
 openai
 python-pptx
 beautifulsoup4
+
+opencv-python-headless==4.10.0.84
