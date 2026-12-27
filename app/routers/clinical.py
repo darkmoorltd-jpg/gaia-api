@@ -1370,6 +1370,10 @@ def _adherence_date(value: str, field_name: str):
         raise HTTPException(status_code=422, detail=field_name + " must use YYYY-MM-DD")
     return parsed
 
+def _adherence_today():
+    from zoneinfo import ZoneInfo
+    return __import__("datetime").datetime.now(ZoneInfo("Africa/Lagos")).date()
+
 
 def _adherence_occurs(task: dict, day) -> bool:
     start = _adherence_date(str(task["starts_on"]), "starts_on")
@@ -1410,7 +1414,7 @@ async def clinical_adherence_task_create(plan_id: str, req: AdherenceTaskCreate,
     intervention = interventions[req.intervention_index]
     start = _adherence_date(req.starts_on, "starts_on")
     end = _adherence_date(req.ends_on, "ends_on") if req.ends_on else None
-    today = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).date()
+    today = _adherence_today()
     if start < today or start > today + __import__("datetime").timedelta(days=365):
         raise HTTPException(status_code=422, detail="Start date must be today or within the next 365 days")
     if end and (end < start or end > start + __import__("datetime").timedelta(days=366)):
@@ -1438,8 +1442,8 @@ async def clinical_patient_adherence_tasks(local_date: Optional[str] = None,
                                            authorization: Optional[str] = Header(default=None)):
     uid = _patient_id(authorization)
     import datetime as _dt
-    day = _adherence_date(local_date, "local_date") if local_date else _dt.datetime.now(_dt.timezone.utc).date()
-    today = _dt.datetime.now(_dt.timezone.utc).date()
+    day = _adherence_date(local_date, "local_date") if local_date else _adherence_today()
+    today = _adherence_today()
     if day > today or day < today - _dt.timedelta(days=7):
         raise HTTPException(status_code=422, detail="Adherence check-ins are limited to today or the previous 7 days")
     tasks = _db_get("clinical_adherence_tasks", {
@@ -1474,7 +1478,7 @@ async def clinical_patient_adherence_entry(task_id: str, req: AdherenceEntryCrea
     uid = _patient_id(authorization)
     day = _adherence_date(req.entry_date, "entry_date")
     import datetime as _dt
-    today = _dt.datetime.now(_dt.timezone.utc).date()
+    today = _adherence_today()
     if day > today or day < today - _dt.timedelta(days=7):
         raise HTTPException(status_code=422, detail="Check-ins are limited to today or the previous 7 days")
     tasks = _db_get("clinical_adherence_tasks", {
@@ -1522,7 +1526,7 @@ async def clinical_staff_adherence_follow_up(authorization: Optional[str] = Head
         params["patient_user_id"] = "in.(" + ",".join(patient_ids) + ")"
     tasks = _db_get("clinical_adherence_tasks", params)
     import datetime as _dt
-    today = _dt.datetime.now(_dt.timezone.utc).date()
+    today = _adherence_today()
     start = today - _dt.timedelta(days=6)
     result = []
     for task in tasks:
