@@ -252,7 +252,7 @@ begin
     select p.oid::regprocedure signature
     from pg_proc p join pg_namespace n on n.oid=p.pronamespace
     where n.nspname='public' and p.proname like 'ministry\_%' escape '\'
-      and p.proname not like '%\_internal' escape '\'
+      and right(p.proname,9) <> '_internal'
   loop
     execute format('revoke all on function %s from public, anon',f.signature);
     execute format('grant execute on function %s to authenticated',f.signature);
