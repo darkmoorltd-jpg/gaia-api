@@ -1099,3 +1099,226 @@ async def clinical_staff_patient_workspace(
         "generated_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
         "read_only": True,
     }
+
+
+# ============================================================
+# DR. VINC CLINICAL CARE PLAN WORKFLOW
+# AI suggestions remain drafts; only authorized clinicians
+# can submit and activate a plan.
+# ============================================================
+class CarePlanCreate(BaseModel):
+    patient_user_id: str = Field(min_length=36, max_length=36)
+    title: str = Field(min_length=3, max_length=140)
+    clinical_context: str = Field(default="", max_length=4000)
+    goals: list = Field(default_factory=list, max_length=20)
+    interventions: list = Field(default_factory=list, max_length=30)
+    review_date: Optional[str] = None
+
+
+class CarePlanEdit(BaseModel):
+    title: Optional[str] = Field(default=None, min_length=3, max_length=140)
+    clinical_context: Optional[str] = Field(default=None, max_length=4000)
+    goals: Optional[list] = Field(default=None, max_length=20)
+    interventions: Optional[list] = Field(default=None, max_length=30)
+    review_date: Optional[str] = None
+
+
+class CarePlanPatientResponse(BaseModel):
+    action: str = Field(pattern="^(accept|request_changes)$")
+    note: str = Field(default="", max_length=2000)
+
+
+def _care_plan_row(plan_id: str) -> dict:
+    rows = _db_get("clinical_care_plans", {
+        "select": "*", "id": "eq." + plan_id, "limit": "1"
+    })
+    if not rows:
+        raise HTTPException(status_code=404, detail="Care plan not found")
+    return rows[0]
+
+
+def _care_plan_audit(plan_id: str, actor_uid: str, actor_role: str, action: str,
+                     from_status: Optional[str], to_status: Optional[str],
+                     version: int, details: Optional[dict] = None) -> None:
+    _db_insert("clinical_care_plan_audit", {
+        "care_plan_id": plan_id, "actor_user_id": actor_uid, "actor_role": actor_role,
+        "action": action, "from_status": from_status, "to_status": to_status,
+        "version": version, "details": details or {}
+    })
+
+
+def _validate_care_plan_payload(goals: list, interventions: list) -> None:
+    if not isinstance(goals, list) or len(goals) > 20 or any(not isinstance(x, str) or not x.strip() or len(x) > 500 for x in goals):
+        raise HTTPException(status_code=422, detail="Goals must be short, non-empty text entries")
+    if not isinstance(interventions, list) or len(interventions) > 30:
+        raise HTTPException(status_code=422, detail="Too many care-plan interventions")
+    allowed = {"nutrition", "activity", "monitoring", "education", "follow_up", "referral", "lifestyle"}
+    for item in interventions:
+        if not isinstance(item, dict) or item.get("type") not in allowed:
+            raise HTTPException(status_code=422, detail="Each intervention needs a supported type")
+        if not isinstance(item.get("instruction"), str) or not item["instruction"].strip() or len(item["instruction"]) > 1000:
+            raise HTTPException(status_code=422, detail="Each intervention needs a clear instruction")
+        if item.get("frequency") is not None and (not isinstance(item["frequency"], str) or len(item["frequency"]) > 100):
+            raise HTTPException(status_code=422, detail="Invalid intervention frequency")
+
+
+@router.post("/clinical/staff/care-plans")
+async def clinical_care_plan_create(req: CarePlanCreate, authorization: Optional[str] = Header(default=None)):
+    uid = _patient_id(authorization)
+    staff = _staff_record(uid)
+    import uuid as _uuid
+    try:
+        patient_uid = str(_uuid.UUID(req.patient_user_id))
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Invalid patient user ID")
+    if not _staff_can_access_patient(staff, patient_uid):
+        raise HTTPException(status_code=404, detail="Patient workspace not found")
+    if not _db_get("user_profiles", {"select":"user_id","user_id":"eq."+patient_uid,"limit":"1"}):
+        raise HTTPException(status_code=404, detail="Patient workspace not found")
+    _validate_care_plan_payload(req.goals, req.interventions)
+    if req.review_date:
+        try:
+            __import__("datetime").date.fromisoformat(req.review_date)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Review date must use YYYY-MM-DD")
+    rows = _db_insert("clinical_care_plans", {
+        "patient_user_id": patient_uid, "clinician_user_id": uid, "created_by": uid,
+        "title": req.title.strip(), "clinical_context": req.clinical_context.strip(),
+        "goals": req.goals, "interventions": req.interventions,
+        "review_date": req.review_date, "status": "draft", "version": 1
+    })
+    return {"care_plan": rows[0] if rows else None, "message": "Draft created. It is not yet visible as an active treatment plan."}
+
+
+@router.get("/clinical/staff/patients/{patient_uid}/care-plans")
+async def clinical_care_plan_list_for_staff(patient_uid: str, authorization: Optional[str] = Header(default=None)):
+    uid = _patient_id(authorization)
+    staff = _staff_record(uid)
+    import uuid as _uuid
+    try:
+        patient_uid = str(_uuid.UUID(patient_uid))
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Invalid patient user ID")
+    if not _staff_can_access_patient(staff, patient_uid):
+        raise HTTPException(status_code=404, detail="Patient workspace not found")
+    plans = _db_get("clinical_care_plans", {
+        "select":"*", "patient_user_id":"eq."+patient_uid,
+        "order":"updated_at.desc", "limit":"100"
+    })
+    return {"care_plans": plans}
+
+
+@router.patch("/clinical/staff/care-plans/{plan_id}")
+async def clinical_care_plan_edit(plan_id: str, req: CarePlanEdit, authorization: Optional[str] = Header(default=None)):
+    uid = _patient_id(authorization)
+    staff = _staff_record(uid)
+    plan = _care_plan_row(plan_id)
+    if plan["clinician_user_id"] != uid and staff.get("staff_role") != "clinical_admin":
+        raise HTTPException(status_code=403, detail="Only the plan's clinician or a clinical administrator may edit it")
+    if plan["status"] != "draft":
+        raise HTTPException(status_code=409, detail="Only draft care plans can be edited. Create a new versioned plan for changes after submission.")
+    changes = req.model_dump(exclude_unset=True)
+    if not changes:
+        raise HTTPException(status_code=422, detail="No changes supplied")
+    goals = changes.get("goals", plan["goals"])
+    interventions = changes.get("interventions", plan["interventions"])
+    _validate_care_plan_payload(goals, interventions)
+    if "review_date" in changes and changes["review_date"]:
+        try:
+            __import__("datetime").date.fromisoformat(changes["review_date"])
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Review date must use YYYY-MM-DD")
+    changes.update({"version": plan["version"] + 1, "updated_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(), "updated_by": uid, "updated_by_role": staff["staff_role"]})
+    updated = _db_patch("clinical_care_plans", {"id":"eq."+plan_id,"status":"eq.draft","version":"eq."+str(plan["version"])}, changes)
+    if not updated:
+        raise HTTPException(status_code=409, detail="Care plan changed concurrently. Refresh and try again.")
+    return {"care_plan": updated[0]}
+
+
+@router.post("/clinical/staff/care-plans/{plan_id}/submit")
+async def clinical_care_plan_submit(plan_id: str, authorization: Optional[str] = Header(default=None)):
+    uid = _patient_id(authorization)
+    staff = _staff_record(uid)
+    plan = _care_plan_row(plan_id)
+    if plan["clinician_user_id"] != uid and staff.get("staff_role") != "clinical_admin":
+        raise HTTPException(status_code=403, detail="Care plan access denied")
+    if plan["status"] != "draft":
+        raise HTTPException(status_code=409, detail="Only a draft can be submitted")
+    if not plan.get("goals") or not plan.get("interventions"):
+        raise HTTPException(status_code=422, detail="Add at least one goal and one intervention before submitting")
+    now = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()
+    updated = _db_patch("clinical_care_plans", {"id":"eq."+plan_id,"status":"eq.draft","version":"eq."+str(plan["version"])}, {
+        "status":"pending_patient","version":plan["version"]+1,"updated_at":now,"updated_by":uid,"updated_by_role":staff["staff_role"]
+    })
+    if not updated:
+        raise HTTPException(status_code=409, detail="Care plan changed concurrently. Refresh and try again.")
+    return {"care_plan":updated[0],"message":"Submitted for patient review. It is not active until the patient accepts and a clinician activates it."}
+
+
+@router.get("/clinical/care-plans")
+async def clinical_care_plan_list_for_patient(authorization: Optional[str] = Header(default=None)):
+    uid = _patient_id(authorization)
+    plans = _db_get("clinical_care_plans", {
+        "select":"id,title,clinical_context,goals,interventions,review_date,status,patient_response_note,patient_responded_at,clinician_activated_at,completed_at,created_at,updated_at,version",
+        "patient_user_id":"eq."+uid, "order":"updated_at.desc", "limit":"100"
+    })
+    return {"care_plans":plans}
+
+
+@router.post("/clinical/care-plans/{plan_id}/response")
+async def clinical_care_plan_patient_response(plan_id: str, req: CarePlanPatientResponse, authorization: Optional[str] = Header(default=None)):
+    uid = _patient_id(authorization)
+    plan = _care_plan_row(plan_id)
+    if plan["patient_user_id"] != uid:
+        raise HTTPException(status_code=404, detail="Care plan not found")
+    if plan["status"] != "pending_patient":
+        raise HTTPException(status_code=409, detail="This care plan is not awaiting your response")
+    if req.action == "request_changes" and len(req.note.strip()) < 5:
+        raise HTTPException(status_code=422, detail="Please explain the requested changes in at least 5 characters")
+    now = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()
+    status = "accepted" if req.action == "accept" else "change_requested"
+    updated = _db_patch("clinical_care_plans", {"id":"eq."+plan_id,"patient_user_id":"eq."+uid,"status":"eq.pending_patient","version":"eq."+str(plan["version"])}, {
+        "status":status,"patient_response_note":req.note.strip()[:2000],"patient_responded_at":now,
+        "version":plan["version"]+1,"updated_at":now,"updated_by":uid,"updated_by_role":"patient"
+    })
+    if not updated:
+        raise HTTPException(status_code=409, detail="Care plan changed concurrently. Refresh and try again.")
+    return {"care_plan":updated[0],"message":"Your response has been recorded."}
+
+
+@router.post("/clinical/staff/care-plans/{plan_id}/activate")
+async def clinical_care_plan_activate(plan_id: str, authorization: Optional[str] = Header(default=None)):
+    uid = _patient_id(authorization)
+    staff = _staff_record(uid)
+    plan = _care_plan_row(plan_id)
+    if plan["clinician_user_id"] != uid and staff.get("staff_role") != "clinical_admin":
+        raise HTTPException(status_code=403, detail="Care plan access denied")
+    if plan["status"] != "accepted":
+        raise HTTPException(status_code=409, detail="Patient acceptance is required before activation")
+    now = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()
+    updated = _db_patch("clinical_care_plans", {"id":"eq."+plan_id,"status":"eq.accepted","version":"eq."+str(plan["version"])}, {
+        "status":"active","clinician_activated_at":now,"version":plan["version"]+1,"updated_at":now,
+        "updated_by":uid,"updated_by_role":staff["staff_role"]
+    })
+    if not updated:
+        raise HTTPException(status_code=409, detail="Care plan changed concurrently. Refresh and try again.")
+    return {"care_plan":updated[0],"message":"Care plan activated by an authorized clinician."}
+
+
+@router.post("/clinical/staff/care-plans/{plan_id}/complete")
+async def clinical_care_plan_complete(plan_id: str, authorization: Optional[str] = Header(default=None)):
+    uid = _patient_id(authorization)
+    staff = _staff_record(uid)
+    plan = _care_plan_row(plan_id)
+    if plan["clinician_user_id"] != uid and staff.get("staff_role") != "clinical_admin":
+        raise HTTPException(status_code=403, detail="Care plan access denied")
+    if plan["status"] != "active":
+        raise HTTPException(status_code=409, detail="Only active care plans can be completed")
+    now = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()
+    updated = _db_patch("clinical_care_plans", {"id":"eq."+plan_id,"status":"eq.active","version":"eq."+str(plan["version"])}, {
+        "status":"completed","completed_at":now,"version":plan["version"]+1,"updated_at":now,
+        "updated_by":uid,"updated_by_role":staff["staff_role"]
+    })
+    if not updated:
+        raise HTTPException(status_code=409, detail="Care plan changed concurrently. Refresh and try again.")
+    return {"care_plan":updated[0]}
