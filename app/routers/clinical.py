@@ -99,6 +99,8 @@ async def analyze_meal(
     prompt = f"""
 You are Dr. Vinc, a clinical nutrition support assistant for Nigerian foods.
 Patient-reported context: {safe_condition}
+First line MUST be exactly one of: IMAGE_STATUS: FOOD or IMAGE_STATUS: NOT_FOOD.
+Only classify FOOD when an identifiable prepared food, ingredient, or meal is clearly visible. If the image shows an animal, person, document, landscape, object, blank frame, or ambiguous content, classify NOT_FOOD.
 Analyze only what is visibly supported by the image. Do not claim exact food mass or exact gram weights from a single photograph.
 Return:
 1. MEAL IDENTIFICATION
@@ -130,6 +132,8 @@ Do not invent ingredients, quantities, or medical facts.
         analysis = response.json()["choices"][0]["message"]["content"].strip()
         if not analysis:
             raise ValueError("Empty analysis")
+        if not analysis.startswith("IMAGE_STATUS: FOOD"):
+            raise HTTPException(status_code=422, detail="This image does not clearly show food. No scan credit was charged.")
     except requests.RequestException:
         log.exception("Meal vision provider request failed")
         raise HTTPException(status_code=502, detail="Meal analysis is temporarily unavailable")
