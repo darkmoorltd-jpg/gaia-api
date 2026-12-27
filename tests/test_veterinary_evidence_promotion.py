@@ -1,3 +1,4 @@
+"""Unit tests for reviewer-gated evidence promotion; DB transaction is covered separately."""
 import unittest
 from unittest.mock import patch, Mock
 from fastapi import HTTPException
