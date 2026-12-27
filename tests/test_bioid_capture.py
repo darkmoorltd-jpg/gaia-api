@@ -43,7 +43,7 @@ class BioIDCaptureGateTests(unittest.TestCase):
         from unittest.mock import patch
         with patch("app.routers.bioid._authenticate", return_value={"sub": "00000000-0000-0000-0000-000000000001"}):
             with self.assertRaises(HTTPException) as err:
-                asyncio.run(create_liveness_session(LivenessSessionRequest(consent_confirmed=False), "Bearer test"))
+                asyncio.run(create_liveness_session(LivenessSessionRequest(consent_confirmed=False, consent_version="test-v1"), "Bearer test"))
         self.assertEqual(err.exception.status_code, 400)
 
     @patch("cv2.CascadeClassifier")
