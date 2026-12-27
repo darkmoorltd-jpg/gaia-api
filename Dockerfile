@@ -6,10 +6,16 @@ ENV PIP_NO_CACHE_DIR=1
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y --no-install-recommends build-essential libjpeg-dev zlib1g-dev && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential libjpeg-dev zlib1g-dev curl ca-certificates && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+
+RUN mkdir -p /opt/darkmoorai/models \
+    && curl -fsSL https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task -o /opt/darkmoorai/models/face_landmarker.task \
+    && echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  /opt/darkmoorai/models/face_landmarker.task' | sha256sum -c -
+
+ENV BIOID_LANDMARK_MODEL_PATH=/opt/darkmoorai/models/face_landmarker.task
 
 COPY app ./app
 
