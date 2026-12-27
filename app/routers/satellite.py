@@ -142,12 +142,13 @@ async def satellite_ndvi(
         # Time parameter
         if time_mode == "peak":
             time_param = "2024-07-01/2024-09-30"
-        elif time_mode == "30d":
-            from_dt = time.strftime("%Y-%m-%d", time.gmtime(time.time() - 30 * 86400))
+        else:
+            # Respect the requested analysis window instead of returning a
+            # hard-coded multi-year composite for every "latest" request.
+            window_days = 30 if time_mode == "30d" else max(1, min(int(days), 365))
+            from_dt = time.strftime("%Y-%m-%d", time.gmtime(time.time() - window_days * 86400))
             to_dt = time.strftime("%Y-%m-%d", time.gmtime())
             time_param = from_dt + "/" + to_dt
-        else:
-            time_param = "2023-01-01/2026-12-31"
 
         # Fetch tile from WMTS
         token = await _get_token()
