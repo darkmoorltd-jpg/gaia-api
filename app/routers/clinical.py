@@ -996,7 +996,7 @@ async def clinical_staff_set_assignment(
     import uuid as _uuid
     try:
         patient_uid = str(_uuid.UUID(req.patient_user_id))
-        clinician_uid = str(_uuid.UUID(clinician_uid))
+        clinician_uid = str(_uuid.UUID(req.clinician_user_id))
     except ValueError:
         raise HTTPException(status_code=422, detail="Invalid clinician or patient user ID")
     clinician = _db_get("clinical_staff_access", {
