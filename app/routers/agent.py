@@ -83,6 +83,38 @@ async def _get_agent(authorization: str):
         prof = r2.json()[0]
         if prof.get("role") != "agent":
             raise HTTPException(403, "Not an agent account")
+
+        # A role string alone is not an approval decision. Require a live
+        # agent record and an enabled account on every privileged agent call.
+        r3 = await client.get(
+            SUPABASE_URL + "/rest/v1/agents",
+            params={"select": "status,suspended_reason", "user_id": "eq." + user_id, "limit": "1"},
+            headers={"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY},
+        )
+        if r3.status_code != 200:
+            raise HTTPException(503, "Could not validate agent approval status")
+        if not r3.json():
+            raise HTTPException(403, "Agent account has not been approved")
+        agent = r3.json()[0]
+        if (agent.get("status") or "").lower() != "active":
+            raise HTTPException(403, "Agent account is inactive or suspended")
+        r4 = await client.get(
+            SUPABASE_URL + "/rest/v1/user_profiles",
+            params={"select": "account_status,banned_until", "user_id": "eq." + user_id, "limit": "1"},
+            headers={"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY},
+        )
+        if r4.status_code != 200 or not r4.json():
+            raise HTTPException(503, "Could not validate agent account status")
+        account = r4.json()[0]
+        if (account.get("account_status") or "active").lower() not in ("active", "verified"):
+            raise HTTPException(403, "Agent account is disabled")
+        banned_until = account.get("banned_until")
+        if banned_until:
+            try:
+                if datetime.fromisoformat(banned_until.replace("Z", "+00:00")) > datetime.now(timezone.utc):
+                    raise HTTPException(403, "Agent account is temporarily restricted")
+            except ValueError:
+                raise HTTPException(503, "Agent account restriction state is invalid")
         return user_id, prof
 
 
@@ -692,24 +724,49 @@ async def submit_verification(body: SubmitVerificationBody, authorization: str =
 
     agent_id, _prof = await _get_agent(authorization)
 
-    # 1) Verify Paystack reference
+    # 1) Verify Paystack reference against the intended farmer and fee.
     paystack_secret = os.environ.get("PAYSTACK_SECRET_KEY", "")
     if not paystack_secret:
-        raise HTTPException(500, "Paystack secret not configured")
+        raise HTTPException(503, "Payment verification is not configured")
+    reference = (body.payment_reference or "").strip()
+    if not reference or len(reference) > 100 or not all(c.isalnum() or c in "-_." for c in reference):
+        raise HTTPException(400, "Invalid payment reference")
 
     async with httpx.AsyncClient(timeout=20) as client:
+        farmer = await client.get(
+            SUPABASE_URL + "/rest/v1/user_profiles",
+            params={"select": "user_id,email,phone", "user_id": "eq." + body.farmer_id, "limit": "1"},
+            headers={"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY},
+        )
+        if farmer.status_code != 200 or not farmer.json():
+            raise HTTPException(404, "Farmer account not found")
+        farmer_profile = farmer.json()[0]
+
         r = await client.get(
-            "https://api.paystack.co/transaction/verify/" + body.payment_reference,
-            headers={"Authorization": "Bearer " + paystack_secret},
+            "https://api.paystack.co/transaction/verify/" + reference,
+            headers={"Authorization": "Bearer " + paystack_secret, "Accept": "application/json"},
         )
         if r.status_code != 200:
-            raise HTTPException(400, "Could not verify payment: " + r.text[:200])
-        pdata = r.json().get("data", {})
-        if pdata.get("status") != "success":
-            raise HTTPException(400, "Payment not successful")
-        amount_naira = pdata.get("amount", 0) / 100
-        if amount_naira < 2000:
-            raise HTTPException(400, "Insufficient payment amount (need N2000, got N" + str(amount_naira) + ")")
+            raise HTTPException(503, "Payment provider verification is unavailable")
+        try:
+            verification = r.json()
+            pdata = verification.get("data") or {}
+        except Exception:
+            raise HTTPException(503, "Payment provider returned an invalid response")
+        if verification.get("status") is not True or pdata.get("status") != "success":
+            raise HTTPException(402, "Payment has not been completed successfully")
+        if pdata.get("reference") != reference:
+            raise HTTPException(400, "Payment reference mismatch")
+        if (pdata.get("currency") or "").upper() != "NGN":
+            raise HTTPException(400, "Payment currency must be NGN")
+        # The farmer verification fee is a fixed ₦2,000, not a minimum top-up.
+        if pdata.get("amount") != 200000:
+            raise HTTPException(400, "The verified transaction must be exactly ₦2,000")
+        customer_email = ((pdata.get("customer") or {}).get("email") or "").strip().lower()
+        expected_email = (farmer_profile.get("email") or "").strip().lower()
+        if not expected_email or customer_email != expected_email:
+            raise HTTPException(403, "Payment does not belong to this farmer account")
+        amount_naira = 2000
 
         # 2) Create the verification row via SQL RPC
         r2 = await client.post(
