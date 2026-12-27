@@ -1,6 +1,7 @@
 name: Scientific evidence worker tests
 
 on:
+  workflow_dispatch:
   pull_request:
     paths:
       - "app/workers/scientific_evidence_worker.py"
