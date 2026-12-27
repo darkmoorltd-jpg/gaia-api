@@ -5,7 +5,11 @@ perform identity recognition, liveness/PAD, or prove that a face belongs to a
 person. Images are processed in memory and are never persisted or logged.
 """
 import io
+import os
 import math
+import secrets
+import hashlib
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import numpy as np
@@ -15,6 +19,10 @@ from fastapi import APIRouter, File, Header, HTTPException, UploadFile
 from app.services.auth import verify_supabase_token
 
 router = APIRouter(prefix="/bioid", tags=["DarkmoorAI BioID"])
+
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://pxvtvuwlpzwlkdoxjrep.supabase.co").rstrip("/")
+SUPABASE_SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
+BIOID_CONSENT_VERSION = os.environ.get("BIOID_CONSENT_VERSION", "")
 
 MAX_BYTES = 5 * 1024 * 1024
 MIN_SIDE = 320
@@ -111,6 +119,74 @@ def _inspect_capture(raw: bytes, mime: str) -> dict:
         "identity_verified": False,
         "next_step": "liveness_session",
         "engine": "DarkmoorAI BioID Capture Gate",
+    }
+
+
+
+@router.post("/liveness-sessions")
+async def create_liveness_session(
+    consent_confirmed: bool,
+    authorization: Optional[str] = Header(None),
+):
+    """Issue a short-lived challenge sequence; issuing it does not verify liveness."""
+    import httpx
+
+    claims = _authenticate(authorization)
+    if consent_confirmed is not True:
+        raise HTTPException(400, "Explicit BioID processing consent is required.")
+    if not BIOID_CONSENT_VERSION:
+        raise HTTPException(503, "BioID consent version is not configured; session creation is disabled.")
+    if not SUPABASE_SERVICE_KEY:
+        raise HTTPException(503, "BioID session storage is not configured.")
+
+    user_id = claims["sub"]
+    nonce = secrets.token_urlsafe(32)
+    nonce_hash = hashlib.sha256(nonce.encode("utf-8")).hexdigest()
+    choices = ["turn_head_left", "turn_head_right", "blink"]
+    challenge_sequence = secrets.SystemRandom().sample(choices, k=2)
+    now = datetime.now(timezone.utc)
+    expires_at = now + timedelta(seconds=90)
+    payload = {
+        "farmer_id": user_id,
+        "status": "issued",
+        "challenge_sequence": challenge_sequence,
+        "nonce_hash": "\\x" + nonce_hash,
+        "attempt_count": 0,
+        "max_attempts": 3,
+        "issued_at": now.isoformat(),
+        "expires_at": expires_at.isoformat(),
+        "consent_version": BIOID_CONSENT_VERSION,
+        "consented_at": now.isoformat(),
+    }
+    headers = {
+        "apikey": SUPABASE_SERVICE_KEY,
+        "Authorization": "Bearer " + SUPABASE_SERVICE_KEY,
+        "Content-Type": "application/json",
+        "Prefer": "return=representation",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            response = await client.post(
+                SUPABASE_URL + "/rest/v1/liveness_sessions",
+                params={"select": "id,status,expires_at,request_id"},
+                headers=headers,
+                json=payload,
+            )
+    except httpx.HTTPError:
+        raise HTTPException(503, "BioID session storage is temporarily unavailable.")
+    if response.status_code not in (200, 201) or not response.json():
+        raise HTTPException(503, "Unable to create a BioID liveness session.")
+    saved = response.json()[0]
+    return {
+        "ok": True,
+        "session_id": saved["id"],
+        "challenge_sequence": challenge_sequence,
+        "nonce": nonce,
+        "expires_at": saved["expires_at"],
+        "attempts_remaining": 3,
+        "liveness_verified": False,
+        "identity_verified": False,
+        "message": "Complete the displayed challenge sequence. This session only issues instructions; liveness is not yet verified.",
     }
 
 
