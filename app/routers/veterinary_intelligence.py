@@ -93,6 +93,94 @@ class DifferentialRequest(BaseModel):
     country_code: str | None = Field(default="NG", min_length=2, max_length=2)
 
 
+class VeterinaryReviewRequest(BaseModel):
+    entity_table: str = Field(pattern="^(disease|host|sign|diagnostic_test|management_guidance)$")
+    entity_id: str = Field(min_length=36, max_length=36)
+    decision: str = Field(pattern="^(approved|rejected)$")
+    rationale: str = Field(min_length=20, max_length=4000)
+
+
+def _verified_reviewer(claims: dict) -> dict:
+    user_id = claims.get("sub")
+    reviewers = _get(
+        "gaia_vet_reviewers",
+        {
+            "select": "reviewer_id,auth_user_id,reviewer_name,reviewer_role,credential_verified,active",
+            "auth_user_id": f"eq.{user_id}",
+            "active": "eq.true",
+            "credential_verified": "eq.true",
+            "limit": 1,
+        },
+    )
+    if not reviewers:
+        raise HTTPException(403, "Access is restricted to active, credential-verified veterinary reviewers")
+    return reviewers[0]
+
+
+@router.get("/animalid/veterinary/review-queue")
+async def veterinary_review_queue(
+    authorization: str = Header(None),
+    limit: int = Query(50, ge=1, le=100),
+):
+    """Credential-verified reviewers can inspect pending evidence records."""
+    claims = _claims(authorization)
+    reviewer = _verified_reviewer(claims)
+    queue = []
+    sources = [
+        ("disease", "gaia_vet_diseases", "disease_id"),
+        ("host", "gaia_vet_disease_hosts", "disease_host_id"),
+        ("sign", "gaia_vet_disease_signs", "sign_id"),
+        ("diagnostic_test", "gaia_vet_diagnostic_tests", "test_id"),
+        ("management_guidance", "gaia_vet_management_guidance", "guidance_id"),
+    ]
+    for entity_type, table, id_column in sources:
+        rows = _get(table, {
+            "select": "*",
+            "review_status": "eq.pending",
+            "order": "created_at.asc",
+            "limit": limit,
+        })
+        for row in rows:
+            queue.append({"entity_table": entity_type, "entity_id": row.get(id_column), "record": row})
+    return {
+        "ok": True,
+        "reviewer": {"name": reviewer.get("reviewer_name"), "role": reviewer.get("reviewer_role")},
+        "count": len(queue),
+        "items": queue,
+    }
+
+
+@router.post("/animalid/veterinary/review")
+async def submit_veterinary_review(
+    body: VeterinaryReviewRequest,
+    authorization: str = Header(None),
+):
+    """Apply a reviewer decision and audit event atomically in Postgres."""
+    claims = _claims(authorization)
+    reviewer = _verified_reviewer(claims)
+    try:
+        response = requests.post(
+            f"{SUPABASE_URL}/rest/v1/rpc/gaia_vet_review_entity",
+            headers={**_headers(), "Content-Type": "application/json"},
+            json={
+                "p_entity_table": body.entity_table,
+                "p_entity_id": body.entity_id,
+                "p_decision": body.decision,
+                "p_rationale": body.rationale.strip(),
+                "p_reviewer_id": reviewer["reviewer_id"],
+            },
+            timeout=15,
+        )
+    except requests.RequestException:
+        raise HTTPException(503, "Veterinary review service is temporarily unavailable")
+    if response.status_code >= 400:
+        print(f"[vet-review] RPC failed: {response.status_code} {response.text[:300]}", flush=True)
+        if response.status_code in (400, 404, 409, 422):
+            raise HTTPException(409, "The record could not be reviewed; it may have changed or no longer be pending.")
+        raise HTTPException(502, "Veterinary review could not be recorded")
+    return {"ok": True, "review": response.json()}
+
+
 @router.get("/animalid/veterinary/diseases")
 async def approved_disease_index(
     authorization: str = Header(None),
