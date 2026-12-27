@@ -1215,8 +1215,8 @@ async def clinical_care_plan_edit(plan_id: str, req: CarePlanEdit, authorization
     plan = _care_plan_row(plan_id)
     if plan["clinician_user_id"] != uid and staff.get("staff_role") != "clinical_admin":
         raise HTTPException(status_code=403, detail="Only the plan's clinician or a clinical administrator may edit it")
-    if plan["status"] != "draft":
-        raise HTTPException(status_code=409, detail="Only draft care plans can be edited. Create a new versioned plan for changes after submission.")
+    if plan["status"] not in ("draft", "change_requested"):
+        raise HTTPException(status_code=409, detail="Only draft or patient change-requested care plans can be edited. Create a new plan for changes after acceptance.")
     changes = req.model_dump(exclude_unset=True)
     if not changes:
         raise HTTPException(status_code=422, detail="No changes supplied")
@@ -1228,8 +1228,10 @@ async def clinical_care_plan_edit(plan_id: str, req: CarePlanEdit, authorization
             __import__("datetime").date.fromisoformat(changes["review_date"])
         except ValueError:
             raise HTTPException(status_code=422, detail="Review date must use YYYY-MM-DD")
+    if plan["status"] == "change_requested":
+        changes["status"] = "draft"
     changes.update({"version": plan["version"] + 1, "updated_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(), "updated_by": uid, "updated_by_role": staff["staff_role"]})
-    updated = _db_patch("clinical_care_plans", {"id":"eq."+plan_id,"status":"eq.draft","version":"eq."+str(plan["version"])}, changes)
+    updated = _db_patch("clinical_care_plans", {"id":"eq."+plan_id,"status":"in.(draft,change_requested)","version":"eq."+str(plan["version"])}, changes)
     if not updated:
         raise HTTPException(status_code=409, detail="Care plan changed concurrently. Refresh and try again.")
     return {"care_plan": updated[0]}
