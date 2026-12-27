@@ -1425,13 +1425,9 @@ async def clinical_adherence_task_create(plan_id: str, req: AdherenceTaskCreate,
         "weekday": req.weekday, "starts_on": req.starts_on, "ends_on": req.ends_on,
         "status": "active"
     }
-    rows = _db_insert("clinical_adherence_tasks", payload)
-    if not rows:
-        raise HTTPException(status_code=502, detail="Adherence task could not be created")
-    task = rows[0]
-    _adherence_audit(task["id"], uid, staff["staff_role"], "task_created",
-                     details={"care_plan_id": plan_id, "intervention_index": req.intervention_index,
-                              "cadence": req.cadence, "starts_on": req.starts_on, "ends_on": req.ends_on})
+    task = _db_rpc("create_clinical_adherence_task", {
+        "p_task": payload, "p_actor_uid": uid, "p_actor_role": staff["staff_role"]
+    })
     return {"task": task, "message": "Adherence task created from the active clinician-approved plan."}
 
 
@@ -1499,16 +1495,11 @@ async def clinical_patient_adherence_entry(task_id: str, req: AdherenceEntryCrea
     })
     if existing:
         raise HTTPException(status_code=409, detail="A check-in already exists for this task and date")
-    rows = _db_insert("clinical_adherence_entries", {
-        "task_id": task_id, "patient_user_id": uid, "entry_date": day.isoformat(),
-        "status": req.status, "patient_note": req.patient_note.strip()
+    entry = _db_rpc("record_clinical_adherence_entry", {
+        "p_task_id": task_id, "p_patient_uid": uid, "p_entry_date": day.isoformat(),
+        "p_status": req.status, "p_note": req.patient_note.strip()
     })
-    if not rows:
-        raise HTTPException(status_code=502, detail="Check-in could not be saved")
-    _adherence_audit(task_id, uid, "patient",
-                     "entry_completed" if req.status == "completed" else "entry_skipped",
-                     entry_id=rows[0]["id"], details={"entry_date": day.isoformat()})
-    return {"entry": rows[0], "message": "Your check-in has been recorded."}
+    return {"entry": entry, "message": "Your check-in has been recorded."}
 
 
 @router.get("/clinical/staff/adherence/follow-up")
@@ -1562,3 +1553,20 @@ async def clinical_staff_adherence_follow_up(authorization: Optional[str] = Head
             "data_quality_note": "Unrecorded means no check-in exists; it does not prove non-adherence."
         })
     return {"follow_up": sorted(result, key=lambda x: x["unrecorded_due_7d"], reverse=True)}
+
+
+def _db_rpc(function_name: str, payload: dict):
+    try:
+        response = requests.post(
+            SUPABASE_URL + "/rest/v1/rpc/" + function_name,
+            headers=_service_headers(), json=payload, timeout=15
+        )
+        if response.status_code != 200:
+            log.error("Clinical RPC %s failed: %s %s", function_name, response.status_code, response.text[:250])
+            if response.status_code == 409 or "duplicate key" in response.text.lower():
+                raise HTTPException(status_code=409, detail="A check-in already exists for this task and date")
+            raise HTTPException(status_code=502, detail="Adherence record could not be saved")
+        return response.json()
+    except requests.RequestException:
+        log.exception("Clinical RPC unavailable: %s", function_name)
+        raise HTTPException(status_code=502, detail="Adherence records service unavailable")
