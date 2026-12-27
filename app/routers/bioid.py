@@ -17,7 +17,7 @@ from typing import Optional
 import numpy as np
 from PIL import Image, ImageStat, UnidentifiedImageError
 from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.services.auth import verify_supabase_token
 from app.services.bioid_landmarks import extract_landmark_signals, LandmarkUnavailable, LandmarkRejected
@@ -38,7 +38,7 @@ class LivenessSessionRequest(BaseModel):
 
 
 class AndroidIntegrityTokenRequest(BaseModel):
-    integrity_token: str
+    integrity_token: str = Field(min_length=20, max_length=20000)
 
 MAX_BYTES = 5 * 1024 * 1024
 MIN_SIDE = 320
