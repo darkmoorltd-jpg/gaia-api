@@ -153,6 +153,11 @@ async def verify_bvn(body: BVNVerifyRequest, authorization: str = Header(None)):
 
     provider_reference = str(entity.get("reference") or entity.get("reference_id") or "")[:120] or None
     async with httpx.AsyncClient(timeout=15) as proof_client:
+        await proof_client.delete(
+            SUPABASE_URL + "/rest/v1/farmer_bvn_verification_proofs",
+            params={"agent_id": "eq." + agent_id, "expires_at": "lt." + datetime.now(timezone.utc).isoformat()},
+            headers={"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY},
+        )
         proof = await proof_client.post(
             SUPABASE_URL + "/rest/v1/farmer_bvn_verification_proofs",
             headers={
@@ -457,6 +462,14 @@ async def rollback_farmer_registration(body: RollbackFarmerBody, authorization: 
         if p.get("verification_status") == "approved":
             raise HTTPException(409, "Approved farmer accounts cannot be rolled back by an agent")
 
+        # Remove any unused short-lived BVN proof for this partially-created farmer.
+        farmer_bvn = str(p.get("bvn") or "")
+        if farmer_bvn:
+            await client.delete(
+                SUPABASE_URL + "/rest/v1/farmer_bvn_verification_proofs",
+                params={"bvn": "eq." + farmer_bvn, "agent_id": "eq." + agent_id},
+                headers={"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY},
+            )
         cleanup = [
             ("farmer_data_consents", "farmer_user_id"),
             ("farmer_bank_accounts", "farmer_user_id"),
