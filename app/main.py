@@ -53,6 +53,7 @@ from app.routers.ndfr import router as ndfr_router
 from app.routers.state_import import router as state_import_router
 from app.routers.ndfr_claim import router as ndfr_claim_router
 from app.routers.messaging import router as messaging_router
+from app.routers.identity_document import router as identity_document_router
 import re
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://pxvtvuwlpzwlkdoxjrep.supabase.co")
@@ -108,6 +109,7 @@ app.include_router(ndfr_router)
 app.include_router(state_import_router)
 app.include_router(ndfr_claim_router)
 app.include_router(messaging_router)
+app.include_router(identity_document_router)
 
 app.add_middleware(
     CORSMiddleware,
