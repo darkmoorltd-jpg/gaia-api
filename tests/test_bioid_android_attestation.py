@@ -97,6 +97,40 @@ class BioIDAndroidAttestationRouteTests(unittest.TestCase):
         self.assertEqual(len(stored["p_token_digest_hex"]), 64)
 
     @patch("app.routers.bioid._authenticate", return_value=CLAIMS)
+    def test_provider_unavailable_fails_closed(self, _auth):
+        from app.services.bioid_play_integrity import PlayIntegrityUnavailable
+        context = [{"session_id": self.SESSION, "challenge_sequence": [], "expires_at": "x"}]
+        rpc = AsyncMock(return_value=context)
+        with patch("app.routers.bioid._bioid_rpc", rpc), patch(
+            "app.routers.bioid.decode_and_verify_play_integrity",
+            side_effect=PlayIntegrityUnavailable("not configured"),
+        ):
+            with self.assertRaises(HTTPException) as err:
+                asyncio.run(verify_android_attestation(
+                    self.SESSION, AndroidIntegrityTokenRequest(integrity_token="t" * 64),
+                    self.NONCE, "Bearer test"
+                ))
+        self.assertEqual(err.exception.status_code, 503)
+        self.assertEqual(rpc.await_count, 1)
+
+    @patch("app.routers.bioid._authenticate", return_value=CLAIMS)
+    def test_invalid_google_verdict_is_forbidden_and_not_recorded(self, _auth):
+        from app.services.bioid_play_integrity import PlayIntegrityRejected
+        context = [{"session_id": self.SESSION, "challenge_sequence": [], "expires_at": "x"}]
+        rpc = AsyncMock(return_value=context)
+        with patch("app.routers.bioid._bioid_rpc", rpc), patch(
+            "app.routers.bioid.decode_and_verify_play_integrity",
+            side_effect=PlayIntegrityRejected("invalid token"),
+        ):
+            with self.assertRaises(HTTPException) as err:
+                asyncio.run(verify_android_attestation(
+                    self.SESSION, AndroidIntegrityTokenRequest(integrity_token="t" * 64),
+                    self.NONCE, "Bearer test"
+                ))
+        self.assertEqual(err.exception.status_code, 403)
+        self.assertEqual(rpc.await_count, 1)
+
+    @patch("app.routers.bioid._authenticate", return_value=CLAIMS)
     def test_google_rejection_does_not_record_attestation(self, _auth):
         context = [{"session_id": self.SESSION, "challenge_sequence": [], "expires_at": "x"}]
         rpc = AsyncMock(return_value=context)
