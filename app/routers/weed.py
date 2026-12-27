@@ -545,7 +545,6 @@ async def weed_diagnose(
         "user_id": user_id,
         "crop_verification_id": crop_verification_id,
         "image_path": f"weed_scans/{user_id}/{idem}.jpg",
-        "follow_up_of": follow_up_of,
         "scan_status": "completed",
         "image_quality": quality,
         "latitude": latitude,
@@ -564,6 +563,11 @@ async def weed_diagnose(
         "completed_at": "now()",
     })
     scan_id = scan.get("id") if scan else None
+    if not scan_id:
+        raise HTTPException(
+            500,
+            "GAIA identified the plant but could not persist the scan record. No diagnosis report was saved; please retry.",
+        )
 
     # ── Save identifications (one row per candidate) ──
     id_rows = []
