@@ -388,6 +388,16 @@ async def register_farmer(body: RegisterFarmerBody, authorization: str = Header(
         )
         if r.status_code not in (200, 201, 204):
             await client.delete(
+                SUPABASE_URL + "/rest/v1/farmer_bvn_verification_proofs",
+                params={"bvn": "eq." + bvn, "agent_id": "eq." + agent_id},
+                headers={"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY},
+            )
+            await client.delete(
+                SUPABASE_URL + "/rest/v1/farmer_nin_verification_proofs",
+                params={"nin": "eq." + nin, "agent_id": "eq." + agent_id},
+                headers={"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY},
+            )
+            await client.delete(
                 SUPABASE_URL + "/rest/v1/user_scans",
                 params={"user_id": "eq." + farmer_id},
                 headers={"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY},
@@ -451,7 +461,7 @@ async def rollback_farmer_registration(body: RollbackFarmerBody, authorization: 
     async with httpx.AsyncClient(timeout=25) as client:
         profile = await client.get(
             SUPABASE_URL + "/rest/v1/user_profiles",
-            params={"select": "user_id,role,registered_by_agent_id,verification_status,bvn", "user_id": "eq." + body.farmer_id},
+            params={"select": "user_id,role,registered_by_agent_id,verification_status,bvn,nin", "user_id": "eq." + body.farmer_id},
             headers={"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY},
         )
         if profile.status_code != 200 or not profile.json():
@@ -468,6 +478,13 @@ async def rollback_farmer_registration(body: RollbackFarmerBody, authorization: 
             await client.delete(
                 SUPABASE_URL + "/rest/v1/farmer_bvn_verification_proofs",
                 params={"bvn": "eq." + farmer_bvn, "agent_id": "eq." + agent_id},
+                headers={"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY},
+            )
+        farmer_nin = str(p.get("nin") or "")
+        if farmer_nin:
+            await client.delete(
+                SUPABASE_URL + "/rest/v1/farmer_nin_verification_proofs",
+                params={"nin": "eq." + farmer_nin, "agent_id": "eq." + agent_id},
                 headers={"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY},
             )
         cleanup = [
