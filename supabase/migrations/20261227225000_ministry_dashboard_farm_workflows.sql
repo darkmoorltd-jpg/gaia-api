@@ -192,18 +192,21 @@ begin
 end; $$;
 
 -- Guard previously unscoped aggregate Ministry RPCs with the active access record.
-alter function public.ministry_cooperative_network() rename to ministry_cooperative_network_internal;
-alter function public.ministry_disease_map(integer) rename to ministry_disease_map_internal;
-alter function public.ministry_extension_impact() rename to ministry_extension_impact_internal;
-alter function public.ministry_farmer_registry(text,text,text) rename to ministry_farmer_registry_internal;
-alter function public.ministry_food_security_index() rename to ministry_food_security_index_internal;
-alter function public.ministry_harvest_forecast(text) rename to ministry_harvest_forecast_internal;
-alter function public.ministry_national_summary(integer) rename to ministry_national_summary_internal;
-alter function public.ministry_policy_simulator(text,text,numeric) rename to ministry_policy_simulator_internal;
-alter function public.ministry_price_monitor() rename to ministry_price_monitor_internal;
-alter function public.ministry_program_delivery() rename to ministry_program_delivery_internal;
-alter function public.ministry_rosca_oversight(text) rename to ministry_rosca_oversight_internal;
-alter function public.ministry_yield_gap() rename to ministry_yield_gap_internal;
+do $
+begin
+  if to_regprocedure('public.ministry_cooperative_network()') is not null and to_regprocedure('public.ministry_cooperative_network_internal()') is null then alter function public.ministry_cooperative_network() rename to ministry_cooperative_network_internal; end if;
+  if to_regprocedure('public.ministry_disease_map(integer)') is not null and to_regprocedure('public.ministry_disease_map_internal(integer)') is null then alter function public.ministry_disease_map(integer) rename to ministry_disease_map_internal; end if;
+  if to_regprocedure('public.ministry_extension_impact()') is not null and to_regprocedure('public.ministry_extension_impact_internal()') is null then alter function public.ministry_extension_impact() rename to ministry_extension_impact_internal; end if;
+  if to_regprocedure('public.ministry_farmer_registry(text,text,text)') is not null and to_regprocedure('public.ministry_farmer_registry_internal(text,text,text)') is null then alter function public.ministry_farmer_registry(text,text,text) rename to ministry_farmer_registry_internal; end if;
+  if to_regprocedure('public.ministry_food_security_index()') is not null and to_regprocedure('public.ministry_food_security_index_internal()') is null then alter function public.ministry_food_security_index() rename to ministry_food_security_index_internal; end if;
+  if to_regprocedure('public.ministry_harvest_forecast(text)') is not null and to_regprocedure('public.ministry_harvest_forecast_internal(text)') is null then alter function public.ministry_harvest_forecast(text) rename to ministry_harvest_forecast_internal; end if;
+  if to_regprocedure('public.ministry_national_summary(integer)') is not null and to_regprocedure('public.ministry_national_summary_internal(integer)') is null then alter function public.ministry_national_summary(integer) rename to ministry_national_summary_internal; end if;
+  if to_regprocedure('public.ministry_policy_simulator(text,text,numeric)') is not null and to_regprocedure('public.ministry_policy_simulator_internal(text,text,numeric)') is null then alter function public.ministry_policy_simulator(text,text,numeric) rename to ministry_policy_simulator_internal; end if;
+  if to_regprocedure('public.ministry_price_monitor()') is not null and to_regprocedure('public.ministry_price_monitor_internal()') is null then alter function public.ministry_price_monitor() rename to ministry_price_monitor_internal; end if;
+  if to_regprocedure('public.ministry_program_delivery()') is not null and to_regprocedure('public.ministry_program_delivery_internal()') is null then alter function public.ministry_program_delivery() rename to ministry_program_delivery_internal; end if;
+  if to_regprocedure('public.ministry_rosca_oversight(text)') is not null and to_regprocedure('public.ministry_rosca_oversight_internal(text)') is null then alter function public.ministry_rosca_oversight(text) rename to ministry_rosca_oversight_internal; end if;
+  if to_regprocedure('public.ministry_yield_gap()') is not null and to_regprocedure('public.ministry_yield_gap_internal()') is null then alter function public.ministry_yield_gap() rename to ministry_yield_gap_internal; end if;
+end $;
 
 create or replace function public.ministry_cooperative_network() returns json language plpgsql security definer set search_path=public as $$ begin
   if auth.uid() is null or coalesce(public.ministry_scope()->>'level','none')='none' then raise exception 'ministry access required' using errcode='42501'; end if;
