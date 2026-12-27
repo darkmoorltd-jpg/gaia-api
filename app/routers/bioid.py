@@ -260,10 +260,10 @@ async def submit_live_frame(
     x_bioid_nonce: Optional[str] = Header(None, alias="X-BioID-Nonce"),
     authorization: Optional[str] = Header(None),
 ):
-    """Accept one ordered frame and record server receipt metadata only.
+    """Accept one frame and persist only encrypted server-derived observations.
 
-    This is a transport/sequence ledger, not trusted camera attestation, PAD,
-    landmark inference, or liveness verification. The image is not persisted.
+    Raw image bytes are discarded. Ciphertext is stored in the private BioID
+    schema. This is not trusted camera attestation, PAD, or liveness verification.
     """
     claims = _authenticate(authorization)
     try:
