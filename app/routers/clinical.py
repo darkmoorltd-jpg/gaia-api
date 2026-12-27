@@ -326,10 +326,25 @@ EMERGENCY_SYMPTOM_PATTERNS = [
     ("want to kill myself", "Self-harm crisis language reported"),
 ]
 def _detect_emergency_symptom(message: str) -> Optional[str]:
-    text = (message or "").lower()
+    text = (message or "").lower().strip()
+    # Avoid generating a patient escalation from educational questions,
+    # third-person examples, or explicit negation.
+    first_person = any(marker in text for marker in (
+        "i have", "i'm having", "i am having", "i feel", "i'm experiencing",
+        "i am experiencing", "my chest", "my breathing", "my face",
+        "i can't breathe", "i cannot breathe", "i fainted", "i had a seizure",
+        "i want to kill myself", "i am suicidal", "i feel suicidal",
+    ))
+    if not first_person:
+        return None
     for phrase, label in EMERGENCY_SYMPTOM_PATTERNS:
-        if phrase in text:
-            return label
+        pos = text.find(phrase)
+        if pos < 0:
+            continue
+        prefix = text[max(0, pos - 35):pos]
+        if __import__("re").search(r"\\b(no|not|never|without|denies|don't have|do not have)\\s+(any\\s+)?$", prefix):
+            continue
+        return label
     return None
 
 
