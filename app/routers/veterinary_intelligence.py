@@ -1,0 +1,277 @@
+"""Evidence-gated Veterinary Intelligence API.
+
+Only approved disease, host, sign, test and guidance records are exposed.
+A differential is a ranked shortlist, never a diagnosis or calibrated probability.
+"""
+import os
+import re
+import requests
+from fastapi import APIRouter, Header, HTTPException, Query
+from pydantic import BaseModel, Field
+
+from app.services.auth import verify_supabase_token
+
+router = APIRouter()
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://pxvtvuwlpzwlkdoxjrep.supabase.co").rstrip("/")
+SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
+
+SPECIFICITY_WEIGHT = {
+    "pathognomonic": 5,
+    "high": 3,
+    "moderate": 2,
+    "non_specific": 1,
+    "unknown": 0,
+}
+
+
+def _claims(authorization: str | None) -> dict:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Missing Supabase access token")
+    try:
+        claims = verify_supabase_token(authorization.split(" ", 1)[1])
+        if not claims.get("sub"):
+            raise ValueError("Token subject missing")
+        return claims
+    except Exception:
+        raise HTTPException(401, "Invalid or expired Supabase access token")
+
+
+def _headers() -> dict:
+    if not SERVICE_KEY:
+        raise HTTPException(503, "Veterinary knowledge service is not configured")
+    return {
+        "apikey": SERVICE_KEY,
+        "Authorization": f"Bearer {SERVICE_KEY}",
+        "Accept": "application/json",
+    }
+
+
+def _get(table: str, params: dict) -> list[dict]:
+    try:
+        response = requests.get(
+            f"{SUPABASE_URL}/rest/v1/{table}",
+            headers=_headers(),
+            params=params,
+            timeout=12,
+        )
+    except requests.RequestException:
+        raise HTTPException(503, "Veterinary knowledge is temporarily unavailable")
+    if response.status_code >= 400:
+        print(f"[vet-intelligence] {table} read failed: {response.status_code} {response.text[:300]}", flush=True)
+        raise HTTPException(502, "Veterinary knowledge query failed")
+    return response.json() or []
+
+
+def _resolve_species(scientific_name: str) -> dict:
+    try:
+        response = requests.post(
+            f"{SUPABASE_URL}/rest/v1/rpc/gaia_resolve_taxon",
+            headers={**_headers(), "Content-Type": "application/json"},
+            json={
+                "p_domain": "animal",
+                "p_name": scientific_name,
+                "p_language_code": None,
+                "p_country_code": None,
+            },
+            timeout=10,
+        )
+    except requests.RequestException:
+        raise HTTPException(503, "Animal identity resolver is temporarily unavailable")
+    if response.status_code >= 400:
+        print(f"[vet-intelligence] species resolver failed: {response.status_code} {response.text[:300]}", flush=True)
+        raise HTTPException(502, "Animal identity resolution failed")
+    matches = response.json() or []
+    if not matches:
+        raise HTTPException(422, "Species was not resolved to a canonical AnimalID identity")
+    # Exact resolver results only. Do not guess from genus or a free-text label.
+    return matches[0]
+
+
+class DifferentialRequest(BaseModel):
+    species_scientific_name: str = Field(min_length=3, max_length=180)
+    observed_sign_keys: list[str] = Field(min_length=1, max_length=30)
+    country_code: str | None = Field(default="NG", min_length=2, max_length=2)
+
+
+@router.get("/animalid/veterinary/diseases")
+async def approved_disease_index(
+    authorization: str = Header(None),
+    limit: int = Query(100, ge=1, le=250),
+):
+    """Return only approved veterinary disease index entries."""
+    _claims(authorization)
+    diseases = _get(
+        "gaia_vet_diseases",
+        {
+            "select": "disease_id,disease_key,canonical_name,pathogen_type,disease_category,woah_listed,zoonotic_status,description,evidence_status",
+            "review_status": "eq.approved",
+            "order": "canonical_name.asc",
+            "limit": limit,
+        },
+    )
+    return {"ok": True, "count": len(diseases), "items": diseases}
+
+
+@router.post("/animalid/veterinary/differential")
+async def veterinary_differential(
+    body: DifferentialRequest,
+    authorization: str = Header(None),
+):
+    """Rank evidence-backed differentials for an exact canonical animal species."""
+    _claims(authorization)
+
+    clean_signs = []
+    for raw in body.observed_sign_keys:
+        key = raw.strip().lower()
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{1,79}", key):
+            raise HTTPException(422, f"Invalid observed sign key: {raw[:80]}")
+        if key not in clean_signs:
+            clean_signs.append(key)
+    if not clean_signs:
+        raise HTTPException(422, "At least one valid observed sign key is required")
+
+    species = _resolve_species(body.species_scientific_name.strip())
+    species_id = species.get("taxon_id")
+    if not species_id:
+        raise HTTPException(502, "Canonical species identity returned no taxon identifier")
+
+    # A disease is eligible only when its species-host relationship is approved.
+    host_rows = _get(
+        "gaia_vet_disease_hosts",
+        {
+            "select": "disease_id,host_role,source_id",
+            "host_taxon_id": f"eq.{species_id}",
+            "review_status": "eq.approved",
+            "limit": 500,
+        },
+    )
+    if not host_rows:
+        return {
+            "ok": True,
+            "status": "insufficient_evidence",
+            "message": "No expert-approved disease-to-species host relationships are available for this species.",
+            "species": species,
+            "observed_sign_keys": clean_signs,
+            "differentials": [],
+            "diagnosis_made": False,
+        }
+
+    disease_ids = list(dict.fromkeys(row["disease_id"] for row in host_rows if row.get("disease_id")))
+    diseases = _get(
+        "gaia_vet_diseases",
+        {
+            "select": "disease_id,disease_key,canonical_name,pathogen_type,disease_category,woah_listed,zoonotic_status,evidence_status",
+            "disease_id": "in.(" + ",".join(disease_ids) + ")",
+            "review_status": "eq.approved",
+            "limit": 500,
+        },
+    )
+    disease_map = {d["disease_id"]: d for d in diseases}
+    eligible_ids = list(disease_map)
+    if not eligible_ids:
+        return {
+            "ok": True,
+            "status": "insufficient_evidence",
+            "message": "No approved disease entries are linked to this species.",
+            "species": species,
+            "observed_sign_keys": clean_signs,
+            "differentials": [],
+            "diagnosis_made": False,
+        }
+
+    sign_rows = _get(
+        "gaia_vet_disease_signs",
+        {
+            "select": "sign_id,disease_id,sign_key,sign_name,specificity,species_taxon_id,source_id,evidence_excerpt",
+            "disease_id": "in.(" + ",".join(eligible_ids) + ")",
+            "sign_key": "in.(" + ",".join(clean_signs) + ")",
+            "review_status": "eq.approved",
+            "limit": 1000,
+        },
+    )
+    # A sign explicitly assigned to another species is never reused.
+    sign_rows = [
+        row for row in sign_rows
+        if row.get("species_taxon_id") in (None, species_id)
+        and row.get("disease_id") in disease_map
+    ]
+    if not sign_rows:
+        return {
+            "ok": True,
+            "status": "insufficient_evidence",
+            "message": "No approved clinical-sign evidence matches the supplied observations for this species.",
+            "species": species,
+            "observed_sign_keys": clean_signs,
+            "differentials": [],
+            "diagnosis_made": False,
+        }
+
+    grouped = {}
+    for row in sign_rows:
+        disease_id = row["disease_id"]
+        item = grouped.setdefault(disease_id, {"score": 0, "matched_signs": [], "source_ids": set()})
+        item["score"] += SPECIFICITY_WEIGHT.get(row.get("specificity"), 0)
+        item["matched_signs"].append({
+            "key": row.get("sign_key"),
+            "name": row.get("sign_name"),
+            "specificity": row.get("specificity"),
+            "evidence_excerpt": row.get("evidence_excerpt"),
+        })
+        if row.get("source_id"):
+            item["source_ids"].add(row["source_id"])
+
+    source_ids = set()
+    for row in host_rows:
+        if row.get("disease_id") in grouped and row.get("source_id"):
+            grouped[row["disease_id"]]["source_ids"].add(row["source_id"])
+    for item in grouped.values():
+        source_ids.update(item["source_ids"])
+
+    sources = []
+    if source_ids:
+        sources = _get(
+            "gaia_taxon_sources",
+            {
+                "select": "source_id,source_name,publisher,source_type,source_url,doi,citation,publication_date,access_level,licensing,version",
+                "source_id": "in.(" + ",".join(sorted(source_ids)) + ")",
+                "limit": 500,
+            },
+        )
+    source_map = {source["source_id"]: source for source in sources}
+
+    differentials = []
+    for disease_id, evidence in grouped.items():
+        disease = disease_map[disease_id]
+        differentials.append({
+            **disease,
+            "evidence_score": evidence["score"],
+            "matched_signs": evidence["matched_signs"],
+            "sources": [source_map[sid] for sid in sorted(evidence["source_ids"]) if sid in source_map],
+            "host_relationship": next(
+                (h["host_role"] for h in host_rows if h.get("disease_id") == disease_id),
+                "susceptible",
+            ),
+            "requires_veterinary_assessment": True,
+        })
+    differentials.sort(key=lambda item: (item["evidence_score"], item["canonical_name"]), reverse=True)
+
+    urgent_flags = [
+        {
+            "disease": item["canonical_name"],
+            "woah_listed": item.get("woah_listed"),
+            "zoonotic_status": item.get("zoonotic_status"),
+        }
+        for item in differentials
+        if item.get("woah_listed") is True or item.get("zoonotic_status") in ("yes", "potential")
+    ]
+    return {
+        "ok": True,
+        "status": "evidence_matched",
+        "species": species,
+        "observed_sign_keys": clean_signs,
+        "differentials": differentials,
+        "urgent_review_flags": urgent_flags,
+        "diagnosis_made": False,
+        "interpretation": "Ranking is an evidence-match score, not disease probability. Clinical examination and fit-for-purpose laboratory testing are required.",
+        "jurisdiction": body.country_code,
+    }
