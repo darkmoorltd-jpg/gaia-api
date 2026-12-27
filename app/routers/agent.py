@@ -137,6 +137,8 @@ async def verify_bvn(body: BVNVerifyRequest, authorization: str = Header(None)):
     except Exception:
         raise HTTPException(503, "Could not reach the BVN verification provider")
 
+    if not isinstance(payload, dict):
+        raise HTTPException(503, "BVN verification provider returned an invalid response")
     entity = payload.get("entity") or payload.get("data") or {}
     if not isinstance(entity, dict):
         raise HTTPException(422, "BVN could not be verified")
@@ -154,8 +156,13 @@ async def verify_bvn(body: BVNVerifyRequest, authorization: str = Header(None)):
         raise HTTPException(422, "Date of birth did not match the official BVN record")
     for result in (first_result, last_result):
         confidence = result.get("confidence_value")
-        if confidence is not None and float(confidence) < 90:
-            raise HTTPException(422, "BVN name match confidence is below the required threshold")
+        if confidence is not None:
+            try:
+                confidence_score = float(confidence)
+            except (TypeError, ValueError):
+                raise HTTPException(503, "BVN provider returned an invalid name-confidence score")
+            if confidence_score < 90:
+                raise HTTPException(422, "BVN name match confidence is below the required threshold")
 
     provider_reference = str(entity.get("reference") or entity.get("reference_id") or "")[:120] or None
     async with httpx.AsyncClient(timeout=15) as proof_client:
