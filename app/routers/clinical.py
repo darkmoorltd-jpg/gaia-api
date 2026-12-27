@@ -910,6 +910,8 @@ async def clinical_staff_grant(req: ClinicalStaffGrant, authorization: Optional[
     })
     now = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()
     if existing:
+        if existing[0].get("staff_role") == "clinical_admin":
+            raise HTTPException(status_code=409, detail="Clinical administrator accounts cannot be changed through clinician provisioning")
         updated = _db_patch("clinical_staff_access", {"user_id": "eq." + target_uid}, {
             "staff_role": "clinician", "is_active": True, "granted_by": uid, "updated_at": now
         })
@@ -994,10 +996,11 @@ async def clinical_staff_set_assignment(
     import uuid as _uuid
     try:
         patient_uid = str(_uuid.UUID(req.patient_user_id))
+        clinician_uid = str(_uuid.UUID(clinician_uid))
     except ValueError:
-        raise HTTPException(status_code=422, detail="Invalid patient user ID")
+        raise HTTPException(status_code=422, detail="Invalid clinician or patient user ID")
     clinician = _db_get("clinical_staff_access", {
-        "select": "user_id,staff_role,is_active", "user_id": "eq." + req.clinician_user_id, "limit": "1"
+        "select": "user_id,staff_role,is_active", "user_id": "eq." + clinician_uid, "limit": "1"
     })
     if not clinician or clinician[0]["staff_role"] != "clinician" or not clinician[0]["is_active"]:
         raise HTTPException(status_code=422, detail="Select an active clinician account")
@@ -1008,12 +1011,12 @@ async def clinical_staff_set_assignment(
         raise HTTPException(status_code=404, detail="Patient account not found")
     existing = _db_get("clinical_staff_patient_assignments", {
         "select": "clinician_user_id,patient_user_id,is_active",
-        "clinician_user_id": "eq." + req.clinician_user_id,
+        "clinician_user_id": "eq." + clinician_uid,
         "patient_user_id": "eq." + patient_uid, "limit": "1"
     })
     if existing:
         updated = _db_patch("clinical_staff_patient_assignments", {
-            "clinician_user_id": "eq." + req.clinician_user_id,
+            "clinician_user_id": "eq." + clinician_uid,
             "patient_user_id": "eq." + patient_uid
         }, {"is_active": req.is_active, "assigned_by": uid})
         result = updated[0] if updated else existing[0]
@@ -1021,11 +1024,11 @@ async def clinical_staff_set_assignment(
         if not req.is_active:
             raise HTTPException(status_code=404, detail="Assignment not found")
         created = _db_insert("clinical_staff_patient_assignments", {
-            "clinician_user_id": req.clinician_user_id, "patient_user_id": patient_uid,
+            "clinician_user_id": clinician_uid, "patient_user_id": patient_uid,
             "assigned_by": uid, "is_active": True
         })
         result = created[0] if created else None
-    _staff_access_audit(req.clinician_user_id, uid, "patient_assigned" if req.is_active else "patient_unassigned", {
+    _staff_access_audit(clinician_uid, uid, "patient_assigned" if req.is_active else "patient_unassigned", {
         "patient_user_id": patient_uid
     })
     return {"ok": True, "assignment": result}
