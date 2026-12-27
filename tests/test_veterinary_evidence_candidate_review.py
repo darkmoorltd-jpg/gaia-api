@@ -19,7 +19,7 @@ class VeterinaryEvidenceCandidateReviewTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(vet, "_claims", return_value={"sub":"user-1"}), \
              patch.object(vet, "_verified_reviewer", return_value={"reviewer_name":"Reviewer","reviewer_role":"veterinarian"}), \
              patch.object(vet, "_get", side_effect=[[candidate],[disease],[source]]):
-            result=await vet.veterinary_evidence_candidates(authorization="Bearer token")
+            result=await vet.veterinary_evidence_candidates(authorization="Bearer token", review_status="pending", candidate_type=None, disease_key=None, limit=50)
         self.assertEqual(result["items"][0]["disease"], disease)
         self.assertEqual(result["items"][0]["source"], source)
         self.assertFalse(result["promotion_enabled"])
