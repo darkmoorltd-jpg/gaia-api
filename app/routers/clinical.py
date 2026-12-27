@@ -176,6 +176,279 @@ class VitalsLog(BaseModel):
     diastolic_bp: Optional[float] = Field(default=None, ge=30, le=200)
 
 
+
+# ============================================================
+# CLINICAL SAFETY, ALERTS, STAFF QUEUE AND AUDIT
+# ============================================================
+def _db_get(table: str, params: dict) -> list:
+    try:
+        r = requests.get(SUPABASE_URL + "/rest/v1/" + table, headers=_service_headers(), params=params, timeout=15)
+        if r.status_code != 200:
+            log.error("Clinical read %s failed: %s %s", table, r.status_code, r.text[:250])
+            raise HTTPException(status_code=502, detail="Clinical records could not be loaded")
+        data = r.json()
+        return data if isinstance(data, list) else []
+    except requests.RequestException:
+        log.exception("Clinical read unavailable: %s", table)
+        raise HTTPException(status_code=502, detail="Clinical records service unavailable")
+
+
+def _db_insert(table: str, payload: dict) -> list:
+    try:
+        r = requests.post(SUPABASE_URL + "/rest/v1/" + table, headers=_service_headers("return=representation"), json=payload, timeout=15)
+        if r.status_code not in (200, 201):
+            log.error("Clinical insert %s failed: %s %s", table, r.status_code, r.text[:250])
+            raise HTTPException(status_code=502, detail="Clinical record could not be saved")
+        data = r.json()
+        return data if isinstance(data, list) else []
+    except requests.RequestException:
+        log.exception("Clinical insert unavailable: %s", table)
+        raise HTTPException(status_code=502, detail="Clinical records service unavailable")
+
+
+def _db_patch(table: str, params: dict, payload: dict) -> list:
+    try:
+        r = requests.patch(SUPABASE_URL + "/rest/v1/" + table, headers=_service_headers("return=representation"), params=params, json=payload, timeout=15)
+        if r.status_code not in (200, 204):
+            log.error("Clinical update %s failed: %s %s", table, r.status_code, r.text[:250])
+            raise HTTPException(status_code=502, detail="Clinical record could not be updated")
+        if r.status_code == 204 or not r.text:
+            return []
+        data = r.json()
+        return data if isinstance(data, list) else []
+    except requests.RequestException:
+        log.exception("Clinical update unavailable: %s", table)
+        raise HTTPException(status_code=502, detail="Clinical records service unavailable")
+
+
+def _staff_record(uid: str) -> dict:
+    rows = _db_get("clinical_staff_access", {
+        "select": "user_id,staff_role,is_active", "user_id": "eq." + uid, "is_active": "eq.true", "limit": "1"
+    })
+    if not rows:
+        raise HTTPException(status_code=403, detail="Active clinical staff access required")
+    return rows[0]
+
+
+def _audit_alert(alert_id: str, actor: Optional[str], action: str, details: Optional[dict] = None) -> None:
+    _db_insert("clinical_alert_audit", {
+        "alert_id": alert_id, "actor_user_id": actor, "action": action, "details": details or {}
+    })
+
+
+def _create_clinical_alert(patient_id: str, category: str, severity: str, title: str,
+                           description: str, source_type: str, source_id: Optional[str] = None,
+                           threshold_id: Optional[str] = None, dedupe_key: Optional[str] = None) -> Optional[dict]:
+    payload = {
+        "patient_id": patient_id, "category": category, "severity": severity,
+        "title": title[:180], "description": description[:2000],
+        "source_type": source_type, "source_id": source_id,
+        "threshold_id": threshold_id, "dedupe_key": dedupe_key,
+    }
+    try:
+        r = requests.post(
+            SUPABASE_URL + "/rest/v1/clinical_alerts",
+            headers=_service_headers("resolution=ignore-duplicates,return=representation"),
+            json=payload, timeout=15,
+        )
+        if r.status_code not in (200, 201):
+            log.error("Clinical alert insert failed: %s %s", r.status_code, r.text[:250])
+            raise HTTPException(status_code=502, detail="Safety alert could not be recorded")
+        rows = r.json() if r.text else []
+        if rows:
+            _audit_alert(rows[0]["id"], None, "created", {"category": category, "severity": severity, "source_type": source_type})
+            return rows[0]
+        return None
+    except requests.RequestException:
+        log.exception("Clinical alert persistence unavailable")
+        raise HTTPException(status_code=502, detail="Safety alert service unavailable")
+
+
+def _evaluate_vital_thresholds(uid: str, values: dict, source_id: Optional[str] = None) -> list:
+    created = []
+    active = _db_get("clinical_alert_thresholds", {
+        "select": "id,metric,comparator,threshold_value,severity,label,guidance,evidence_reference",
+        "is_active": "eq.true", "limit": "100"
+    })
+    comparisons = {"gt": lambda a,b: a>b, "gte": lambda a,b: a>=b, "lt": lambda a,b: a<b, "lte": lambda a,b: a<=b}
+    for threshold in active:
+        value = values.get(threshold.get("metric"))
+        if value is None:
+            continue
+        comparator = comparisons.get(threshold.get("comparator"))
+        if not comparator:
+            continue
+        try:
+            matched = comparator(float(value), float(threshold["threshold_value"]))
+        except (TypeError, ValueError, KeyError):
+            continue
+        if not matched:
+            continue
+        metric = threshold["metric"]
+        alert = _create_clinical_alert(
+            uid, "measurement", threshold["severity"], threshold["label"],
+            f"Recorded {metric} value {value} matched a clinician-approved rule. {threshold.get('guidance','')}",
+            "daily_checkin", source_id, threshold["id"],
+            f"threshold:{threshold['id']}:{metric}"
+        )
+        if alert:
+            created.append(alert)
+    return created
+
+
+EMERGENCY_SYMPTOM_PATTERNS = [
+    ("chest pain", "Chest pain reported"),
+    ("severe breathing", "Severe breathing difficulty reported"),
+    ("difficulty breathing", "Breathing difficulty reported"),
+    ("can't breathe", "Breathing difficulty reported"),
+    ("cannot breathe", "Breathing difficulty reported"),
+    ("stroke symptoms", "Possible stroke symptoms reported"),
+    ("face drooping", "Possible stroke symptom reported"),
+    ("slurred speech", "Possible stroke symptom reported"),
+    ("severe allergic reaction", "Severe allergic reaction reported"),
+    ("anaphylaxis", "Possible anaphylaxis reported"),
+    ("unconscious", "Loss of consciousness reported"),
+    ("fainted", "Fainting reported"),
+    ("seizure", "Seizure reported"),
+    ("heavy bleeding", "Heavy bleeding reported"),
+    ("suicidal", "Self-harm crisis language reported"),
+    ("want to kill myself", "Self-harm crisis language reported"),
+]
+def _detect_emergency_symptom(message: str) -> Optional[str]:
+    text = (message or "").lower()
+    for phrase, label in EMERGENCY_SYMPTOM_PATTERNS:
+        if phrase in text:
+            return label
+    return None
+
+
+class ClinicalAlertAction(BaseModel):
+    action: str = Field(pattern="^(acknowledge|resolve)$")
+    resolution_note: Optional[str] = Field(default=None, max_length=1500)
+
+
+class ClinicalThresholdCreate(BaseModel):
+    metric: str = Field(pattern="^(systolic_bp|diastolic_bp|blood_sugar_mgdl|weight_kg)$")
+    comparator: str = Field(pattern="^(gt|gte|lt|lte)$")
+    threshold_value: float
+    severity: str = Field(pattern="^(warning|urgent)$")
+    label: str = Field(min_length=3, max_length=180)
+    guidance: str = Field(min_length=5, max_length=1000)
+    evidence_reference: str = Field(min_length=5, max_length=500)
+
+
+@router.get("/clinical/alerts")
+async def patient_clinical_alerts(authorization: Optional[str] = Header(default=None)):
+    uid = _patient_id(authorization)
+    rows = _db_get("clinical_alerts", {
+        "select": "id,category,severity,title,description,status,created_at,acknowledged_at,resolved_at",
+        "patient_id": "eq." + uid, "order": "created_at.desc", "limit": "100"
+    })
+    return {"alerts": rows}
+
+
+@router.get("/clinical/staff/alerts")
+async def staff_clinical_alert_queue(
+    status: str = "open", authorization: Optional[str] = Header(default=None)
+):
+    uid = _patient_id(authorization)
+    _staff_record(uid)
+    if status not in {"open", "acknowledged", "resolved", "all"}:
+        raise HTTPException(status_code=422, detail="Invalid alert status filter")
+    params = {"select": "*", "order": "created_at.desc", "limit": "200"}
+    if status != "all":
+        params["status"] = "eq." + status
+    return {"alerts": _db_get("clinical_alerts", params)}
+
+
+@router.post("/clinical/staff/alerts/{alert_id}/action")
+async def staff_alert_action(
+    alert_id: str, req: ClinicalAlertAction, authorization: Optional[str] = Header(default=None)
+):
+    uid = _patient_id(authorization)
+    _staff_record(uid)
+    current = _db_get("clinical_alerts", {"select": "id,status", "id": "eq." + alert_id, "limit": "1"})
+    if not current:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    old_status = current[0]["status"]
+    now = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()
+    if req.action == "acknowledge":
+        if old_status == "resolved":
+            raise HTTPException(status_code=409, detail="Resolved alerts cannot be acknowledged")
+        updated = _db_patch("clinical_alerts", {"id": "eq." + alert_id, "status": "eq.open"}, {
+            "status": "acknowledged", "acknowledged_by": uid, "acknowledged_at": now, "updated_at": now
+        })
+        action = "acknowledged"
+    else:
+        if not req.resolution_note or len(req.resolution_note.strip()) < 5:
+            raise HTTPException(status_code=422, detail="A resolution note of at least five characters is required")
+        if old_status == "resolved":
+            raise HTTPException(status_code=409, detail="Alert is already resolved")
+        updated = _db_patch("clinical_alerts", {"id": "eq." + alert_id, "status": "in.(open,acknowledged)"}, {
+            "status": "resolved", "resolved_by": uid, "resolved_at": now,
+            "resolution_note": req.resolution_note.strip(), "updated_at": now
+        })
+        action = "resolved"
+    if not updated:
+        raise HTTPException(status_code=409, detail="Alert status changed; refresh and try again")
+    _audit_alert(alert_id, uid, action, {"previous_status": old_status, "resolution_note": req.resolution_note if action == "resolved" else None})
+    return {"ok": True, "alert": updated[0]}
+
+
+@router.get("/clinical/staff/thresholds")
+async def staff_list_thresholds(authorization: Optional[str] = Header(default=None)):
+    uid = _patient_id(authorization)
+    _staff_record(uid)
+    return {"thresholds": _db_get("clinical_alert_thresholds", {"select": "*", "order": "created_at.desc", "limit": "200"})}
+
+
+@router.post("/clinical/staff/thresholds")
+async def staff_create_threshold(req: ClinicalThresholdCreate, authorization: Optional[str] = Header(default=None)):
+    uid = _patient_id(authorization)
+    staff = _staff_record(uid)
+    if staff["staff_role"] != "clinical_admin":
+        raise HTTPException(status_code=403, detail="Clinical administrator access required to configure thresholds")
+    if not __import__("math").isfinite(req.threshold_value):
+        raise HTTPException(status_code=422, detail="Threshold must be a finite number")
+    rows = _db_insert("clinical_alert_thresholds", {
+        **req.model_dump(), "is_active": False, "approved_by": None, "approved_at": None
+    })
+    return {"ok": True, "threshold": rows[0] if rows else None, "requires_independent_review": True}
+
+
+@router.post("/clinical/staff/thresholds/{threshold_id}/activate")
+async def staff_activate_threshold(threshold_id: str, authorization: Optional[str] = Header(default=None)):
+    uid = _patient_id(authorization)
+    staff = _staff_record(uid)
+    if staff["staff_role"] != "clinical_admin":
+        raise HTTPException(status_code=403, detail="Clinical administrator access required")
+    row = _db_get("clinical_alert_thresholds", {"select": "id,metric,comparator,threshold_value,severity,label,evidence_reference", "id": "eq." + threshold_id, "limit": "1"})
+    if not row:
+        raise HTTPException(status_code=404, detail="Threshold not found")
+    now = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()
+    updated = _db_patch("clinical_alert_thresholds", {"id": "eq." + threshold_id, "is_active": "eq.false"}, {
+        "is_active": True, "approved_by": uid, "approved_at": now, "updated_at": now
+    })
+    if not updated:
+        raise HTTPException(status_code=409, detail="Threshold is already active or changed")
+    return {"ok": True, "threshold": updated[0], "approval_recorded": True}
+
+
+@router.post("/clinical/staff/thresholds/{threshold_id}/deactivate")
+async def staff_deactivate_threshold(threshold_id: str, authorization: Optional[str] = Header(default=None)):
+    uid = _patient_id(authorization)
+    staff = _staff_record(uid)
+    if staff["staff_role"] != "clinical_admin":
+        raise HTTPException(status_code=403, detail="Clinical administrator access required")
+    now = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()
+    updated = _db_patch("clinical_alert_thresholds", {"id": "eq." + threshold_id, "is_active": "eq.true"}, {
+        "is_active": False, "updated_at": now
+    })
+    if not updated:
+        raise HTTPException(status_code=404, detail="Active threshold not found")
+    return {"ok": True, "threshold": updated[0]}
+
+
 @router.post("/clinical/log-vitals")
 async def log_vitals(
     req: VitalsLog,
@@ -193,6 +466,12 @@ async def log_vitals(
         "diastolic_bp": round(req.diastolic_bp) if req.diastolic_bp is not None else None,
     }
     _persist_vitals(uid, values)
+    # Evaluate only rules explicitly activated by clinical administration.
+    # The persisted measurement remains available even if alert evaluation fails.
+    try:
+        _evaluate_vital_thresholds(uid, values)
+    except HTTPException:
+        log.exception("Clinical threshold evaluation failed after vitals persistence")
 
     feedback = "Your measurements have been saved. Review trends with your qualified clinician; this tool does not diagnose or replace medical care."
     if DEEPSEEK_API_KEY:
@@ -428,12 +707,19 @@ async def chat(req: ChatReq, authorization: Optional[str] = Header(default=None)
     language = req.language if req.language in ALLOWED_LANGUAGES else "en-NG"
     history = _clinical_chat_rows(uid, 12)
     _save_clinical_chat_message(uid, "user", req.message)
+    emergency_label = _detect_emergency_symptom(req.message)
+    if emergency_label:
+        _create_clinical_alert(
+            uid, "emergency_symptom", "emergency", emergency_label,
+            "Emergency symptom language was detected in a patient chat message. This is an automated safety flag, not a diagnosis; a clinician must review the report.",
+            "clinical_chat", None, None, None
+        )
     system_prompt = (
         "You are Dr. Vinc, a clinical nutrition support assistant for Nigerian users. "
         f"Respond in language code {language}. Be concise, evidence-aware, and explicit about uncertainty. "
         "You are not a doctor. Do not diagnose, prescribe, change medication, or claim exact food mass from photos. "
         "For chest pain, severe breathing difficulty, fainting, stroke symptoms, severe allergic reaction, "
-        "or other emergency symptoms, advise immediate emergency medical care. "
+        "or other emergency symptoms, advise immediate emergency medical care and do not wait for an in-app clinician response. "
         "For clinical decisions, recommend review by a qualified clinician."
     )
     context = _patient_context_snapshot(uid)
