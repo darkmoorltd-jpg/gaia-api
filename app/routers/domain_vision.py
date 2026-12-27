@@ -82,7 +82,7 @@ def _quality_gate(raw: bytes) -> tuple[dict, str, str]:
 
 def _deepseek_identify(image_bytes: bytes, mime: str, requested_domain: str) -> dict:
     if not DEEPSEEK_KEY:
-        raise HTTPException(503, "DeepSeek vision is not configured on GAIA.")
+        raise HTTPException(503, "DarkmoorAI visual identification is temporarily unavailable. Please try again later.")
     data_url = f"data:{mime};base64,{base64.b64encode(image_bytes).decode('ascii')}"
     system = """You are GAIA's visual subject triage classifier, not a disease diagnostician.
 Return JSON only with this schema:
@@ -168,7 +168,7 @@ def identify_domain_image(payload: dict, authorization: str = Header(None)):
             "message": first["message"], "identification": None,
         }
 
-    # Re-encode to JPEG before sending to DeepSeek; strip metadata and normalize content.
+    # Re-encode to JPEG; strip metadata and normalize content.
     try:
         im = Image.open(io.BytesIO(raw)).convert("RGB")
         out = io.BytesIO()
