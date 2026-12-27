@@ -197,6 +197,8 @@ async def register_farmer(body: RegisterFarmerBody, authorization: str = Header(
                 "first_name": first_name,
                 "last_name": last_name,
                 "phone": phone,
+                "nin": nin,
+                "bvn": bvn or None,
                 "state": body.state,
                 "lga": body.lga,
                 "farm_state": body.state,
