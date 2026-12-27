@@ -332,6 +332,35 @@ async def resolve_identity(
         raise HTTPException(503, "Identity resolver temporarily unavailable")
 
 
+@app.get("/identity/crops")
+async def list_identity_crops(
+    authorization: str = Header(None),
+):
+    """Return the canonical CropID picker from the shared identity catalogue."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Missing Bearer token")
+    try:
+        verify_supabase_token(authorization.split(" ", 1)[1])
+    except Exception:
+        raise HTTPException(401, "Invalid token")
+    try:
+        result = http_requests.get(
+            SUPABASE_URL + "/rest/v1/kb_crops",
+            headers=HEADERS,
+            params={"select": "crop_key,common_name,scientific_name,taxon_group",
+                    "order": "common_name.asc"},
+            timeout=8,
+        )
+        if result.status_code != 200:
+            raise HTTPException(503, "Crop catalogue temporarily unavailable")
+        return {"ok": True, "items": result.json() or []}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        print(f"[identity] crop catalogue failed: {exc}", flush=True)
+        raise HTTPException(503, "Crop catalogue temporarily unavailable")
+
+
 @app.post("/quality-check")
 async def quality_check(
     image: UploadFile = File(...),
