@@ -1,5 +1,6 @@
 """Tests for BioID capture gate; no real faces or biometric data are used."""
 import io
+import asyncio
 import unittest
 from unittest.mock import patch
 
@@ -7,7 +8,7 @@ import numpy as np
 from PIL import Image
 from fastapi import HTTPException
 
-from app.routers.bioid import _inspect_capture
+from app.routers.bioid import _inspect_capture, create_liveness_session
 
 
 def synthetic_png():
@@ -36,6 +37,14 @@ class BioIDCaptureGateTests(unittest.TestCase):
     def test_non_image_rejected(self):
         with self.assertRaises(HTTPException):
             _inspect_capture(b"not an image", "image/png")
+
+
+    def test_liveness_session_requires_explicit_consent(self):
+        from unittest.mock import patch
+        with patch("app.routers.bioid._authenticate", return_value={"sub": "00000000-0000-0000-0000-000000000001"}):
+            with self.assertRaises(HTTPException) as err:
+                asyncio.run(create_liveness_session(False, "Bearer test"))
+        self.assertEqual(err.exception.status_code, 400)
 
     @patch("cv2.CascadeClassifier")
     def test_no_face_rejected(self, detector):
