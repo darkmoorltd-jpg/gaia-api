@@ -7,6 +7,7 @@ import base64
 import io
 import warnings
 import json
+import math
 import os
 import re
 import unicodedata
@@ -56,7 +57,7 @@ def _validate_image(raw: bytes, mime: str) -> None:
 def _normalize_document_type(value: Optional[str]) -> Optional[str]:
     if not isinstance(value, str):
         return None
-    key = re.sub(r"\\s+", " ", value.strip().lower())
+    key = re.sub(r"\s+", " ", value.strip().lower())
     aliases = {
         "nin": "nin_slip", "nin slip": "nin_slip", "national identity number": "nin_slip",
         "bvn": "bvn_document", "bvn document": "bvn_document",
@@ -68,6 +69,23 @@ def _normalize_document_type(value: Optional[str]) -> Optional[str]:
     }
     return key if key in DOC_TYPES else aliases.get(key)
 
+
+def _classification_decision(classification: dict, expected_type: str) -> float:
+    """Fail closed unless classifier confidently identifies the selected document."""
+    if not isinstance(classification, dict) or classification.get("is_identity_document") is not True:
+        raise HTTPException(422, "This image does not appear to contain a supported identity document. Upload the correct document.")
+    detected_type = _normalize_document_type(classification.get("detected_document_type"))
+    if detected_type not in DOC_TYPES:
+        raise HTTPException(422, "This image is not a supported identity document.")
+    if detected_type != expected_type:
+        raise HTTPException(422, "Document mismatch: the image type differs from the document type selected.")
+    try:
+        confidence = float(classification.get("confidence"))
+    except (TypeError, ValueError):
+        confidence = float("nan")
+    if not math.isfinite(confidence) or confidence < 0.75 or confidence > 1.0:
+        raise HTTPException(422, "The document type could not be identified confidently. Retake the photo with the entire document visible and in focus.")
+    return confidence
 
 def _mask(value: Optional[str], keep: int = 4) -> Optional[str]:
     if not value:
@@ -267,17 +285,7 @@ async def identity_document_ocr(
 
     try:
         classification = await _deepseek_classify(raw, mime, api_key)
-        detected_type = _normalize_document_type(classification.get("detected_document_type"))
-        try:
-            confidence = float(classification.get("confidence", 0))
-        except (TypeError, ValueError):
-            confidence = 0.0
-        if classification.get("is_identity_document") is not True or detected_type not in DOC_TYPES:
-            raise HTTPException(422, "This image does not appear to contain a supported identity document. Upload the correct document.")
-        if detected_type != document_type:
-            raise HTTPException(422, "Document mismatch: the image type differs from the document type selected.")
-        if confidence < 0.75:
-            raise HTTPException(422, "The document type could not be identified confidently. Retake the photo with the entire document visible and in focus.")
+        confidence = _classification_decision(classification, document_type)
         extracted = await _deepseek_read(raw, mime, document_type, api_key)
     except HTTPException:
         raise
