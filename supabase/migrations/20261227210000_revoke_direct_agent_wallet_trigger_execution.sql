@@ -1,0 +1,1 @@
+revoke all on function public.credit_agent_wallet_on_commission() from public, anon, authenticated, service_role;
