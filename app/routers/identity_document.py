@@ -7,6 +7,7 @@ import asyncio
 import os
 import re
 import unicodedata
+from datetime import datetime
 from typing import Optional
 
 import httpx
@@ -31,6 +32,18 @@ def _mask(value: Optional[str], keep: int = 4) -> Optional[str]:
 def _norm(value: Optional[str]) -> str:
     value = unicodedata.normalize("NFKD", value or "")
     return re.sub(r"[^A-Z0-9]", "", value.upper())
+
+
+def _date_key(value: Optional[str]) -> Optional[str]:
+    if not value:
+        return None
+    raw = value.strip()
+    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y"):
+        try:
+            return datetime.strptime(raw, fmt).strftime("%Y%m%d")
+        except ValueError:
+            pass
+    return re.sub(r"\D", "", raw) if re.fullmatch(r"\d{8}", raw) else None
 
 
 def _field(fields: dict, *names: str) -> Optional[str]:
@@ -160,7 +173,7 @@ async def identity_document_ocr(
         name_match = _norm(name) == _norm(expected_full_name)
     dob_match = None
     if expected_date_of_birth and dob:
-        dob_match = re.sub(r"\D", "", dob)[:8] == re.sub(r"\D", "", expected_date_of_birth)[:8]
+        dob_match = _date_key(dob) == _date_key(expected_date_of_birth)
 
     required_matches = [name_match, dob_match]
     if expected_number:
