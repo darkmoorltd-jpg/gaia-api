@@ -339,12 +339,15 @@ async def verify_crop(
                 "issues": quality.get("issues"),
                 "coaching": quality.get("coaching"),
             })
+        if not os.environ.get("PLANTNET_API_KEY"):
+            raise HTTPException(503, "Pl@ntNet is not configured on the GAIA API service.")
         plantnet_raw = plantnet_identify(image_bytes, organ="auto")
-        if plantnet_raw and plantnet_raw.get("results"):
-            for r in plantnet_raw["results"][:5]:
-                sci = r.get("species", {}).get("scientificNameWithoutAuthor")
-                if sci:
-                    pn_species.append(sci)
+        if not plantnet_raw or not plantnet_raw.get("results"):
+            raise HTTPException(502, "Pl@ntNet could not identify this crop photo. Check the image and try again.")
+        for r in plantnet_raw["results"][:5]:
+            sci = r.get("species", {}).get("scientificNameWithoutAuthor")
+            if sci:
+                pn_species.append(sci)
 
     # ── Match Pl@ntNet to crop_species ──
     pn_matches = match_species_by_scientific_name("weedid_crop_species", pn_species)
@@ -398,9 +401,12 @@ async def verify_crop(
         "verified_at": "now()",
     })
 
+    if not verification_row or not verification_row.get("id"):
+        raise HTTPException(500, "GAIA could not save this crop verification. Please retry; no verification was created.")
+
     return {
         "ok": True,
-        "crop_verification_id": verification_row.get("id") if verification_row else None,
+        "crop_verification_id": verification_row["id"],
         "verification_status": verification_status,
         "crop_species_id": matched_species_id,
         "declared_crop": declared_crop,
@@ -441,10 +447,17 @@ async def weed_diagnose(
     if crop_verification_id:
         rows = supa_get("weedid_crop_verifications", {
             "id": f"eq.{crop_verification_id}",
+            "user_id": f"eq.{user_id}",
             "select": "*", "limit": "1",
         })
-        if rows and rows[0].get("crop_species_id"):
+        if not rows:
+            raise HTTPException(404, "Crop verification was not found for this account. Verify the crop again.")
+        if rows[0].get("verification_status") not in ("verified", "manual"):
+            raise HTTPException(422, "The selected crop has not been verified.")
+        if rows[0].get("crop_species_id"):
             crop_species = get_crop_species_by_id(rows[0]["crop_species_id"])
+        if not crop_species:
+            raise HTTPException(422, "The verified crop is missing from GAIA's crop catalogue.")
     elif crop_key:
         # Auto-create a manual verification
         matches = supa_get("weedid_crop_species", {
@@ -488,13 +501,18 @@ async def weed_diagnose(
     idem = idempotency_key or str(uuid.uuid4())
 
     # ── Pl@ntNet on weed photo ──
+    if not os.environ.get("PLANTNET_API_KEY"):
+        raise HTTPException(503, "Pl@ntNet is not configured on the GAIA API service.")
     plantnet_raw = plantnet_identify(image_bytes, organ="auto")
+    if not plantnet_raw or not plantnet_raw.get("results"):
+        raise HTTPException(502, "Pl@ntNet returned no plant candidates for this weed photo. Retake a clear close-up and retry.")
     pn_species = []
-    if plantnet_raw and plantnet_raw.get("results"):
-        for r in plantnet_raw["results"][:5]:
-            sci = r.get("species", {}).get("scientificNameWithoutAuthor")
-            if sci:
-                pn_species.append(sci)
+    for r in plantnet_raw["results"][:5]:
+        sci = r.get("species", {}).get("scientificNameWithoutAuthor")
+        if sci:
+            pn_species.append(sci)
+    if not pn_species:
+        raise HTTPException(502, "Pl@ntNet returned an empty species list for this image.")
 
     # ── Match to weedid_species ──
     matched_weeds = match_species_by_scientific_name("weedid_species", pn_species)
@@ -610,23 +628,52 @@ async def weed_diagnose(
             "verification_status": "unverified",
         })
 
+    plantnet_first = (plantnet_raw.get("results") or [{}])[0]
+    plantnet_species = plantnet_first.get("species") or {}
+    selected_weed = next((m for m in matched_weeds if m.get("id") == top_species_id), None)
+    selected_common = ((selected_weed or {}).get("common_names") or [])
+    selected_scientific = (selected_weed or {}).get("scientific_name") or decision.get("top_species_label")
+    plantnet_common = plantnet_species.get("commonNames") or []
+    plantnet_top = {
+        "scientific_name": plantnet_species.get("scientificNameWithoutAuthor"),
+        "common_name": plantnet_common[0] if plantnet_common else None,
+        "common_names": plantnet_common[:5],
+        "confidence": plantnet_first.get("score"),
+        "source": "Pl@ntNet",
+    }
+    identification_status = decision.get("identification_status") or "insufficient_data"
+    if not decision and not candidate_ids:
+        identification_status = "insufficient_data"
+
     return {
         "ok": True,
         "scan_id": scan_id,
         "crop_verification_id": crop_verification_id,
         "crop_species": crop_species,
         "plantnet_candidates": pn_species,
+        "plantnet_top": plantnet_top,
         "matched_species_ids": candidate_ids,
-        "identification_status": decision.get("identification_status", "insufficient_data"),
+        "identification_status": identification_status,
         "top_species_id": top_species_id,
-        "top_species_label": decision.get("top_species_label"),
-        "confidence": decision.get("confidence"),
+        "top_species_label": selected_scientific or plantnet_top["scientific_name"],
+        "weed_name": selected_common[0] if selected_common else plantnet_top["common_name"],
+        "common_name": selected_common[0] if selected_common else plantnet_top["common_name"],
+        "scientific_name": selected_scientific or plantnet_top["scientific_name"],
+        "confidence": decision.get("confidence") if top_species_id else (
+            round(float(plantnet_top["confidence"] or 0) * 100, 1)
+            if plantnet_top["confidence"] is not None else None
+        ),
         "alternatives": decision.get("alternatives", []),
         "reasoning": decision.get("reasoning"),
-        "threat": threat,
-        "management": decision.get("management", {}),
+        "threat": threat if top_species_id else {},
+        "management": decision.get("management", {}) if top_species_id else {},
         "safety_warnings": decision.get("safety_warnings", []),
         "recommendations_saved": rec_count,
         "rag_species_count": len(rag_bundle) if isinstance(rag_bundle, list) else 0,
         "processing_ms": elapsed,
+        "identification_note": (
+            "GAIA matched this species to its weed knowledge base."
+            if top_species_id else
+            "Pl@ntNet supplied a botanical candidate, but GAIA could not confirm it as a crop-specific weed from its current knowledge base. Do not apply a herbicide based on this result."
+        ),
     }
