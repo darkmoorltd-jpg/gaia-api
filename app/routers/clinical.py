@@ -1342,3 +1342,223 @@ async def clinical_care_plan_audit_read(plan_id: str, authorization: Optional[st
         "care_plan_id":"eq."+plan_id, "order":"created_at.asc,id.asc", "limit":"200"
     })
     return {"audit":events}
+
+
+# ============================================================
+# DR. VINC PATIENT ADHERENCE ENGINE
+# Tasks are created only from ACTIVE, patient-accepted care plans.
+# Missing data is never converted into a fabricated adherence score.
+# ============================================================
+class AdherenceTaskCreate(BaseModel):
+    intervention_index: int = Field(ge=0, le=29)
+    cadence: str = Field(pattern="^(daily|weekly|once)$")
+    starts_on: str
+    ends_on: Optional[str] = None
+    weekday: Optional[int] = Field(default=None, ge=0, le=6)
+
+
+class AdherenceEntryCreate(BaseModel):
+    entry_date: str
+    status: str = Field(pattern="^(completed|skipped)$")
+    patient_note: str = Field(default="", max_length=1000)
+
+
+def _adherence_date(value: str, field_name: str):
+    try:
+        parsed = __import__("datetime").date.fromisoformat(value)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=422, detail=field_name + " must use YYYY-MM-DD")
+    return parsed
+
+
+def _adherence_occurs(task: dict, day) -> bool:
+    start = _adherence_date(str(task["starts_on"]), "starts_on")
+    end = _adherence_date(str(task["ends_on"]), "ends_on") if task.get("ends_on") else None
+    if day < start or (end and day > end):
+        return False
+    cadence = task["cadence"]
+    if cadence == "daily":
+        return True
+    if cadence == "weekly":
+        return day.weekday() == int(task["weekday"])
+    return day == start
+
+
+def _adherence_audit(task_id: str, actor_uid: str, actor_role: str, action: str,
+                     entry_id: Optional[str] = None, details: Optional[dict] = None):
+    _db_insert("clinical_adherence_audit", {
+        "task_id": task_id, "entry_id": entry_id, "actor_user_id": actor_uid,
+        "actor_role": actor_role, "action": action, "details": details or {}
+    })
+
+
+@router.post("/clinical/staff/care-plans/{plan_id}/adherence-tasks")
+async def clinical_adherence_task_create(plan_id: str, req: AdherenceTaskCreate,
+                                         authorization: Optional[str] = Header(default=None)):
+    uid = _patient_id(authorization)
+    staff = _staff_record(uid)
+    plan = _care_plan_row(plan_id)
+    if plan["clinician_user_id"] != uid and staff.get("staff_role") != "clinical_admin":
+        raise HTTPException(status_code=403, detail="Care plan access denied")
+    if plan["status"] != "active":
+        raise HTTPException(status_code=409, detail="Adherence tasks can only be created from an active care plan")
+    interventions = plan.get("interventions") or []
+    if req.intervention_index >= len(interventions):
+        raise HTTPException(status_code=422, detail="Intervention index does not exist in this care plan")
+    intervention = interventions[req.intervention_index]
+    start = _adherence_date(req.starts_on, "starts_on")
+    end = _adherence_date(req.ends_on, "ends_on") if req.ends_on else None
+    today = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).date()
+    if start < today or start > today + __import__("datetime").timedelta(days=365):
+        raise HTTPException(status_code=422, detail="Start date must be today or within the next 365 days")
+    if end and (end < start or end > start + __import__("datetime").timedelta(days=366)):
+        raise HTTPException(status_code=422, detail="End date must be between the start date and 366 days later")
+    if req.cadence == "weekly" and req.weekday is None:
+        raise HTTPException(status_code=422, detail="Choose a weekday for weekly tasks (Monday=0, Sunday=6)")
+    if req.cadence != "weekly" and req.weekday is not None:
+        raise HTTPException(status_code=422, detail="Weekday applies only to weekly tasks")
+    payload = {
+        "care_plan_id": plan_id, "patient_user_id": plan["patient_user_id"],
+        "clinician_user_id": plan["clinician_user_id"], "intervention_index": req.intervention_index,
+        "title": str(intervention.get("type", "Care plan task")).replace("_", " ").title(),
+        "instruction": intervention["instruction"], "cadence": req.cadence,
+        "weekday": req.weekday, "starts_on": req.starts_on, "ends_on": req.ends_on,
+        "status": "active"
+    }
+    rows = _db_insert("clinical_adherence_tasks", payload)
+    if not rows:
+        raise HTTPException(status_code=502, detail="Adherence task could not be created")
+    task = rows[0]
+    _adherence_audit(task["id"], uid, staff["staff_role"], "task_created",
+                     details={"care_plan_id": plan_id, "intervention_index": req.intervention_index,
+                              "cadence": req.cadence, "starts_on": req.starts_on, "ends_on": req.ends_on})
+    return {"task": task, "message": "Adherence task created from the active clinician-approved plan."}
+
+
+@router.get("/clinical/adherence/tasks")
+async def clinical_patient_adherence_tasks(local_date: Optional[str] = None,
+                                           authorization: Optional[str] = Header(default=None)):
+    uid = _patient_id(authorization)
+    import datetime as _dt
+    day = _adherence_date(local_date, "local_date") if local_date else _dt.datetime.now(_dt.timezone.utc).date()
+    today = _dt.datetime.now(_dt.timezone.utc).date()
+    if day > today or day < today - _dt.timedelta(days=7):
+        raise HTTPException(status_code=422, detail="Adherence check-ins are limited to today or the previous 7 days")
+    tasks = _db_get("clinical_adherence_tasks", {
+        "select": "id,care_plan_id,title,instruction,cadence,weekday,starts_on,ends_on,status,created_at",
+        "patient_user_id": "eq." + uid, "status": "eq.active", "order": "created_at.desc", "limit": "100"
+    })
+    if not tasks:
+        return {"date": day.isoformat(), "tasks": []}
+    entries = _db_get("clinical_adherence_entries", {
+        "select": "id,task_id,entry_date,status,patient_note,created_at",
+        "patient_user_id": "eq." + uid, "entry_date": "eq." + day.isoformat(), "limit": "200"
+    })
+    by_task = {e["task_id"]: e for e in entries}
+    visible = []
+    for task in tasks:
+        plan_rows = _db_get("clinical_care_plans", {
+            "select": "id,status", "id": "eq." + task["care_plan_id"], "limit": "1"
+        })
+        if not plan_rows or plan_rows[0]["status"] != "active":
+            continue
+        due = _adherence_occurs(task, day)
+        if due:
+            task["due_today"] = True
+            task["entry"] = by_task.get(task["id"])
+            visible.append(task)
+    return {"date": day.isoformat(), "tasks": visible}
+
+
+@router.post("/clinical/adherence/tasks/{task_id}/entries")
+async def clinical_patient_adherence_entry(task_id: str, req: AdherenceEntryCreate,
+                                           authorization: Optional[str] = Header(default=None)):
+    uid = _patient_id(authorization)
+    day = _adherence_date(req.entry_date, "entry_date")
+    import datetime as _dt
+    today = _dt.datetime.now(_dt.timezone.utc).date()
+    if day > today or day < today - _dt.timedelta(days=7):
+        raise HTTPException(status_code=422, detail="Check-ins are limited to today or the previous 7 days")
+    tasks = _db_get("clinical_adherence_tasks", {
+        "select": "*", "id": "eq." + task_id, "patient_user_id": "eq." + uid,
+        "status": "eq.active", "limit": "1"
+    })
+    if not tasks:
+        raise HTTPException(status_code=404, detail="Active adherence task not found")
+    task = tasks[0]
+    plans = _db_get("clinical_care_plans", {
+        "select": "id,status", "id": "eq." + task["care_plan_id"], "limit": "1"
+    })
+    if not plans or plans[0]["status"] != "active":
+        raise HTTPException(status_code=409, detail="The linked care plan is no longer active")
+    if not _adherence_occurs(task, day):
+        raise HTTPException(status_code=422, detail="This task is not scheduled for the selected date")
+    existing = _db_get("clinical_adherence_entries", {
+        "select": "id,status", "task_id": "eq." + task_id,
+        "entry_date": "eq." + day.isoformat(), "limit": "1"
+    })
+    if existing:
+        raise HTTPException(status_code=409, detail="A check-in already exists for this task and date")
+    rows = _db_insert("clinical_adherence_entries", {
+        "task_id": task_id, "patient_user_id": uid, "entry_date": day.isoformat(),
+        "status": req.status, "patient_note": req.patient_note.strip()
+    })
+    if not rows:
+        raise HTTPException(status_code=502, detail="Check-in could not be saved")
+    _adherence_audit(task_id, uid, "patient",
+                     "entry_completed" if req.status == "completed" else "entry_skipped",
+                     entry_id=rows[0]["id"], details={"entry_date": day.isoformat()})
+    return {"entry": rows[0], "message": "Your check-in has been recorded."}
+
+
+@router.get("/clinical/staff/adherence/follow-up")
+async def clinical_staff_adherence_follow_up(authorization: Optional[str] = Header(default=None)):
+    uid = _patient_id(authorization)
+    staff = _staff_record(uid)
+    assignments = []
+    if staff.get("staff_role") == "clinician":
+        assignments = _db_get("clinical_staff_patient_assignments", {
+            "select": "patient_user_id", "clinician_user_id": "eq." + uid,
+            "is_active": "eq.true", "limit": "500"
+        })
+        patient_ids = [x["patient_user_id"] for x in assignments]
+        if not patient_ids:
+            return {"follow_up": []}
+    params = {"select": "*", "status": "eq.active", "order": "created_at.desc", "limit": "200"}
+    if staff.get("staff_role") == "clinician":
+        params["patient_user_id"] = "in.(" + ",".join(patient_ids) + ")"
+    tasks = _db_get("clinical_adherence_tasks", params)
+    import datetime as _dt
+    today = _dt.datetime.now(_dt.timezone.utc).date()
+    start = today - _dt.timedelta(days=6)
+    result = []
+    for task in tasks:
+        plan = _db_get("clinical_care_plans", {
+            "select": "id,status", "id": "eq." + task["care_plan_id"], "limit": "1"
+        })
+        if not plan or plan[0]["status"] != "active":
+            continue
+        entries = _db_get("clinical_adherence_entries", {
+            "select": "entry_date,status", "task_id": "eq." + task["id"],
+            "entry_date": "gte." + start.isoformat(), "limit": "100"
+        })
+        entry_map = {e["entry_date"]: e["status"] for e in entries}
+        due_count = completed = skipped = missed = 0
+        cursor = start
+        while cursor <= today:
+            if _adherence_occurs(task, cursor):
+                due_count += 1
+                state = entry_map.get(cursor.isoformat())
+                if state == "completed": completed += 1
+                elif state == "skipped": skipped += 1
+                else: missed += 1
+            cursor += _dt.timedelta(days=1)
+        result.append({
+            "task_id": task["id"], "care_plan_id": task["care_plan_id"],
+            "patient_user_id": task["patient_user_id"], "title": task["title"],
+            "instruction": task["instruction"], "cadence": task["cadence"],
+            "due_occurrences_7d": due_count, "completed_7d": completed,
+            "skipped_7d": skipped, "unrecorded_due_7d": missed,
+            "data_quality_note": "Unrecorded means no check-in exists; it does not prove non-adherence."
+        })
+    return {"follow_up": sorted(result, key=lambda x: x["unrecorded_due_7d"], reverse=True)}
