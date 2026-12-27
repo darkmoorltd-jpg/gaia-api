@@ -19,6 +19,7 @@ on:
       - "app/workers/woah_veterinary_ingestion.py"
       - "tests/test_scientific_evidence_worker.py"
       - "tests/test_woah_veterinary_ingestion.py"
+      - "tests/test_veterinary_diagnostic_tests.py"
       - "app/routers/domain_diagnostics.py"
       - "tests/test_domain_diagnostics.py"
       - "app/main.py"
