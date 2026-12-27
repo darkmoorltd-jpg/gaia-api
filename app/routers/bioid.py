@@ -278,28 +278,32 @@ async def submit_liveness_capture(
     exact_digests = set()
     ordered_frame_digests = []
     accepted_frames = []
-    for index, upload in enumerate(frames):
-        raw = await upload.read(MAX_BYTES + 1)
-        total_bytes += len(raw)
-        if total_bytes > 15 * 1024 * 1024:
-            raise HTTPException(413, "Capture batch exceeds the 15 MB limit.")
-        digest = hashlib.sha256(raw).hexdigest()
-        if digest in exact_digests:
-            raise HTTPException(422, "Duplicate frame detected. Capture a fresh sequence.")
-        exact_digests.add(digest)
-        ordered_frame_digests.append(digest)
-        result = _inspect_capture(raw, (upload.content_type or "").lower())
-        await upload.close()
-        accepted_frames.append({
-            "frame_index": index,
-            "face_count": result["face_count"],
-            "image_width": result["image_width"],
-            "image_height": result["image_height"],
-            "brightness_score": result["brightness_score"],
-            "contrast_score": result["contrast_score"],
-        })
-        # Drop the byte buffer reference as soon as the frame is inspected.
-        del raw
+    try:
+        for index, upload in enumerate(frames):
+            raw = await upload.read(MAX_BYTES + 1)
+            total_bytes += len(raw)
+            if total_bytes > 15 * 1024 * 1024:
+                raise HTTPException(413, "Capture batch exceeds the 15 MB limit.")
+            digest = hashlib.sha256(raw).hexdigest()
+            if digest in exact_digests:
+                raise HTTPException(422, "Duplicate frame detected. Capture a fresh sequence.")
+            exact_digests.add(digest)
+            ordered_frame_digests.append(digest)
+            result = _inspect_capture(raw, (upload.content_type or "").lower())
+            accepted_frames.append({
+                "frame_index": index,
+                "face_count": result["face_count"],
+                "image_width": result["image_width"],
+                "image_height": result["image_height"],
+                "brightness_score": result["brightness_score"],
+                "contrast_score": result["contrast_score"],
+            })
+            # Do not retain raw image bytes after per-frame inspection.
+            del raw
+    finally:
+        # Close every upload even if a later frame fails validation.
+        for upload in frames:
+            await upload.close()
 
     nonce_hash = hashlib.sha256(x_bioid_nonce.encode("utf-8")).hexdigest()
     capture_digest = hashlib.sha256("|".join(ordered_frame_digests).encode("ascii")).hexdigest()
