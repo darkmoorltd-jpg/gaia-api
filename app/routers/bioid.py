@@ -15,6 +15,7 @@ from typing import Optional
 import numpy as np
 from PIL import Image, ImageStat, UnidentifiedImageError
 from fastapi import APIRouter, File, Header, HTTPException, UploadFile
+from pydantic import BaseModel
 
 from app.services.auth import verify_supabase_token
 
@@ -23,6 +24,10 @@ router = APIRouter(prefix="/bioid", tags=["DarkmoorAI BioID"])
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://pxvtvuwlpzwlkdoxjrep.supabase.co").rstrip("/")
 SUPABASE_SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
 BIOID_CONSENT_VERSION = os.environ.get("BIOID_CONSENT_VERSION", "")
+
+
+class LivenessSessionRequest(BaseModel):
+    consent_confirmed: bool
 
 MAX_BYTES = 5 * 1024 * 1024
 MIN_SIDE = 320
@@ -125,14 +130,14 @@ def _inspect_capture(raw: bytes, mime: str) -> dict:
 
 @router.post("/liveness-sessions")
 async def create_liveness_session(
-    consent_confirmed: bool,
+    body: LivenessSessionRequest,
     authorization: Optional[str] = Header(None),
 ):
     """Issue a short-lived challenge sequence; issuing it does not verify liveness."""
     import httpx
 
     claims = _authenticate(authorization)
-    if consent_confirmed is not True:
+    if body.consent_confirmed is not True:
         raise HTTPException(400, "Explicit BioID processing consent is required.")
     if not BIOID_CONSENT_VERSION:
         raise HTTPException(503, "BioID consent version is not configured; session creation is disabled.")
@@ -192,6 +197,80 @@ async def create_liveness_session(
         "liveness_verified": False,
         "identity_verified": False,
         "message": "Complete the displayed challenge sequence. This session only issues instructions; liveness is not yet verified.",
+    }
+
+
+
+
+async def _bioid_rpc(function_name: str, payload: dict):
+    import httpx
+    if not SUPABASE_SERVICE_KEY:
+        raise HTTPException(503, "BioID session storage is not configured.")
+    headers = {
+        "apikey": SUPABASE_SERVICE_KEY,
+        "Authorization": "Bearer " + SUPABASE_SERVICE_KEY,
+        "Content-Type": "application/json",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            response = await client.post(
+                SUPABASE_URL + "/rest/v1/rpc/" + function_name,
+                headers=headers,
+                json=payload,
+            )
+    except httpx.HTTPError:
+        raise HTTPException(503, "BioID session storage is temporarily unavailable.")
+    if response.status_code != 200:
+        raise HTTPException(503, "BioID session storage request failed.")
+    try:
+        return response.json()
+    except ValueError:
+        raise HTTPException(503, "BioID session storage returned an invalid response.")
+
+
+@router.get("/liveness-sessions/{session_id}")
+async def get_liveness_session(
+    session_id: str,
+    authorization: Optional[str] = Header(None),
+):
+    claims = _authenticate(authorization)
+    rows = await _bioid_rpc("bioid_get_liveness_session", {
+        "p_session_id": session_id,
+        "p_farmer_id": claims["sub"],
+    })
+    if not rows:
+        # Do not disclose whether another user's session exists.
+        raise HTTPException(404, "Liveness session not found.")
+    session = rows[0]
+    return {
+        "ok": True,
+        "session_id": session["id"],
+        "status": session["status"],
+        "challenge_sequence": session["challenge_sequence"],
+        "expires_at": session["expires_at"],
+        "attempts_remaining": max(0, session["max_attempts"] - session["attempt_count"]),
+        "liveness_verified": False,
+        "identity_verified": False,
+    }
+
+
+@router.post("/liveness-sessions/{session_id}/cancel")
+async def cancel_liveness_session(
+    session_id: str,
+    authorization: Optional[str] = Header(None),
+):
+    claims = _authenticate(authorization)
+    rows = await _bioid_rpc("bioid_cancel_liveness_session", {
+        "p_session_id": session_id,
+        "p_farmer_id": claims["sub"],
+    })
+    if not rows:
+        raise HTTPException(409, "Session cannot be cancelled; it may be expired, completed or not owned by this account.")
+    return {
+        "ok": True,
+        "session_id": rows[0]["id"],
+        "status": rows[0]["status"],
+        "liveness_verified": False,
     }
 
 
