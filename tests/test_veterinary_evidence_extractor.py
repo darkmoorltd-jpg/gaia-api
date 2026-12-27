@@ -7,6 +7,23 @@ from app.workers.veterinary_evidence_extractor import (
 
 
 class VeterinaryEvidenceExtractorTests(unittest.TestCase):
+    def test_verbatim_persistence_requires_explicit_reuse_permission(self):
+        from app.workers.veterinary_evidence_extractor import source_reuse_approved
+        base = {"license_name": None, "metadata": {}}
+        self.assertFalse(source_reuse_approved(base))
+        self.assertFalse(source_reuse_approved({
+            "license_name": "Open licence",
+            "metadata": {"reuse_permission": "approved"},
+        }))
+        self.assertTrue(source_reuse_approved({
+            "license_name": "CC BY 4.0",
+            "metadata": {
+                "reuse_permission": "approved",
+                "reuse_reviewed_by": "legal-reviewer",
+                "reuse_reviewed_at": "2026-12-27T00:00:00Z",
+            },
+        }))
+
     def test_url_allowlist_and_https(self):
         validate_url("https://www.woah.org/en/disease/rabies/")
         with self.assertRaises(ValueError):
