@@ -287,6 +287,7 @@ async def submit_liveness_capture(
             raise HTTPException(422, "Duplicate frame detected. Capture a fresh sequence.")
         exact_digests.add(digest)
         result = _inspect_capture(raw, (upload.content_type or "").lower())
+        await upload.close()
         accepted_frames.append({
             "frame_index": index,
             "face_count": result["face_count"],
