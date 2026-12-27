@@ -5,6 +5,7 @@ camera attestation, face recognition, or proof of identity.
 """
 from dataclasses import dataclass
 from math import isfinite
+from numbers import Real
 from typing import Iterable, Sequence
 
 
@@ -48,6 +49,10 @@ def _valid_observations(observations: Sequence[FaceObservation]) -> str | None:
         if (
             isinstance(o.timestamp_ms, bool)
             or not isinstance(o.timestamp_ms, int)
+            or isinstance(o.yaw_delta, bool)
+            or not isinstance(o.yaw_delta, Real)
+            or isinstance(o.blink_score, bool)
+            or not isinstance(o.blink_score, Real)
             or not isfinite(o.yaw_delta)
             or not isfinite(o.blink_score)
             or not -1.2 <= o.yaw_delta <= 1.2
