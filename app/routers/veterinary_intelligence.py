@@ -93,6 +93,11 @@ class DifferentialRequest(BaseModel):
     country_code: str | None = Field(default="NG", min_length=2, max_length=2)
 
 
+class VeterinaryCandidateReviewRequest(BaseModel):
+    decision: str = Field(pattern="^(accepted|rejected|duplicate|needs_clarification)$")
+    rationale: str = Field(min_length=20, max_length=4000)
+
+
 class VeterinaryReviewRequest(BaseModel):
     entity_table: str = Field(pattern="^(disease|host|sign|diagnostic_test|management_guidance)$")
     entity_id: str = Field(min_length=36, max_length=36)
@@ -179,6 +184,95 @@ async def submit_veterinary_review(
             raise HTTPException(409, "The record could not be reviewed; it may have changed or no longer be pending.")
         raise HTTPException(502, "Veterinary review could not be recorded")
     return {"ok": True, "review": response.json()}
+
+
+@router.get("/animalid/veterinary/evidence-candidates")
+async def veterinary_evidence_candidates(
+    authorization: str = Header(None),
+    review_status: str = Query("pending", pattern="^(pending|accepted|rejected|duplicate|needs_clarification)$"),
+    candidate_type: str | None = Query(None, pattern="^(clinical_sign|host_relationship|diagnostic_test|management_guidance|epidemiology_fact)$"),
+    disease_key: str | None = Query(None, min_length=2, max_length=100),
+    limit: int = Query(50, ge=1, le=100),
+):
+    """List extracted evidence candidates for credential-verified reviewers only."""
+    claims = _claims(authorization)
+    reviewer = _verified_reviewer(claims)
+    params = {
+        "select": "*",
+        "review_status": f"eq.{review_status}",
+        "order": "created_at.asc",
+        "limit": limit,
+    }
+    if candidate_type:
+        params["candidate_type"] = f"eq.{candidate_type}"
+    if disease_key:
+        diseases = _get("gaia_vet_diseases", {
+            "select": "disease_id,disease_key,canonical_name",
+            "disease_key": f"eq.{disease_key.strip().lower()}",
+            "limit": 1,
+        })
+        if not diseases:
+            raise HTTPException(404, "Disease key not found")
+        params["disease_id"] = f"eq.{diseases[0]['disease_id']}"
+    rows = _get("gaia_vet_evidence_candidates", params)
+    disease_ids = sorted({r["disease_id"] for r in rows if r.get("disease_id")})
+    source_ids = sorted({r["source_id"] for r in rows if r.get("source_id")})
+    diseases = _get("gaia_vet_diseases", {
+        "select": "disease_id,disease_key,canonical_name",
+        "disease_id": "in.(" + ",".join(disease_ids) + ")",
+        "limit": 100,
+    }) if disease_ids else []
+    sources = _get("gaia_taxon_sources", {
+        "select": "source_id,source_key,source_name,publisher,source_url,citation,source_version,access_level,license_name",
+        "source_id": "in.(" + ",".join(source_ids) + ")",
+        "limit": 100,
+    }) if source_ids else []
+    disease_map = {d["disease_id"]: d for d in diseases}
+    source_map = {s["source_id"]: s for s in sources}
+    items = [{
+        **row,
+        "disease": disease_map.get(row.get("disease_id")),
+        "source": source_map.get(row.get("source_id")),
+    } for row in rows]
+    return {
+        "ok": True,
+        "reviewer": {"name": reviewer.get("reviewer_name"), "role": reviewer.get("reviewer_role")},
+        "count": len(items), "items": items,
+        "promotion_enabled": False,
+    }
+
+
+@router.post("/animalid/veterinary/evidence-candidates/{candidate_id}/review")
+async def review_veterinary_evidence_candidate(
+    candidate_id: str,
+    body: VeterinaryCandidateReviewRequest,
+    authorization: str = Header(None),
+):
+    """Record candidate adjudication; acceptance never promotes a claim automatically."""
+    claims = _claims(authorization)
+    reviewer = _verified_reviewer(claims)
+    if not re.fullmatch(r"[0-9a-fA-F-]{36}", candidate_id):
+        raise HTTPException(422, "Invalid candidate identifier")
+    try:
+        response = requests.post(
+            f"{SUPABASE_URL}/rest/v1/rpc/gaia_vet_review_evidence_candidate",
+            headers={**_headers(), "Content-Type": "application/json"},
+            json={
+                "p_candidate_id": candidate_id,
+                "p_decision": body.decision,
+                "p_rationale": body.rationale.strip(),
+                "p_reviewer_id": reviewer["reviewer_id"],
+            },
+            timeout=15,
+        )
+    except requests.RequestException:
+        raise HTTPException(503, "Veterinary candidate review service is temporarily unavailable")
+    if response.status_code >= 400:
+        print(f"[vet-candidate-review] RPC failed: {response.status_code} {response.text[:300]}", flush=True)
+        if response.status_code in (400, 404, 409, 422):
+            raise HTTPException(409, "Candidate could not be reviewed; it may have changed or no longer be pending.")
+        raise HTTPException(502, "Candidate review could not be recorded")
+    return {"ok": True, "review": response.json(), "promotion_performed": False}
 
 
 @router.get("/animalid/veterinary/diseases")
