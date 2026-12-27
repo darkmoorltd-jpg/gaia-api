@@ -50,7 +50,7 @@ def _field(fields: dict, *names: str) -> Optional[str]:
     for name in names:
         item = fields.get(name)
         if isinstance(item, dict):
-            value = item.get("valueString") or item.get("content")
+            value = item.get("valueString") or item.get("valueDate") or item.get("content")
             if value:
                 return str(value).strip()
         elif item:
