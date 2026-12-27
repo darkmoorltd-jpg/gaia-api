@@ -150,13 +150,11 @@ async def create_liveness_session(
         "farmer_id": user_id,
         "status": "issued",
         "challenge_sequence": challenge_sequence,
-        "nonce_hash": "\\x" + nonce_hash,
+        "nonce_hash_hex": nonce_hash,
         "attempt_count": 0,
         "max_attempts": 3,
         "issued_at": now.isoformat(),
         "expires_at": expires_at.isoformat(),
-        "consent_version": BIOID_CONSENT_VERSION,
-        "consented_at": now.isoformat(),
     }
     headers = {
         "apikey": SUPABASE_SERVICE_KEY,
@@ -167,14 +165,21 @@ async def create_liveness_session(
     try:
         async with httpx.AsyncClient(timeout=10) as client:
             response = await client.post(
-                SUPABASE_URL + "/rest/v1/liveness_sessions",
-                params={"select": "id,status,expires_at,request_id"},
+                SUPABASE_URL + "/rest/v1/rpc/bioid_create_liveness_session",
                 headers=headers,
-                json=payload,
+                json={
+                    "p_farmer_id": user_id,
+                    "p_challenge_sequence": challenge_sequence,
+                    "p_nonce_hash_hex": nonce_hash,
+                    "p_issued_at": now.isoformat(),
+                    "p_expires_at": expires_at.isoformat(),
+                    "p_consent_version": BIOID_CONSENT_VERSION,
+                    "p_consented_at": now.isoformat(),
+                },
             )
     except httpx.HTTPError:
         raise HTTPException(503, "BioID session storage is temporarily unavailable.")
-    if response.status_code not in (200, 201) or not response.json():
+    if response.status_code != 200 or not response.json():
         raise HTTPException(503, "Unable to create a BioID liveness session.")
     saved = response.json()[0]
     return {
