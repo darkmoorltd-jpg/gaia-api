@@ -232,7 +232,7 @@ async def veterinary_differential(
         sources = _get(
             "gaia_taxon_sources",
             {
-                "select": "source_id,source_name,publisher,source_type,source_url,doi,citation,publication_date,access_level,licensing,version",
+                "select": "source_id,source_name,publisher,source_type,source_url,doi,citation,publication_date,access_level,license_name,source_version",
                 "source_id": "in.(" + ",".join(sorted(source_ids)) + ")",
                 "limit": 500,
             },
