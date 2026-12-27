@@ -276,6 +276,7 @@ async def submit_liveness_capture(
 
     total_bytes = 0
     exact_digests = set()
+    ordered_frame_digests = []
     accepted_frames = []
     for index, upload in enumerate(frames):
         raw = await upload.read(MAX_BYTES + 1)
@@ -286,6 +287,7 @@ async def submit_liveness_capture(
         if digest in exact_digests:
             raise HTTPException(422, "Duplicate frame detected. Capture a fresh sequence.")
         exact_digests.add(digest)
+        ordered_frame_digests.append(digest)
         result = _inspect_capture(raw, (upload.content_type or "").lower())
         await upload.close()
         accepted_frames.append({
@@ -300,10 +302,12 @@ async def submit_liveness_capture(
         del raw
 
     nonce_hash = hashlib.sha256(x_bioid_nonce.encode("utf-8")).hexdigest()
+    capture_digest = hashlib.sha256("|".join(ordered_frame_digests).encode("ascii")).hexdigest()
     rows = await _bioid_rpc("bioid_consume_liveness_attempt", {
         "p_session_id": parsed_session_id,
         "p_farmer_id": claims["sub"],
         "p_nonce_hash_hex": nonce_hash,
+        "p_capture_digest_hex": capture_digest,
     })
     if not rows:
         raise HTTPException(409, "Capture session is invalid, expired, cancelled or out of attempts.")
@@ -319,6 +323,7 @@ async def submit_liveness_capture(
         "challenge_sequence": session["challenge_sequence"],
         "attempts_remaining": max(0, session["max_attempts"] - session["attempt_count"]),
         "frames_retained": False,
+        "exact_batch_replay_guard": "enabled",
         "pad_evaluation_completed": False,
         "challenge_actions_verified": False,
         "liveness_verified": False,
