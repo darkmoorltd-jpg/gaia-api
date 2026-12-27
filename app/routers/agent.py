@@ -343,7 +343,7 @@ async def register_farmer(body: RegisterFarmerBody, authorization: str = Header(
                 "account_status": "active",
             },
         )
-        if r.status_code not in (200, 201):
+        if r.status_code not in (200, 201, 204):
             await client.delete(
                 SUPABASE_URL + "/auth/v1/admin/users/" + farmer_id,
                 headers={"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY},
@@ -377,8 +377,17 @@ async def register_farmer(body: RegisterFarmerBody, authorization: str = Header(
                 "notes": body.notes,
             },
         )
-        if r.status_code not in (200, 201):
-            print("agent_registrations insert failed:", r.status_code, r.text[:200])
+        if r.status_code not in (200, 201, 204):
+            await client.delete(
+                SUPABASE_URL + "/rest/v1/user_profiles",
+                params={"user_id": "eq." + farmer_id},
+                headers={"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY},
+            )
+            await client.delete(
+                SUPABASE_URL + "/auth/v1/admin/users/" + farmer_id,
+                headers={"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY},
+            )
+            raise HTTPException(500, "Could not save agent registration audit; farmer account creation was rolled back")
 
     # Send credentials to farmer via SMS
     try:
@@ -413,6 +422,58 @@ async def register_farmer(body: RegisterFarmerBody, authorization: str = Header(
         "temp_password": temp_password,
     }
 
+
+
+class RollbackFarmerBody(BaseModel):
+    farmer_id: str
+
+
+@router.post("/agent/rollback-farmer-registration")
+async def rollback_farmer_registration(body: RollbackFarmerBody, authorization: str = Header(None)):
+    """Compensating cleanup for an incomplete agent-assisted registration."""
+    if not SERVICE_KEY:
+        raise HTTPException(500, "Service key not configured")
+    agent_id, _agent_prof = await _get_agent(authorization)
+    async with httpx.AsyncClient(timeout=25) as client:
+        profile = await client.get(
+            SUPABASE_URL + "/rest/v1/user_profiles",
+            params={"select": "user_id,role,registered_by_agent_id,verification_status", "user_id": "eq." + body.farmer_id},
+            headers={"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY},
+        )
+        if profile.status_code != 200 or not profile.json():
+            return {"ok": True, "already_missing": True}
+        p = profile.json()[0]
+        if p.get("role") != "farmer" or p.get("registered_by_agent_id") != agent_id:
+            raise HTTPException(403, "This agent cannot roll back this farmer")
+        if p.get("verification_status") == "approved":
+            raise HTTPException(409, "Approved farmer accounts cannot be rolled back by an agent")
+
+        cleanup = [
+            ("farmer_data_consents", "farmer_user_id"),
+            ("farmer_bank_accounts", "farmer_user_id"),
+            ("farmer_farms", "farmer_user_id"),
+            ("farmer_verifications", "user_id"),
+            ("farmer_registry", "user_id"),
+            ("farmer_profiles", "user_id"),
+            ("user_scans", "user_id"),
+            ("agent_registrations", "farmer_id"),
+            ("user_profiles", "user_id"),
+        ]
+        for table, key in cleanup:
+            result = await client.delete(
+                SUPABASE_URL + "/rest/v1/" + table,
+                params={key: "eq." + body.farmer_id},
+                headers={"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY},
+            )
+            if result.status_code not in (200, 204):
+                raise HTTPException(503, "Registration cleanup is incomplete; contact administrator before retrying")
+        deleted = await client.delete(
+            SUPABASE_URL + "/auth/v1/admin/users/" + body.farmer_id,
+            headers={"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY},
+        )
+        if deleted.status_code not in (200, 204):
+            raise HTTPException(503, "Farmer profile data was cleaned but Auth deletion failed; administrator action required")
+    return {"ok": True, "rolled_back": True}
 
 
 class NotifyVerificationBody(BaseModel):
