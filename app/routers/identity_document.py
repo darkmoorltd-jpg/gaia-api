@@ -127,28 +127,28 @@ async def identity_document_ocr(
     documents = result.get("documents") or []
     fields = (documents[0].get("fields") or {}) if documents else {}
     content = result.get("content") or ""
+    text_upper = content.upper()
     first_name = _field(fields, "FirstName", "GivenNames")
     last_name = _field(fields, "LastName", "Surname")
     name = _field(fields, "FullName", "Name") or " ".join(x for x in (first_name, last_name) if x) or None
     dob = _field(fields, "DateOfBirth", "BirthDate")
     if not name:
-        surname = re.search(r"(?:SURNAME|LAST\\s+NAME)\\s*[:#-]\\s*([A-Z][A-Z '\\-]{1,40})", text_upper)
-        given = re.search(r"(?:FIRST\\s+NAME|GIVEN\\s+NAME)\\s*[:#-]\\s*([A-Z][A-Z '\\-]{1,40})", text_upper)
+        surname = re.search(r"(?:SURNAME|LAST\s+NAME)\s*[:#-]\s*([A-Z][A-Z '\-]{1,40})", text_upper)
+        given = re.search(r"(?:FIRST\s+NAME|GIVEN\s+NAME)\s*[:#-]\s*([A-Z][A-Z '\-]{1,40})", text_upper)
         if surname or given:
             name = " ".join(x.group(1).strip() for x in (given, surname) if x)
     if not dob:
-        dob_match = re.search(r"(?:DATE\\s+OF\\s+BIRTH|BIRTH\\s+DATE|DOB)\\s*[:#-]\\s*(\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[/-]\\d{1,2}[/-]\\d{4})", text_upper)
+        dob_match = re.search(r"(?:DATE\s+OF\s+BIRTH|BIRTH\s+DATE|DOB)\s*[:#-]\s*(\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}[/-]\d{4})", text_upper)
         dob = dob_match.group(1) if dob_match else None
     number = _field(fields, "DocumentNumber", "PersonalNumber", "NationalIdNumber", "IdNumber")
-    text_upper = content.upper()
     if document_type in ("nin_slip", "bvn_document") and not number:
-        candidates = list(dict.fromkeys(re.findall(r"(?<!\\d)\\d{11}(?!\\d)", content)))
+        candidates = list(dict.fromkeys(re.findall(r"(?<!\d)\d{11}(?!\d)", content)))
         number = candidates[0] if len(candidates) == 1 else None
     elif document_type == "voters_card" and not number:
-        match = re.search(r"(?:VIN|VOTER(?:S)?\\s*(?:IDENTIFICATION)?\\s*(?:NUMBER|NO\\.?))\\s*[:#-]?\\s*([A-Z0-9]{8,24})", text_upper)
+        match = re.search(r"(?:VIN|VOTER(?:S)?\s*(?:IDENTIFICATION)?\s*(?:NUMBER|NO\.?))\s*[:#-]?\s*([A-Z0-9]{8,24})", text_upper)
         number = match.group(1) if match else None
     elif document_type == "drivers_licence" and not number:
-        match = re.search(r"(?:DRIVER'?S?\\s*LICEN[CS]E|LICEN[CS]E)\\s*(?:NUMBER|NO\\.?|#)\\s*[:#-]?\\s*([A-Z0-9-]{6,24})", text_upper)
+        match = re.search(r"(?:DRIVER'?S?\s*LICEN[CS]E|LICEN[CS]E)\s*(?:NUMBER|NO\.?|#)\s*[:#-]?\s*([A-Z0-9-]{6,24})", text_upper)
         number = match.group(1) if match else None
 
     valid, validation_message = _validate(document_type, number, content, fields)
