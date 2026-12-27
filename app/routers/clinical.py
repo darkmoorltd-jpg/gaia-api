@@ -1322,3 +1322,21 @@ async def clinical_care_plan_complete(plan_id: str, authorization: Optional[str]
     if not updated:
         raise HTTPException(status_code=409, detail="Care plan changed concurrently. Refresh and try again.")
     return {"care_plan":updated[0]}
+
+
+@router.get("/clinical/care-plans/{plan_id}/audit")
+async def clinical_care_plan_audit_read(plan_id: str, authorization: Optional[str] = Header(default=None)):
+    uid = _patient_id(authorization)
+    plan = _care_plan_row(plan_id)
+    if plan["patient_user_id"] == uid:
+        allowed = True
+    else:
+        staff = _staff_record(uid)
+        allowed = _staff_can_access_patient(staff, plan["patient_user_id"])
+        if not allowed:
+            raise HTTPException(status_code=404, detail="Care plan not found")
+    events = _db_get("clinical_care_plan_audit", {
+        "select":"id,actor_user_id,actor_role,action,from_status,to_status,version,details,created_at",
+        "care_plan_id":"eq."+plan_id, "order":"created_at.asc,id.asc", "limit":"200"
+    })
+    return {"audit":events}
