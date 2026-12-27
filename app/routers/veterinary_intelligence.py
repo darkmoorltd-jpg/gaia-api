@@ -200,6 +200,68 @@ async def approved_disease_index(
     return {"ok": True, "count": len(diseases), "items": diseases}
 
 
+@router.get("/animalid/veterinary/diseases/{disease_key}/tests")
+async def approved_diagnostic_tests(
+    disease_key: str,
+    authorization: str = Header(None),
+):
+    """Return only expert-approved diagnostic test methods for a canonical disease."""
+    _claims(authorization)
+    key = disease_key.strip().lower()
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_]{1,99}", key):
+        raise HTTPException(422, "Invalid disease key")
+    diseases = _get(
+        "gaia_vet_diseases",
+        {
+            "select": "disease_id,disease_key,canonical_name",
+            "disease_key": f"eq.{key}",
+            "review_status": "eq.approved",
+            "limit": 1,
+        },
+    )
+    if not diseases:
+        raise HTTPException(404, "Approved disease record not found")
+    disease = diseases[0]
+    tests = _get(
+        "gaia_vet_diagnostic_tests",
+        {
+            "select": "test_id,test_key,test_name,specimen_type,method,interpretation,sensitivity,specificity,source_id,notes,metadata",
+            "disease_id": f"eq.{disease['disease_id']}",
+            "review_status": "eq.approved",
+            "order": "test_name.asc",
+            "limit": 100,
+        },
+    )
+    source_ids = sorted({row["source_id"] for row in tests if row.get("source_id")})
+    sources = []
+    if source_ids:
+        sources = _get(
+            "gaia_taxon_sources",
+            {
+                "select": "source_id,source_name,publisher,source_url,citation,source_version,access_level,license_name",
+                "source_id": "in.(" + ",".join(source_ids) + ")",
+                "limit": 100,
+            },
+        )
+    source_map = {row["source_id"]: row for row in sources}
+    items = []
+    for row in tests:
+        items.append({
+            **row,
+            "source": source_map.get(row.get("source_id")),
+            "performance_metrics_available": (
+                row.get("sensitivity") is not None and row.get("specificity") is not None
+            ),
+        })
+    return {
+        "ok": True,
+        "disease": disease,
+        "count": len(items),
+        "items": items,
+        "message": "Only expert-approved test records are returned. A listed method is not a substitute for laboratory validation or veterinary interpretation.",
+    }
+
+
 @router.post("/animalid/veterinary/differential")
 async def veterinary_differential(
     body: DifferentialRequest,
