@@ -1182,7 +1182,7 @@ async def clinical_care_plan_create(req: CarePlanCreate, authorization: Optional
         except ValueError:
             raise HTTPException(status_code=422, detail="Review date must use YYYY-MM-DD")
     rows = _db_insert("clinical_care_plans", {
-        "patient_user_id": patient_uid, "clinician_user_id": uid, "created_by": uid,
+        "patient_user_id": patient_uid, "clinician_user_id": uid, "created_by": uid, "created_by_role": staff["staff_role"],
         "title": req.title.strip(), "clinical_context": req.clinical_context.strip(),
         "goals": req.goals, "interventions": req.interventions,
         "review_date": req.review_date, "status": "draft", "version": 1
