@@ -90,7 +90,9 @@ def evaluate_temporal_challenge(
 
     # First two observations establish a neutral, eyes-open baseline.
     baseline = (observations[0].yaw_delta + observations[1].yaw_delta) / 2.0
-    if any(abs(o.yaw_delta - baseline) > NEUTRAL_YAW_MAX for o in observations[:2]):
+    if abs(baseline) > NEUTRAL_YAW_MAX or any(
+        abs(o.yaw_delta - baseline) > NEUTRAL_YAW_MAX for o in observations[:2]
+    ):
         return TemporalEvaluation(False, (), "neutral_pose_not_established")
     if any(o.blink_score > EYES_OPEN_MAX for o in observations[:2]):
         return TemporalEvaluation(False, (), "eyes_not_open_at_calibration")
