@@ -105,9 +105,46 @@ def supa_post(table: str, data: dict, timeout: int = 15) -> Optional[dict]:
     return None
 
 
+def resolve_crop_alias(name: str) -> list[dict]:
+    """Resolve botanical names and crop aliases to GAIA's canonical crop species."""
+    try:
+        r = http_requests.post(
+            f"{SUPABASE_URL}/rest/v1/rpc/gaia_resolve_crop_alias",
+            headers=HEADERS,
+            json={"p_name": name},
+            timeout=8,
+        )
+        if r.status_code == 200:
+            return r.json() or []
+        print(f"[weed] crop alias resolver HTTP {r.status_code}: {r.text[:160]}", flush=True)
+    except Exception as e:
+        print(f"[weed] crop alias resolver failed: {e}", flush=True)
+    return []
+
+
 def match_species_by_scientific_name(table: str, scientific_names: list[str]) -> list[dict]:
     if not scientific_names:
         return []
+    if table == "weedid_crop_species":
+        resolved = []
+        seen = set()
+        for name in scientific_names:
+            for match in resolve_crop_alias(name):
+                key = match.get("crop_key")
+                if not key or key in seen:
+                    continue
+                rows = supa_get(table, {
+                    "crop_key": f"eq.{key}",
+                    "select": "id,scientific_name,common_names,family,crop_key",
+                    "limit": "1",
+                })
+                if rows:
+                    rows[0]["alias_match_type"] = match.get("match_type")
+                    rows[0]["alias_review_status"] = match.get("review_status")
+                    resolved.extend(rows)
+                    seen.add(key)
+        if resolved:
+            return resolved
     quoted = ",".join('"' + s.replace('"', '\\"') + '"' for s in scientific_names)
     return supa_get(table, {
         "scientific_name": f"in.({quoted})",
@@ -311,14 +348,25 @@ async def verify_crop(
     if crop_species_id:
         manual_species = get_crop_species_by_id(crop_species_id)
     elif declared_crop:
-        # Try scientific name or common name
-        rows = supa_get("weedid_crop_species", {
-            "or": f"(scientific_name.ilike.%{declared_crop}%,common_names.cs.{{{declared_crop}}})",
-            "select": "id,scientific_name,common_names,family",
-            "limit": "1",
-        })
-        if rows:
-            manual_species = rows[0]
+        # Resolve scientific names, common names and curated aliases to one canonical crop.
+        alias_matches = resolve_crop_alias(declared_crop)
+        for alias_match in alias_matches:
+            rows = supa_get("weedid_crop_species", {
+                "crop_key": f"eq.{alias_match.get('crop_key')}",
+                "select": "id,scientific_name,common_names,family,crop_key",
+                "limit": "1",
+            })
+            if rows:
+                manual_species = rows[0]
+                break
+        if not manual_species:
+            rows = supa_get("weedid_crop_species", {
+                "or": f"(scientific_name.ilike.%{declared_crop}%,common_names.cs.{{{declared_crop}}})",
+                "select": "id,scientific_name,common_names,family",
+                "limit": "1",
+            })
+            if rows:
+                manual_species = rows[0]
 
     # ── Image path: Pl@ntNet ──
     plantnet_raw = None
