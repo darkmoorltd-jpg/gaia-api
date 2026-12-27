@@ -1,120 +1,269 @@
 import os
 import base64
-import requests
-from fastapi import APIRouter, File, UploadFile, Form, HTTPException
-from pydantic import BaseModel
+import io
+import logging
 from typing import List, Optional
 
+import requests
+from fastapi import APIRouter, File, UploadFile, Form, HTTPException, Header
+from pydantic import BaseModel, Field, ConfigDict
+from PIL import Image, UnidentifiedImageError
+
+from app.services.auth import verify_supabase_token
+
 router = APIRouter()
+log = logging.getLogger("gaia.clinical")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
+SUPABASE_URL = os.getenv("SUPABASE_URL", "https://pxvtvuwlpzwlkdoxjrep.supabase.co").rstrip("/")
+SUPABASE_SERVICE_KEY = os.getenv("SUPABASE_SERVICE_KEY", "")
+MAX_IMAGE_BYTES = 8 * 1024 * 1024
+ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
+ALLOWED_LANGUAGES = {"en", "en-NG", "ha", "ha-NG", "ig", "ig-NG", "yo", "yo-NG"}
+
+
+def _patient_id(authorization: Optional[str]) -> str:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    token = authorization.split(" ", 1)[1].strip()
+    try:
+        claims = verify_supabase_token(token)
+        uid = claims.get("sub")
+        if not uid:
+            raise ValueError("Missing subject")
+        return str(uid)
+    except Exception:
+        raise HTTPException(status_code=401, detail="Invalid or expired session")
+
+
+def _service_headers(prefer: Optional[str] = None) -> dict:
+    if not SUPABASE_SERVICE_KEY:
+        raise HTTPException(status_code=503, detail="Clinical data service is not configured")
+    headers = {
+        "apikey": SUPABASE_SERVICE_KEY,
+        "Authorization": "Bearer " + SUPABASE_SERVICE_KEY,
+        "Content-Type": "application/json",
+    }
+    if prefer:
+        headers["Prefer"] = prefer
+    return headers
+
+
+def _persist_vitals(uid: str, values: dict) -> None:
+    try:
+        response = requests.post(
+            SUPABASE_URL + "/rest/v1/daily_checkins",
+            headers=_service_headers("return=minimal"),
+            json={"user_id": uid, **values},
+            timeout=15,
+        )
+        if response.status_code not in (200, 201, 204):
+            log.error("Vitals insert rejected: %s %s", response.status_code, response.text[:300])
+            raise HTTPException(status_code=502, detail="Could not securely save vitals")
+    except requests.RequestException:
+        log.exception("Vitals persistence failed")
+        raise HTTPException(status_code=502, detail="Clinical data service unavailable")
+
 
 # ============================================================
-# 1. MEAL VISION SCANNER
+# 1. AUTHENTICATED MEAL VISION SCANNER
 # ============================================================
 @router.post("/clinical/analyze-meal")
 async def analyze_meal(
     file: UploadFile = File(...),
-    condition: str = Form(...)
+    condition: str = Form("Not specified"),
+    authorization: Optional[str] = Header(default=None),
 ):
+    uid = _patient_id(authorization)
     if not GROQ_API_KEY:
-        raise HTTPException(status_code=500, detail="Groq API key missing")
+        raise HTTPException(status_code=503, detail="Meal analysis service is not configured")
+    if file.content_type not in ALLOWED_IMAGE_TYPES:
+        raise HTTPException(status_code=415, detail="Upload a JPEG, PNG or WebP meal image")
 
-    contents = await file.read()
-    base64_image = base64.b64encode(contents).decode("utf-8")
+    contents = await file.read(MAX_IMAGE_BYTES + 1)
+    if not contents or len(contents) > MAX_IMAGE_BYTES:
+        raise HTTPException(status_code=413, detail="Image must be between 1 byte and 8 MB")
 
+    try:
+        image = Image.open(io.BytesIO(contents))
+        image.verify()
+        image = Image.open(io.BytesIO(contents))
+        if image.width < 160 or image.height < 160 or image.width > 8000 or image.height > 8000:
+            raise HTTPException(status_code=422, detail="Image dimensions are not suitable for analysis")
+    except (UnidentifiedImageError, OSError, ValueError):
+        raise HTTPException(status_code=415, detail="The uploaded file is not a valid image")
+
+    safe_condition = (condition or "Not specified").strip()[:200]
+    mime = file.content_type
+    encoded = base64.b64encode(contents).decode("ascii")
     prompt = f"""
-    You are Dr. Vinc, a strict clinical nutritionist in Nigeria.
-    The patient has: {condition}.
-    Analyze this food image.
-    
-    Provide your response in this exact format:
-    1. MEAL DETECTED: (What food is this?)
-    2. COMPOSITION: (Estimate the macros - Carbs, Protein, Fat, Calories)
-    3. PORTION ADVICE: (Is the portion too large/small? e.g., "Reduce rice to 1 cup")
-    4. CLINICAL WARNING: (How does this affect their {condition}? e.g., "High glycemic index")
-    5. RECOMMENDED SUBSTITUTE: (What should they eat instead?)
-    
-    Keep it concise, direct, and in Nigerian context.
-    """
-
+You are Dr. Vinc, a clinical nutrition support assistant for Nigerian foods.
+Patient-reported context: {safe_condition}
+Analyze only what is visibly supported by the image. Do not claim exact food mass or exact gram weights from a single photograph.
+Return:
+1. MEAL IDENTIFICATION
+2. VISIBLE COMPONENTS
+3. ESTIMATED PORTION RANGE (state uncertainty and ask for scale/serving details when needed)
+4. ESTIMATED ENERGY AND MACROS (ranges, not false precision)
+5. NUTRITION CONSIDERATIONS for the reported context, without diagnosing or changing medication
+6. PRACTICAL NIGERIAN FOOD ALTERNATIVES
+If the image is not clearly food, say that the image is unsuitable and do not infer a meal.
+Do not invent ingredients, quantities, or medical facts.
+"""
     payload = {
         "model": "qwen/qwen3.8-27b",
-        "messages": [
-            {
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": prompt},
-                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{base64_image}"}}
-                ]
-            }
-        ],
-        "temperature": 0.4,
-        "max_tokens": 600
+        "messages": [{"role": "user", "content": [
+            {"type": "text", "text": prompt},
+            {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{encoded}"}},
+        ]}],
+        "temperature": 0.2,
+        "max_tokens": 700,
+    }
+    try:
+        response = requests.post(
+            "https://api.groq.com/openai/v1/chat/completions",
+            headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"},
+            json=payload,
+            timeout=35,
+        )
+        response.raise_for_status()
+        analysis = response.json()["choices"][0]["message"]["content"].strip()
+        if not analysis:
+            raise ValueError("Empty analysis")
+    except requests.RequestException:
+        log.exception("Meal vision provider request failed")
+        raise HTTPException(status_code=502, detail="Meal analysis is temporarily unavailable")
+    except (KeyError, ValueError, TypeError):
+        log.exception("Unexpected meal vision response")
+        raise HTTPException(status_code=502, detail="Meal analysis returned an invalid response")
+
+    # Credit deduction and meal record insertion happen together, only after successful analysis.
+    try:
+        saved = requests.post(
+            SUPABASE_URL + "/rest/v1/rpc/finalize_dr_vinc_meal_scan",
+            headers=_service_headers(),
+            json={"p_user_id": uid, "p_condition": safe_condition, "p_analysis": analysis},
+            timeout=15,
+        )
+        if saved.status_code != 200:
+            log.error("Meal finalization failed: %s %s", saved.status_code, saved.text[:300])
+            if saved.status_code in (400, 403, 404):
+                raise HTTPException(status_code=402, detail="No active care plan or meal scans remaining")
+            raise HTTPException(status_code=502, detail="Could not securely save meal scan")
+        result = saved.json()
+    except requests.RequestException:
+        log.exception("Meal scan finalization unavailable")
+        raise HTTPException(status_code=502, detail="Could not securely save meal scan")
+
+    return {
+        "analysis": analysis,
+        "remaining_scans": result.get("remaining_scans"),
+        "saved": True,
     }
 
-    headers = {"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"}
-
-    try:
-        response = requests.post("https://api.groq.com/openai/v1/chat/completions", headers=headers, json=payload, timeout=30)
-        response.raise_for_status()
-        data = response.json()
-        return {"analysis": data["choices"][0]["message"]["content"]}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
 
 # ============================================================
-# 2. LOG VITALS & GET AI FEEDBACK
+# 2. AUTHENTICATED, PERSISTED VITALS
 # ============================================================
 class VitalsLog(BaseModel):
-    user_id: str
-    blood_sugar_mgdl: Optional[float] = None
-    systolic_bp: Optional[float] = None
-    diastolic_bp: Optional[float] = None
+    model_config = ConfigDict(extra="ignore")
+    blood_sugar_mgdl: Optional[float] = Field(default=None, ge=20, le=1000)
+    systolic_bp: Optional[float] = Field(default=None, ge=50, le=300)
+    diastolic_bp: Optional[float] = Field(default=None, ge=30, le=200)
+
 
 @router.post("/clinical/log-vitals")
-async def log_vitals(req: VitalsLog):
-    prompt = f"You are Dr. Vinc. The patient has a blood pressure of {req.systolic_bp}/{req.diastolic_bp} and blood sugar of {req.blood_sugar_mgdl}. Give a 2-sentence clinical warning if these are high, or encouragement if normal."
-    
-    headers = {"Authorization": f"Bearer {DEEPSEEK_API_KEY}", "Content-Type": "application/json"}
-    payload = {"model": "deepseek-chat", "messages": [{"role": "user", "content": prompt}], "max_tokens": 150}
-    
-    try:
-        d_res = requests.post("https://api.deepseek.com/v1/chat/completions", headers=headers, json=payload, timeout=20)
-        ai_feedback = d_res.json()["choices"][0]["message"]["content"] if d_res.status_code == 200 else "Vitals logged."
-    except:
-        ai_feedback = "Vitals logged."
+async def log_vitals(
+    req: VitalsLog,
+    authorization: Optional[str] = Header(default=None),
+):
+    uid = _patient_id(authorization)
+    if all(v is None for v in (req.blood_sugar_mgdl, req.systolic_bp, req.diastolic_bp)):
+        raise HTTPException(status_code=422, detail="Enter at least one vital measurement")
+    if req.systolic_bp is not None and req.diastolic_bp is not None and req.systolic_bp <= req.diastolic_bp:
+        raise HTTPException(status_code=422, detail="Systolic pressure must be greater than diastolic pressure")
 
-    return {"ok": True, "ai_feedback": ai_feedback}
+    values = {
+        "blood_sugar_mgdl": req.blood_sugar_mgdl,
+        "systolic_bp": req.systolic_bp,
+        "diastolic_bp": req.diastolic_bp,
+    }
+    _persist_vitals(uid, values)
+
+    feedback = "Your measurements have been saved. Review trends with your qualified clinician; this tool does not diagnose or replace medical care."
+    if DEEPSEEK_API_KEY:
+        prompt = (
+            "Provide brief, cautious nutrition-support context for these patient-entered measurements: "
+            f"blood sugar mg/dL={req.blood_sugar_mgdl}, blood pressure={req.systolic_bp}/{req.diastolic_bp}. "
+            "Do not diagnose, prescribe, or change medication. Mention that one reading is not a diagnosis. "
+            "If values suggest immediate danger or severe symptoms, advise urgent medical assessment."
+        )
+        try:
+            d_res = requests.post(
+                "https://api.deepseek.com/v1/chat/completions",
+                headers={"Authorization": f"Bearer {DEEPSEEK_API_KEY}", "Content-Type": "application/json"},
+                json={"model": "deepseek-chat", "messages": [{"role": "user", "content": prompt}], "max_tokens": 160, "temperature": 0.2},
+                timeout=20,
+            )
+            d_res.raise_for_status()
+            feedback = d_res.json()["choices"][0]["message"]["content"]
+        except Exception:
+            log.warning("Vitals feedback unavailable; persisted measurements remain saved")
+    return {"ok": True, "saved": True, "ai_feedback": feedback}
+
 
 # ============================================================
-# 3. CHAT WITH DR. VINC
+# 3. AUTHENTICATED CHAT
 # ============================================================
 class ChatMsg(BaseModel):
     role: str
-    content: str
+    content: str = Field(min_length=1, max_length=3000)
+
 
 class ChatReq(BaseModel):
-    message: str
-    history: List[ChatMsg]
-    language: str
+    message: str = Field(min_length=1, max_length=3000)
+    history: List[ChatMsg] = Field(default_factory=list, max_length=12)
+    language: str = "en-NG"
+
 
 @router.post("/clinical/chat")
-async def chat(req: ChatReq):
-    system_prompt = "You are Dr. Vinc, a strict but caring Nigerian clinical nutritionist. Keep answers under 100 words. Focus on diet, macros, and Nigerian foods. Never say you are an AI language model."
-    
+async def chat(
+    req: ChatReq,
+    authorization: Optional[str] = Header(default=None),
+):
+    _patient_id(authorization)
+    if not DEEPSEEK_API_KEY:
+        raise HTTPException(status_code=503, detail="Clinical assistant is not configured")
+    language = req.language if req.language in ALLOWED_LANGUAGES else "en-NG"
+    system_prompt = (
+        "You are Dr. Vinc, a clinical nutrition support assistant for Nigerian users. "
+        f"Respond in language code {language}. Be concise, evidence-aware, and explicit about uncertainty. "
+        "You are not a doctor. Do not diagnose, prescribe, change medication, or claim exact food mass from photos. "
+        "For chest pain, severe breathing difficulty, fainting, stroke symptoms, severe allergic reaction, "
+        "or other emergency symptoms, advise immediate emergency medical care. "
+        "For clinical decisions, recommend review by a qualified clinician."
+    )
     messages = [{"role": "system", "content": system_prompt}]
-    for m in req.history:
-        messages.append({"role": m.role, "content": m.content})
+    for item in req.history[-12:]:
+        if item.role not in {"user", "assistant"}:
+            continue
+        messages.append({"role": item.role, "content": item.content})
     messages.append({"role": "user", "content": req.message})
-
-    headers = {"Authorization": f"Bearer {DEEPSEEK_API_KEY}", "Content-Type": "application/json"}
-    payload = {"model": "deepseek-chat", "messages": messages, "temperature": 0.7, "max_tokens": 300}
-    
     try:
-        res = requests.post("https://api.deepseek.com/v1/chat/completions", headers=headers, json=payload, timeout=20)
-        if res.status_code == 200:
-            return {"reply": res.json()["choices"][0]["message"]["content"]}
-    except:
-        pass
-    raise HTTPException(status_code=500, detail="AI unavailable")
+        res = requests.post(
+            "https://api.deepseek.com/v1/chat/completions",
+            headers={"Authorization": f"Bearer {DEEPSEEK_API_KEY}", "Content-Type": "application/json"},
+            json={"model": "deepseek-chat", "messages": messages, "temperature": 0.3, "max_tokens": 400},
+            timeout=25,
+        )
+        res.raise_for_status()
+        reply = res.json()["choices"][0]["message"]["content"]
+        if not reply:
+            raise ValueError("Empty assistant reply")
+        return {"reply": reply}
+    except requests.RequestException:
+        log.exception("Clinical chat provider request failed")
+        raise HTTPException(status_code=502, detail="Dr. Vinc is temporarily unavailable")
+    except (KeyError, ValueError, TypeError):
+        log.exception("Unexpected clinical chat response")
+        raise HTTPException(status_code=502, detail="Dr. Vinc returned an invalid response")
