@@ -140,6 +140,17 @@ def sentence_candidates(disease_key: str, page: dict) -> list[dict]:
     return candidates
 
 
+def source_reuse_approved(source: dict) -> bool:
+    """Require explicit documented reuse approval before storing verbatim excerpts."""
+    metadata = source.get("metadata") or {}
+    return bool(
+        source.get("license_name")
+        and metadata.get("reuse_permission") == "approved"
+        and metadata.get("reuse_reviewed_by")
+        and metadata.get("reuse_reviewed_at")
+    )
+
+
 def headers() -> dict:
     if not KEY:
         raise RuntimeError("SUPABASE_SERVICE_KEY is required")
@@ -176,7 +187,7 @@ def persist_candidates(source: dict, disease_id: str, page: dict, candidates: li
 def run(apply: bool = False, session: requests.Session | None = None) -> dict:
     source_keys = ",".join(DISEASE_SOURCES.values())
     sources = db_get("gaia_taxon_sources", {
-        "select": "source_id,source_key,source_url,source_version,license_name,access_level",
+        "select": "source_id,source_key,source_url,source_version,license_name,license_url,access_level,metadata",
         "source_key": f"in.({source_keys})",
     })
     diseases = db_get("gaia_vet_diseases", {
@@ -190,6 +201,14 @@ def run(apply: bool = False, session: requests.Session | None = None) -> dict:
         source, disease_id = source_map.get(source_key), disease_map.get(disease_key)
         if not source or not disease_id:
             report.append({"disease_key": disease_key, "status": "blocked", "reason": "registered source or disease missing"})
+            continue
+        if apply and not source_reuse_approved(source):
+            report.append({
+                "disease_key": disease_key, "source_key": source_key,
+                "status": "blocked",
+                "reason": "Verbatim excerpt reuse is not legally cleared in source metadata.",
+                "persisted_new_candidates": 0,
+            })
             continue
         page = fetch_page(source["source_url"], session=session)
         candidates = sentence_candidates(disease_key, page)
@@ -206,7 +225,7 @@ def run(apply: bool = False, session: requests.Session | None = None) -> dict:
         "sources_processed": len([x for x in report if x["status"] in ("staged", "dry_run")]),
         "candidates_proposed": sum(x.get("candidate_count", 0) for x in report),
         "new_candidates_persisted": sum(x.get("persisted_new_candidates", 0) for x in report),
-        "approvals_performed": 0,
+        "approvals_performed": 0,\n        "reuse_permission_required_for_persistence": True,
         "results": report,
     }
 
