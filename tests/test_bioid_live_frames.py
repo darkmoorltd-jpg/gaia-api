@@ -52,7 +52,7 @@ class BioIDLiveFrameTests(unittest.TestCase):
         self.assertEqual(result["sequence_no"], 0)
         self.assertEqual(result["frames_received"], 1)
         self.assertTrue(result["landmark_extraction_completed"])
-        self.assertTrue(result["landmark_signals_retained"])
+        self.assertTrue(result["encrypted_observation_stored"])
         self.assertTrue(result["observation_encrypted_at_rest"])
         self.assertEqual(result["frame_retained"], False)
         self.assertFalse(result["pad_evaluation_completed"])
