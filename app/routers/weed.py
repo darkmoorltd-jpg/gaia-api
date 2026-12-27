@@ -340,10 +340,10 @@ async def verify_crop(
                 "coaching": quality.get("coaching"),
             })
         if not os.environ.get("PLANTNET_API_KEY"):
-            raise HTTPException(503, "Pl@ntNet is not configured on the GAIA API service.")
+            raise HTTPException(503, "DarkmoorAI botanical identification is temporarily unavailable. Please try again later.")
         plantnet_raw = plantnet_identify(image_bytes, organ="auto")
         if not plantnet_raw or not plantnet_raw.get("results"):
-            raise HTTPException(502, "Pl@ntNet could not identify this crop photo. Check the image and try again.")
+            raise HTTPException(502, "DarkmoorAI could not identify this crop photo. Check the image and try again.")
         for r in plantnet_raw["results"][:5]:
             sci = r.get("species", {}).get("scientificNameWithoutAuthor")
             if sci:
@@ -512,17 +512,17 @@ async def weed_diagnose(
 
     # ── Pl@ntNet on weed photo ──
     if not os.environ.get("PLANTNET_API_KEY"):
-        raise HTTPException(503, "Pl@ntNet is not configured on the GAIA API service.")
+        raise HTTPException(503, "DarkmoorAI botanical identification is temporarily unavailable. Please try again later.")
     plantnet_raw = plantnet_identify(image_bytes, organ="auto")
     if not plantnet_raw or not plantnet_raw.get("results"):
-        raise HTTPException(502, "Pl@ntNet returned no plant candidates for this weed photo. Retake a clear close-up and retry.")
+        raise HTTPException(502, "DarkmoorAI could not identify a plant in this photo. Retake a clear close-up and retry.")
     pn_species = []
     for r in plantnet_raw["results"][:5]:
         sci = r.get("species", {}).get("scientificNameWithoutAuthor")
         if sci:
             pn_species.append(sci)
     if not pn_species:
-        raise HTTPException(502, "Pl@ntNet returned an empty species list for this image.")
+        raise HTTPException(502, "DarkmoorAI could not determine a botanical candidate from this image.")
 
     # ── Match to weedid_species ──
     matched_weeds = match_species_by_scientific_name("weedid_species", pn_species)
@@ -654,7 +654,7 @@ async def weed_diagnose(
         "common_name": plantnet_common[0] if plantnet_common else None,
         "common_names": plantnet_common[:5],
         "confidence": plantnet_first.get("score"),
-        "source": "Pl@ntNet",
+        "source": "DarkmoorAI Botanical Intelligence",
     }
     selected_scientific = (
         (selected_weed or {}).get("scientific_name") or plantnet_top["scientific_name"]
@@ -692,6 +692,6 @@ async def weed_diagnose(
         "identification_note": (
             "GAIA matched this species to its weed knowledge base."
             if top_species_id else
-            "Pl@ntNet supplied a botanical candidate, but GAIA could not confirm it as a crop-specific weed from its current knowledge base. Do not apply a herbicide based on this result."
+            "DarkmoorAI identified a botanical candidate, but GAIA could not confirm it as a crop-specific weed from its current knowledge base. Do not apply a herbicide based on this result."
         ),
     }
