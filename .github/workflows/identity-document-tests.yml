@@ -7,6 +7,7 @@ on:
       - "app/routers/identity_document.py"
       - "app/routers/bioid.py"
       - "tests/test_bioid_capture.py"
+      - "tests/test_bioid_capture_pipeline.py"
       - "requirements.txt"
       - "tests/test_identity_document_engine.py"
       - ".github/workflows/identity-document-tests.yml"
