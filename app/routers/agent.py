@@ -94,6 +94,21 @@ async def register_farmer(body: RegisterFarmerBody, authorization: str = Header(
     nin_result = await verify_nin(NINRequest(nin=nin), authorization)
     if not nin_result.get('verified') or not nin_result.get('full_name'):
         raise HTTPException(422, 'NIN verification failed. Farmer registration is blocked.')
+    # Persist short-lived server-side proof. The database trigger checks this
+    # proof, so clients cannot bypass verification by setting nin_verified=true.
+    async with httpx.AsyncClient(timeout=15) as proof_client:
+        proof = await proof_client.post(
+            SUPABASE_URL + '/rest/v1/farmer_nin_verification_proofs',
+            headers={
+                'apikey': SERVICE_KEY,
+                'Authorization': 'Bearer ' + SERVICE_KEY,
+                'Content-Type': 'application/json',
+                'Prefer': 'return=minimal',
+            },
+            json={'nin': nin, 'agent_id': agent_id},
+        )
+        if proof.status_code not in (200, 201, 204):
+            raise HTTPException(503, 'Could not persist NIN verification proof; registration is blocked')
     bvn = (body.bvn or '').strip()
     if bvn and (len(bvn) != 11 or not bvn.isdigit()):
         raise HTTPException(400, 'BVN must be exactly 11 digits')
