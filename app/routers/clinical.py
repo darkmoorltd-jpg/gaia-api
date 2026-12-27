@@ -219,26 +219,61 @@ async def log_vitals(
 # ============================================================
 # 3. AUTHENTICATED CHAT
 # ============================================================
-class ChatMsg(BaseModel):
-    role: str
-    content: str = Field(min_length=1, max_length=3000)
-
-
 class ChatReq(BaseModel):
+    model_config = ConfigDict(extra="ignore")
     message: str = Field(min_length=1, max_length=3000)
-    history: List[ChatMsg] = Field(default_factory=list, max_length=12)
     language: str = "en-NG"
 
 
+def _clinical_chat_rows(uid: str, limit: int = 40) -> list:
+    try:
+        response = requests.get(
+            SUPABASE_URL + "/rest/v1/clinical_chats",
+            headers=_service_headers(),
+            params={"select": "id,role,content,created_at", "user_id": "eq." + uid,
+                    "order": "created_at.desc,id.desc", "limit": str(limit)},
+            timeout=15,
+        )
+        if response.status_code != 200:
+            log.error("Clinical chat history read failed: %s %s", response.status_code, response.text[:300])
+            raise HTTPException(status_code=502, detail="Could not load secure chat history")
+        rows = response.json()
+        return list(reversed(rows if isinstance(rows, list) else []))
+    except requests.RequestException:
+        log.exception("Clinical chat history service unavailable")
+        raise HTTPException(status_code=502, detail="Could not load secure chat history")
+
+
+def _save_clinical_chat_message(uid: str, role: str, content: str) -> None:
+    try:
+        response = requests.post(
+            SUPABASE_URL + "/rest/v1/clinical_chats",
+            headers=_service_headers("return=minimal"),
+            json={"user_id": uid, "role": role, "content": content[:3000]},
+            timeout=15,
+        )
+        if response.status_code not in (200, 201, 204):
+            log.error("Clinical chat save failed: %s %s", response.status_code, response.text[:300])
+            raise HTTPException(status_code=502, detail="Could not securely save this conversation")
+    except requests.RequestException:
+        log.exception("Clinical chat persistence unavailable")
+        raise HTTPException(status_code=502, detail="Could not securely save this conversation")
+
+
+@router.get("/clinical/chat/history")
+async def clinical_chat_history(authorization: Optional[str] = Header(default=None)):
+    uid = _patient_id(authorization)
+    return {"messages": _clinical_chat_rows(uid, 50)}
+
+
 @router.post("/clinical/chat")
-async def chat(
-    req: ChatReq,
-    authorization: Optional[str] = Header(default=None),
-):
-    _patient_id(authorization)
+async def chat(req: ChatReq, authorization: Optional[str] = Header(default=None)):
+    uid = _patient_id(authorization)
     if not DEEPSEEK_API_KEY:
         raise HTTPException(status_code=503, detail="Clinical assistant is not configured")
     language = req.language if req.language in ALLOWED_LANGUAGES else "en-NG"
+    history = _clinical_chat_rows(uid, 12)
+    _save_clinical_chat_message(uid, "user", req.message)
     system_prompt = (
         "You are Dr. Vinc, a clinical nutrition support assistant for Nigerian users. "
         f"Respond in language code {language}. Be concise, evidence-aware, and explicit about uncertainty. "
@@ -248,10 +283,9 @@ async def chat(
         "For clinical decisions, recommend review by a qualified clinician."
     )
     messages = [{"role": "system", "content": system_prompt}]
-    for item in req.history[-12:]:
-        if item.role not in {"user", "assistant"}:
-            continue
-        messages.append({"role": item.role, "content": item.content})
+    for item in history:
+        if item.get("role") in {"user", "assistant"} and item.get("content"):
+            messages.append({"role": item["role"], "content": str(item["content"])[:3000]})
     messages.append({"role": "user", "content": req.message})
     try:
         res = requests.post(
@@ -262,12 +296,16 @@ async def chat(
         )
         res.raise_for_status()
         reply = res.json()["choices"][0]["message"]["content"]
-        if not reply:
+        if not reply or not str(reply).strip():
             raise ValueError("Empty assistant reply")
-        return {"reply": reply}
+        reply = str(reply).strip()[:3000]
+        _save_clinical_chat_message(uid, "assistant", reply)
+        return {"reply": reply, "saved": True}
+    except HTTPException:
+        raise
     except requests.RequestException:
         log.exception("Clinical chat provider request failed")
-        raise HTTPException(status_code=502, detail="Dr. Vinc is temporarily unavailable")
+        raise HTTPException(status_code=502, detail="Dr. Vinc is temporarily unavailable. Your question was saved; try again shortly.")
     except (KeyError, ValueError, TypeError):
         log.exception("Unexpected clinical chat response")
-        raise HTTPException(status_code=502, detail="Dr. Vinc returned an invalid response")
+        raise HTTPException(status_code=502, detail="Dr. Vinc returned an invalid response. Your question was saved.")
