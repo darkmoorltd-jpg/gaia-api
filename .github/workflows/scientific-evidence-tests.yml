@@ -16,6 +16,9 @@ on:
   push:
     branches: ["main"]
     paths:
+      - "tests/test_veterinary_management_guidance.py"
+      - "app/routers/veterinary_intelligence.py"
+      - "supabase/migrations/20261227103000_gaia_animalid_stage11_management_guidance.sql"
       - "app/workers/scientific_evidence_worker.py"
       - "app/workers/woah_veterinary_ingestion.py"
       - "tests/test_scientific_evidence_worker.py"
