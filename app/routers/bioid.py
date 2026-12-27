@@ -28,6 +28,7 @@ BIOID_CONSENT_VERSION = os.environ.get("BIOID_CONSENT_VERSION", "")
 
 class LivenessSessionRequest(BaseModel):
     consent_confirmed: bool
+    consent_version: str
 
 MAX_BYTES = 5 * 1024 * 1024
 MIN_SIDE = 320
@@ -139,6 +140,8 @@ async def create_liveness_session(
         raise HTTPException(400, "Explicit BioID processing consent is required.")
     if not BIOID_CONSENT_VERSION:
         raise HTTPException(503, "BioID consent version is not configured; session creation is disabled.")
+    if body.consent_version != BIOID_CONSENT_VERSION:
+        raise HTTPException(409, "The BioID consent notice has changed. Review the current notice before continuing.")
 
     user_id = claims["sub"]
     nonce = secrets.token_urlsafe(32)
