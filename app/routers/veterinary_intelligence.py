@@ -262,6 +262,62 @@ async def approved_diagnostic_tests(
     }
 
 
+@router.get("/animalid/veterinary/diseases/{disease_key}/guidance")
+async def approved_management_guidance(
+    disease_key: str,
+    authorization: str = Header(None),
+):
+    """Return only expert-approved veterinary management guidance."""
+    _claims(authorization)
+    key = disease_key.strip().lower()
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_]{1,99}", key):
+        raise HTTPException(422, "Invalid disease key")
+    diseases = _get(
+        "gaia_vet_diseases",
+        {
+            "select": "disease_id,disease_key,canonical_name,zoonotic_status",
+            "disease_key": f"eq.{key}",
+            "review_status": "eq.approved",
+            "limit": 1,
+        },
+    )
+    if not diseases:
+        raise HTTPException(404, "Approved disease record not found")
+    disease = diseases[0]
+    guidance = _get(
+        "gaia_vet_management_guidance",
+        {
+            "select": "guidance_id,guidance_type,title,guidance,applicable_species_taxon_id,jurisdiction_code,source_id,requires_veterinarian,metadata",
+            "disease_id": f"eq.{disease['disease_id']}",
+            "review_status": "eq.approved",
+            "order": "guidance_type.asc,title.asc",
+            "limit": 100,
+        },
+    )
+    source_ids = sorted({row["source_id"] for row in guidance if row.get("source_id")})
+    sources = []
+    if source_ids:
+        sources = _get(
+            "gaia_taxon_sources",
+            {
+                "select": "source_id,source_name,publisher,source_url,citation,source_version,access_level,license_name",
+                "source_id": "in.(" + ",".join(source_ids) + ")",
+                "limit": 100,
+            },
+        )
+    source_map = {row["source_id"]: row for row in sources}
+    items = []
+    for row in guidance:
+        items.append({**row, "source": source_map.get(row.get("source_id"))})
+    return {
+        "ok": True,
+        "disease": disease,
+        "count": len(items),
+        "items": items,
+        "message": "Only expert-approved guidance is returned. Follow applicable Veterinary Authority instructions and local law.",
+    }
+
+
 @router.post("/animalid/veterinary/differential")
 async def veterinary_differential(
     body: DifferentialRequest,
