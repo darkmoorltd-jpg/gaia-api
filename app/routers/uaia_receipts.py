@@ -95,7 +95,7 @@ def ingest_signed_observation(payload: InferenceIngest, authorization: str = Hea
         "specialist_id": specialist, "specialist_version": fingerprint,
         "model_provenance": provenance, "status": status, "predictions": predictions,
         "evidence_ids": [evidence_id], "confirmation": "specialist_model_candidate",
-        "observed_at": "now()",
+        # Let the database RPC assign observed_at with its transaction timestamp.
     }
     rpc_payload = {
         "p_receipt_id": claims["jti"],
