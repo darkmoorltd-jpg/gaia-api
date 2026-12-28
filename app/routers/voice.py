@@ -1,6 +1,7 @@
 import os
 import httpx
 from fastapi import APIRouter, UploadFile, File, Form, Header, HTTPException
+from app.services.native_language import whisper_language_hint, detected_language_from_provider
 
 router = APIRouter()
 GROQ_KEY = os.environ.get("GROQ_API_KEY", "")
@@ -22,14 +23,13 @@ async def speech_to_text(
     }
     # Do not force English: Whisper identifies the language from the audio
     # unless the farmer explicitly selected a supported language.
-    requested = (language or "auto").strip().lower().split("-")[0]
-    supported = {"en", "ha", "yo", "ig", "sw", "fr"}
+    language_hint = whisper_language_hint(language)
     data = {
         "model": "whisper-large-v3",
         "response_format": "verbose_json",
     }
-    if requested in supported:
-        data["language"] = requested
+    if language_hint:
+        data["language"] = language_hint
     headers = {"Authorization": "Bearer " + GROQ_KEY}
 
     async with httpx.AsyncClient(timeout=60) as client:
@@ -43,11 +43,7 @@ async def speech_to_text(
 
     result = r.json()
     detected = (result.get("language") or "").strip().lower()
-    language_aliases = {
-        "english": "en", "hausa": "ha", "yoruba": "yo", "igbo": "ig",
-        "french": "fr", "swahili": "sw", "kiswahili": "sw",
-    }
-    detected_code = language_aliases.get(detected, detected[:2] if detected else None)
+    detected_code = detected_language_from_provider(detected)
     return {
         "text": result.get("text", ""),
         "language": detected_code,
