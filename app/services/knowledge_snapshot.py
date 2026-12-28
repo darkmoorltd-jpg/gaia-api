@@ -22,6 +22,8 @@ def attest_knowledge_snapshot(
         raise ValueError("Knowledge source is required")
     if not isinstance(query_context, Mapping):
         raise ValueError("Knowledge query context must be a mapping")
+    if record_count is not None and (isinstance(record_count, bool) or not isinstance(record_count, int) or record_count < 0):
+        raise ValueError("record_count must be a non-negative integer")
 
     try:
         payload = records.encode("utf-8") if isinstance(records, str) else canonical_json(records)
