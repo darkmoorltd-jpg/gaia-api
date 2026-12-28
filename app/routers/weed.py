@@ -7,7 +7,7 @@ import numpy as np
 
 from app.services.auth import verify_supabase_token
 from app.services.model_provenance import model_provenance
-from app.services.inference_receipts import issue_receipt
+from app.services.inference_receipts import issue_receipt, canonical_result_json
 
 router = APIRouter()
 
@@ -780,6 +780,8 @@ async def weed_diagnose(
             "DarkmoorAI identified a botanical candidate, but GAIA could not confirm it as a crop-specific weed from its current knowledge base. Do not apply a herbicide based on this result."
         ),
     }
+    canonical = canonical_result_json(response_payload)
+    response_payload["inference_result_canonical"] = canonical
     response_payload["inference_receipt"] = issue_receipt(user_id=user_id, case_id=case_id,
-        evidence_id=evidence_id, specialist_id="WeedID", result={k: v for k, v in response_payload.items() if k != "inference_receipt"})
+        evidence_id=evidence_id, specialist_id="WeedID", result={k: v for k, v in response_payload.items() if k != "inference_result_canonical"})
     return response_payload
