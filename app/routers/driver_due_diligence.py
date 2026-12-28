@@ -185,12 +185,16 @@ def finalize_driver_evidence(
         raise HTTPException(403, "Evidence path does not belong to the signed-in driver")
 
     url, key = _config()
-    info = requests.get(
-        f"{url}/storage/v1/object/info/{BUCKET}/{object_path}",
-        headers=_headers(key), timeout=10,
+    stored = requests.get(
+        f"{url}/storage/v1/object/{BUCKET}/{object_path}",
+        headers=_headers(key), timeout=25,
     )
-    if info.status_code != 200:
+    if stored.status_code != 200:
         raise HTTPException(404, "Staged private document was not found")
+    content_type = stored.headers.get("Content-Type", "").split(";")[0].lower()
+    if content_type not in ALLOWED:
+        raise HTTPException(415, "Stored document has an unsupported content type")
+    sha256 = hashlib.sha256(stored.content).hexdigest()
 
     existing = requests.get(
         url + "/rest/v1/driver_due_diligence_evidence",
@@ -219,8 +223,8 @@ def finalize_driver_evidence(
         "evidence_type": evidence_type,
         "storage_bucket": BUCKET,
         "object_path": object_path,
-        "sha256": None,
-        "content_type": info.json().get("metadata", {}).get("mimetype"),
+        "sha256": sha256,
+        "content_type": content_type,
         "uploaded_by": user_id,
         "metadata": {"linked_after_registration": True},
     }
