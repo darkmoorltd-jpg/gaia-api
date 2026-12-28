@@ -19,6 +19,13 @@ class ReceiptTests(unittest.TestCase):
         with patch.dict(os.environ,self.env,clear=True):
             token=issue_receipt(user_id="u1",case_id="c1",evidence_id="e1",specialist_id="CropID",result=self.result)
             with self.assertRaises(ValueError): verify_receipt(token,user_id="u1",result={"suggestions":[]})
+    def test_exact_canonical_bytes_verify(self):
+        from app.services.inference_receipts import canonical_result_json
+        with patch.dict(os.environ,self.env,clear=True):
+            canonical=canonical_result_json(self.result)
+            token=issue_receipt(user_id="u1",case_id="c1",evidence_id="e1",specialist_id="CropID",result=self.result)
+            claims=verify_receipt(token,user_id="u1",result=canonical)
+        self.assertEqual(claims["sub"],"u1")
     def test_wrong_user_rejected(self):
         with patch.dict(os.environ,self.env,clear=True):
             token=issue_receipt(user_id="u1",case_id="c1",evidence_id="e1",specialist_id="CropID",result=self.result)
