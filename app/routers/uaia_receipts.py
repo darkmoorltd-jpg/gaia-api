@@ -22,7 +22,7 @@ HEADERS = {"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY,
 
 class InferenceIngest(BaseModel):
     receipt: str = Field(min_length=20, max_length=4096)
-    result_canonical: str
+    result_canonical: str = Field(min_length=2, max_length=1500000)
 
 
 def _get_case_and_evidence(case_id: str, evidence_id: str, user_id: str) -> None:
@@ -48,6 +48,8 @@ def ingest_signed_observation(payload: InferenceIngest, authorization: str = Hea
         user = verify_supabase_token(authorization.split(" ", 1)[1])
         user_id = user["sub"]
         result = __import__('json').loads(payload.result_canonical)
+        if not isinstance(result, dict):
+            raise ValueError('Inference result must be a JSON object')
         claims = verify_receipt(payload.receipt, user_id=user_id, result=payload.result_canonical)
     except ValueError as exc:
         raise HTTPException(401, str(exc))
