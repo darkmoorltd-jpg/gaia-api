@@ -5,6 +5,7 @@ import os
 import uuid
 import asyncio
 import logging
+import io
 import httpx
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
@@ -140,9 +141,50 @@ async def _synth(text: str, language: str) -> bytes:
     raise HTTPException(status_code=502, detail="TTS unavailable for language: " + code)
 
 
+def _mp3_to_pcm16le(mp3: bytes, sample_rate: int = 24000) -> bytes:
+    """Decode synthesized MP3 to mono signed PCM16LE for native voice playback."""
+    try:
+        import av
+        container = av.open(io.BytesIO(mp3), mode="r")
+        stream = next((s for s in container.streams if s.type == "audio"), None)
+        if stream is None:
+            raise ValueError("No audio stream")
+        resampler = av.audio.resampler.AudioResampler(
+            format="s16", layout="mono", rate=sample_rate
+        )
+        chunks = []
+        for frame in container.decode(stream):
+            converted = resampler.resample(frame)
+            if converted:
+                for item in converted:
+                    chunks.append(bytes(item.planes[0]))
+        tail = resampler.resample(None)
+        if tail:
+            for item in tail:
+                chunks.append(bytes(item.planes[0]))
+        container.close()
+        pcm = b"".join(chunks)
+        if len(pcm) < 2 or len(pcm) % 2:
+            raise ValueError("Decoded PCM payload is invalid")
+        return pcm
+    except Exception as exc:
+        log.warning("mp3-to-pcm conversion failed: %s", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="Native PCM TTS conversion unavailable")
+
+
 @router.post("/tts")
-async def tts_post(body: TTSBody):
+async def tts_post(body: TTSBody, format: str = "mp3"):
     audio = await _synth(body.text, body.language)
+    if format.lower() == "pcm":
+        pcm = await asyncio.to_thread(_mp3_to_pcm16le, audio, 24000)
+        return Response(
+            content=pcm,
+            media_type="application/octet-stream",
+            headers={"Cache-Control": "no-store", "X-Audio-Encoding": "pcm_s16le",
+                     "X-Audio-Sample-Rate": "24000", "X-Audio-Channels": "1"},
+        )
+    if format.lower() != "mp3":
+        raise HTTPException(status_code=400, detail="format must be mp3 or pcm")
     return Response(content=audio, media_type="audio/mpeg",
                     headers={"Cache-Control": "public, max-age=3600"})
 
