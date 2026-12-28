@@ -1,0 +1,36 @@
+name: UAIA signed inference receipt tests
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/services/inference_receipts.py"
+      - "app/routers/uaia_receipts.py"
+      - "app/main.py"
+      - "app/routers/weed.py"
+      - "tests/test_inference_receipts.py"
+      - ".github/workflows/uaia-receipt-tests.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "app/services/inference_receipts.py"
+      - "app/routers/uaia_receipts.py"
+      - "app/main.py"
+      - "app/routers/weed.py"
+      - "tests/test_inference_receipts.py"
+      - ".github/workflows/uaia-receipt-tests.yml"
+permissions:
+  contents: read
+jobs:
+  signed-receipts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install receipt cryptography dependency
+        run: python -m pip install cryptography==44.0.3
+      - name: Compile receipt and route modules
+        run: python -m py_compile app/services/inference_receipts.py app/routers/uaia_receipts.py app/main.py app/routers/weed.py
+      - name: Verify receipt signature, user binding and tamper rejection
+        run: python -m unittest discover -s tests -p "test_inference_receipts.py" -v
