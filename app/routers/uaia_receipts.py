@@ -81,6 +81,32 @@ def ingest_signed_observation(payload: InferenceIngest, authorization: str = Hea
             limitations.append("Provenance fingerprint failed server-side verification.")
         provenance["limitations"] = limitations
     fingerprint = provenance.get("fingerprint") if verified else None
+    knowledge_provenance = result.get("knowledge_provenance")
+    if not isinstance(knowledge_provenance, dict):
+        knowledge_provenance = {
+            "schema_version": "1.0",
+            "status": "unverifiable",
+            "snapshot_sha256": None,
+            "limitations": ["Signed inference result did not include a knowledge snapshot attestation."],
+        }
+    else:
+        # The signed receipt authenticates this metadata. Still reject malformed
+        # digest/status combinations before persisting the snapshot claim.
+        digest = knowledge_provenance.get("snapshot_sha256")
+        if knowledge_provenance.get("status") == "verified" and (
+            not isinstance(digest, str) or
+            len(digest) != 71 or
+            not digest.startswith("sha256:") or
+            any(ch not in "0123456789abcdef" for ch in digest[7:])
+        ):
+            knowledge_provenance = {
+                **knowledge_provenance,
+                "status": "unverifiable",
+                "snapshot_sha256": None,
+                "limitations": list(knowledge_provenance.get("limitations") or []) + [
+                    "Knowledge snapshot digest failed ingestion validation."
+                ],
+            }
     if specialist == "CropID":
         suggestions = result.get("suggestions") if isinstance(result.get("suggestions"), list) else []
         predictions = [{
@@ -109,6 +135,7 @@ def ingest_signed_observation(payload: InferenceIngest, authorization: str = Hea
         "specialist_id": specialist, "specialist_version": fingerprint,
         "model_provenance": provenance, "status": status, "predictions": predictions,
         "evidence_ids": [evidence_id], "confirmation": "specialist_model_candidate",
+        "provider_metadata": {"knowledge_provenance": knowledge_provenance},
         # Let the database RPC assign observed_at with its transaction timestamp.
     }
     rpc_payload = {
