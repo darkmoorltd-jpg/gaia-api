@@ -17,6 +17,8 @@ from app.services.deepseek_vision import run_l5_differential, l5_stats
 from app.services.l4_graphrag import build_candidate_pack
 from app.schemas.diagnosis import DiagnosisResponse, PredictionItem
 from app.services.model_provenance import model_provenance
+from app.services.inference_receipts import issue_receipt
+from app.routers.uaia_receipts import router as uaia_receipts_router
 
 # ---- routers (unchanged) ----
 from app.routers.voice import router as voice_router
@@ -119,6 +121,7 @@ app.include_router(bioid_router)
 app.include_router(ninja_cac_router)
 app.include_router(driver_verification_router)
 app.include_router(driver_due_diligence_router)
+app.include_router(uaia_receipts_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -399,17 +402,25 @@ async def quality_check(
 # ============================================================
 # L2 ENDPOINT
 # ============================================================
+def _issue_crop_receipt(result, user_id, case_id, evidence_id):
+    result["inference_receipt"] = issue_receipt(user_id=user_id, case_id=case_id,
+        evidence_id=evidence_id, specialist_id="CropID", result={k: v for k, v in result.items() if k != "inference_receipt"})
+    return result
+
+
 @app.post("/identify-crop")
 async def identify_crop(
     image: UploadFile = File(...),
     organ: str = Form("auto"),
+    case_id: str = Form(...),
+    evidence_id: str = Form(...),
     authorization: str = Header(None),
 ):
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(401, "Missing Bearer token")
     token = authorization.split(" ", 1)[1]
     try:
-        verify_supabase_token(token)
+        authenticated_user = verify_supabase_token(token)
     except Exception as e:
         raise HTTPException(401, "Invalid token: " + str(e))
 
@@ -423,17 +434,11 @@ async def identify_crop(
 
     pn = plantnet_identify(contents, organ=organ)
     if pn is None:
-        return {"ok": False, "is_plant": False,
-                "reason": "identify_service_failed",
-                "message": "Could not reach species ID service.",
-                "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET") }
+        return _issue_crop_receipt({"ok": False, "is_plant": False, "reason": "identify_service_failed", "message": "Could not reach species ID service.", "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET")}, authenticated_user["sub"], case_id, evidence_id)
 
     results = pn.get("results") or []
     if not results:
-        return {"ok": False, "is_plant": False,
-                "reason": "not_a_plant",
-                "message": "No plant detected.",
-                "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET") }
+        return _issue_crop_receipt({"ok": False, "is_plant": False, "reason": "not_a_plant", "message": "No plant detected.", "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET")}, authenticated_user["sub"], case_id, evidence_id)
 
     suggestions = []
     for r in results[:5]:
@@ -486,27 +491,12 @@ async def identify_crop(
     # a lower-ranked candidate merely because it exists in the crop catalogue.
     top_supported = suggestions[0] if suggestions and suggestions[0]["supported"] else None
     if top_supported and top_supported["score"] >= 0.65:
-        return {"ok": True, "is_plant": True, "confidence_level": "high",
-                "detected_crop_key": top_supported["crop_key"],
-                "detected_crop_scientific": top_supported["scientific_name"],
-                "detected_crop_score": top_supported["score"],
-                "suggestions": suggestions,
-                "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET")}
+        return _issue_crop_receipt({"ok": True, "is_plant": True, "confidence_level": "high", "detected_crop_key": top_supported["crop_key"], "detected_crop_scientific": top_supported["scientific_name"], "detected_crop_score": top_supported["score"], "suggestions": suggestions, "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET")}, authenticated_user["sub"], case_id, evidence_id)
     elif top_supported:
-        return {"ok": True, "is_plant": True, "confidence_level": "medium",
-                "detected_crop_key": top_supported["crop_key"],
-                "detected_crop_scientific": top_supported["scientific_name"],
-                "detected_crop_score": top_supported["score"],
-                "message": "Possible match — please confirm",
-                "suggestions": suggestions,
-                "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET")}
+        return _issue_crop_receipt({"ok": True, "is_plant": True, "confidence_level": "medium", "detected_crop_key": top_supported["crop_key"], "detected_crop_scientific": top_supported["scientific_name"], "detected_crop_score": top_supported["score"], "message": "Possible match — please confirm", "suggestions": suggestions, "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET")}, authenticated_user["sub"], case_id, evidence_id)
     else:
         top_name = suggestions[0]["scientific_name"] if suggestions else "unknown plant"
-        return {"ok": True, "is_plant": True, "confidence_level": "low",
-                "detected_crop_key": None,
-                "message": "Looks like " + top_name + " — not in supported crops.",
-                "suggestions": suggestions,
-                "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET")}
+        return _issue_crop_receipt({"ok": True, "is_plant": True, "confidence_level": "low", "detected_crop_key": None, "message": "Looks like " + top_name + " — not in supported crops.", "suggestions": suggestions, "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET")}, authenticated_user["sub"], case_id, evidence_id)
 
 
 # ============================================================
