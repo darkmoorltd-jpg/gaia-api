@@ -16,7 +16,7 @@ Inference endpoints now return `model_provenance`:
 - `api_build_sha`: Render's documented `RENDER_GIT_COMMIT` when available (application revision only)
 - `artifact_sha256`: operator-supplied 64-character SHA-256 for an immutable model/release manifest
 - `config_version`: explicit inference configuration version
-- `fingerprint`: `sha256:<digest>`, generated from canonical JSON containing provider, model ID, artifact digest and config version
+- `fingerprint`: `sha256:<digest>`, generated as SHA-256 over the UTF-8 canonical line sequence: provider, model ID, artifact digest and config version, separated by LF characters
 - `fingerprint_algorithm`
 - `limitations`
 
@@ -45,7 +45,7 @@ Do not populate artifact digests with invented values, endpoint aliases, provide
 - Mobile adapters parse and validate the provenance envelope.
 - `specialist_version` now stores only a verified `sha256:<64 hex>` fingerprint; unverified provider output is stored as NULL.
 - `model_provenance` JSONB stores the structured envelope with each immutable observation.
-- Database checks require a matching fingerprint, artifact digest, provider, model ID and config version for verified rows. Unverifiable rows must have a NULL `specialist_version`.
+- Database checks require a matching fingerprint, artifact digest, provider, model ID and config version for verified rows. A pgcrypto digest constraint independently recomputes the fingerprint from the canonical fields. Unverifiable rows must have a NULL `specialist_version`.
 - Existing legacy rows retain `model_provenance = {}` and their old aliases for audit/history; they are not admitted to strict trends.
 - Append-only observation semantics continue to prevent later provenance edits.
 
