@@ -192,6 +192,7 @@ async def upload_driver_evidence(
         "ok": True,
         "evidence_id": rows[0].get("id") if rows else None,
         "evidence_type": evidence_type,
+        "object_path": object_path,
         "check_type": check_type,
         "check_status": "pending" if check_type else None,
         "message": "Document securely stored and queued for review",
