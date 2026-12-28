@@ -18,6 +18,7 @@ from app.services.l4_graphrag import build_candidate_pack
 from app.schemas.diagnosis import DiagnosisResponse, PredictionItem
 from app.services.model_provenance import model_provenance
 from app.services.inference_receipts import issue_receipt, canonical_result_json, signing_key_status
+from app.services.knowledge_snapshot import attest_knowledge_snapshot
 from app.routers.uaia_receipts import router as uaia_receipts_router
 
 # ---- routers (unchanged) ----
@@ -454,6 +455,8 @@ async def identify_crop(
         return _issue_crop_receipt({"ok": False, "is_plant": False, "reason": "not_a_plant", "message": "No plant detected.", "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET")}, authenticated_user["sub"], case_id, evidence_id)
 
     suggestions = []
+    knowledge_records = []
+    knowledge_retrieval_succeeded = True
     for r in results[:5]:
         species = r.get("species", {})
         sci = species.get("scientificNameWithoutAuthor", "") or ""
@@ -464,30 +467,56 @@ async def identify_crop(
         match_meta = None
         try:
             if sci:
+                resolver_query = {
+                    "p_domain": "crop", "p_name": sci,
+                    "p_language_code": None, "p_country_code": None,
+                }
                 resolved = http_requests.post(
                     SUPABASE_URL + "/rest/v1/rpc/gaia_resolve_taxon",
                     headers=HEADERS,
-                    json={"p_domain": "crop", "p_name": sci,
-                          "p_language_code": None, "p_country_code": None},
+                    json=resolver_query,
                     timeout=4,
                 )
-                if resolved.status_code == 200 and resolved.json():
-                    match_meta = resolved.json()[0]
-                    crop = {
-                        "crop_key": match_meta.get("canonical_key"),
-                        "common_name": match_meta.get("common_name"),
-                        "scientific_name": match_meta.get("scientific_name"),
-                    }
+                if resolved.status_code == 200:
+                    resolver_rows = resolved.json() or []
+                    knowledge_records.append({
+                        "source": "supabase.rpc:gaia_resolve_taxon",
+                        "query": resolver_query,
+                        "records": resolver_rows[:1],
+                    })
+                    if resolver_rows:
+                        match_meta = resolver_rows[0]
+                        crop = {
+                            "crop_key": match_meta.get("canonical_key"),
+                            "common_name": match_meta.get("common_name"),
+                            "scientific_name": match_meta.get("scientific_name"),
+                        }
+                else:
+                    knowledge_retrieval_succeeded = False
             if not crop and gbif_id:
+                fallback_query = {
+                    "gbif_taxon_id": "eq." + str(gbif_id),
+                    "select": "crop_key,common_name,scientific_name",
+                    "limit": 1,
+                }
                 resp = http_requests.get(
                     SUPABASE_URL + "/rest/v1/kb_crops", headers=HEADERS,
-                    params={"gbif_taxon_id": "eq." + str(gbif_id),
-                            "select": "crop_key,common_name,scientific_name", "limit": 1},
+                    params=fallback_query,
                     timeout=3,
                 )
-                if resp.status_code == 200 and resp.json():
-                    crop = resp.json()[0]
+                if resp.status_code == 200:
+                    fallback_rows = resp.json() or []
+                    knowledge_records.append({
+                        "source": "supabase.table:kb_crops",
+                        "query": fallback_query,
+                        "records": fallback_rows[:1],
+                    })
+                    if fallback_rows:
+                        crop = fallback_rows[0]
+                else:
+                    knowledge_retrieval_succeeded = False
         except Exception as exc:
+            knowledge_retrieval_succeeded = False
             print(f"[identity] crop resolver failed: {exc}", flush=True)
         suggestions.append({
             "crop_key": crop["crop_key"] if crop else None,
@@ -500,16 +529,24 @@ async def identify_crop(
             "identity_review_status": (match_meta or {}).get("review_status"),
         })
 
+    knowledge_provenance = attest_knowledge_snapshot(
+        source="supabase:gaia_resolve_taxon+kb_crops",
+        query_context={"domain": "crop", "candidate_count": min(len(results), 5)},
+        records=knowledge_records,
+        retrieval_succeeded=knowledge_retrieval_succeeded,
+        record_count=sum(len(item.get("records") or []) for item in knowledge_records),
+    )
+
     # Only the top botanical candidate may auto-map to a crop. Never promote
     # a lower-ranked candidate merely because it exists in the crop catalogue.
     top_supported = suggestions[0] if suggestions and suggestions[0]["supported"] else None
     if top_supported and top_supported["score"] >= 0.65:
-        return _issue_crop_receipt({"ok": True, "is_plant": True, "confidence_level": "high", "detected_crop_key": top_supported["crop_key"], "detected_crop_scientific": top_supported["scientific_name"], "detected_crop_score": top_supported["score"], "suggestions": suggestions, "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET")}, authenticated_user["sub"], case_id, evidence_id)
+        return _issue_crop_receipt({"ok": True, "is_plant": True, "confidence_level": "high", "detected_crop_key": top_supported["crop_key"], "detected_crop_scientific": top_supported["scientific_name"], "detected_crop_score": top_supported["score"], "suggestions": suggestions, "knowledge_provenance": knowledge_provenance, "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET")}, authenticated_user["sub"], case_id, evidence_id)
     elif top_supported:
-        return _issue_crop_receipt({"ok": True, "is_plant": True, "confidence_level": "medium", "detected_crop_key": top_supported["crop_key"], "detected_crop_scientific": top_supported["scientific_name"], "detected_crop_score": top_supported["score"], "message": "Possible match — please confirm", "suggestions": suggestions, "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET")}, authenticated_user["sub"], case_id, evidence_id)
+        return _issue_crop_receipt({"ok": True, "is_plant": True, "confidence_level": "medium", "detected_crop_key": top_supported["crop_key"], "detected_crop_scientific": top_supported["scientific_name"], "detected_crop_score": top_supported["score"], "message": "Possible match — please confirm", "suggestions": suggestions, "knowledge_provenance": knowledge_provenance, "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET")}, authenticated_user["sub"], case_id, evidence_id)
     else:
         top_name = suggestions[0]["scientific_name"] if suggestions else "unknown plant"
-        return _issue_crop_receipt({"ok": True, "is_plant": True, "confidence_level": "low", "detected_crop_key": None, "message": "Looks like " + top_name + " — not in supported crops.", "suggestions": suggestions, "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET")}, authenticated_user["sub"], case_id, evidence_id)
+        return _issue_crop_receipt({"ok": True, "is_plant": True, "confidence_level": "low", "detected_crop_key": None, "message": "Looks like " + top_name + " — not in supported crops.", "suggestions": suggestions, "knowledge_provenance": knowledge_provenance, "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET")}, authenticated_user["sub"], case_id, evidence_id)
 
 
 # ============================================================
