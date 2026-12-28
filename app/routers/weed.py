@@ -1,6 +1,6 @@
 from fastapi import APIRouter, File, UploadFile, Form, Header, HTTPException
 from typing import Optional
-import os, io, time, json, uuid
+import os, io, time, json, uuid, hashlib
 import requests as http_requests
 from PIL import Image, ImageFilter
 import numpy as np
@@ -239,14 +239,14 @@ def serialize_rag_context(rag_bundle: list) -> str:
     return json.dumps(rag_bundle, indent=2)[:14000]
 
 
-def deepseek_reason(plantnet_raw: dict, rag_bundle: list,
-                    crop_species: Optional[dict], region_code: Optional[str],
-                    growth_stage: Optional[str],
-                    rag_context: Optional[str] = None) -> Optional[dict]:
-    api_key = os.environ.get("DEEPSEEK_API_KEY")
-    if not api_key:
-        return None
-
+def build_weed_reasoning_prompts(
+    plantnet_raw: dict,
+    rag_bundle: list,
+    crop_species: Optional[dict],
+    region_code: Optional[str],
+    growth_stage: Optional[str],
+    rag_context: Optional[str] = None,
+) -> tuple[str, str]:
     pn_summary = []
     for r in (plantnet_raw or {}).get("results", [])[:5]:
         sp = r.get("species", {})
@@ -312,6 +312,20 @@ Rules:
 - If crop_label is NOT in a species' host_crops, do NOT select it as top.
 - If no candidate has host_crops matching crop_label, set identification_status='insufficient_data', confidence<40.
 - Cite management actions verbatim from the bundle — do not paraphrase into new chemicals or dosages."""
+    return system, user
+
+
+def deepseek_reason(plantnet_raw: dict, rag_bundle: list,
+                    crop_species: Optional[dict], region_code: Optional[str],
+                    growth_stage: Optional[str],
+                    rag_context: Optional[str] = None) -> Optional[dict]:
+    api_key = os.environ.get("DEEPSEEK_API_KEY")
+    if not api_key:
+        return None
+
+    system, user = build_weed_reasoning_prompts(
+        plantnet_raw, rag_bundle, crop_species, region_code, growth_stage, rag_context
+    )
 
     try:
         r = http_requests.post(
@@ -794,6 +808,10 @@ async def weed_diagnose(
     if not top_species_id and identification_status == "confident":
         identification_status = "insufficient_data"
 
+    system_prompt, user_prompt = build_weed_reasoning_prompts(
+        plantnet_raw or {}, rag_bundle, crop_species, region_code, growth_stage, rag_context
+    )
+
     response_payload = {
         "ok": True,
         "scan_id": scan_id,
@@ -838,12 +856,7 @@ async def weed_diagnose(
                     "temperature": 0.2,
                     "max_tokens": 2000,
                     "response_format": "json_object",
-                    "system_prompt": (
-                        "You are an expert agronomist specializing in weed identification in African agriculture. "
-                        "Reason ONLY from the provided knowledge bundle. If evidence is weak or the crop "
-                        "verification is uncertain, respond with identification_status='uncertain' or "
-                        "'insufficient_data'. Never invent species, chemicals, or dosages not present in the bundle."
-                    ),
+                    "system_prompt_sha256": "sha256:" + hashlib.sha256(system_prompt.encode("utf-8")).hexdigest(),
                 },
                 "prompt_context": {
                     "crop_scientific_name": crop_label,
@@ -863,7 +876,7 @@ async def weed_diagnose(
                         }
                         for item in (plantnet_raw or {}).get("results", [])[:5]
                     ],
-                    "user_prompt_template_version": "weedid-deepseek-user-v1",
+                    "user_prompt_sha256": "sha256:" + hashlib.sha256(user_prompt.encode("utf-8")).hexdigest(),
                     "knowledge_context_sha256": knowledge_provenance.get("snapshot_sha256"),
                 },
                 "quality_gate": {"sharpness_min": 30, "exposure_mean_min": 25, "exposure_mean_max": 235, "min_dimension": 200},
