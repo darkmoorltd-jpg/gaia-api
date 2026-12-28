@@ -4,10 +4,13 @@ on:
     branches: [main]
     paths:
       - "app/services/inference_receipts.py"
+      - "app/services/knowledge_snapshot.py"
       - "app/routers/uaia_receipts.py"
       - "app/main.py"
       - "app/routers/weed.py"
       - "tests/test_inference_receipts.py"
+      - "tests/test_uaia_ingestion_provenance.py"
+      - "tests/test_knowledge_snapshot.py"
       - ".github/workflows/uaia-receipt-tests.yml"
   pull_request:
     branches: [main]
@@ -31,6 +34,10 @@ jobs:
       - name: Install receipt cryptography dependency
         run: python -m pip install cryptography==44.0.3
       - name: Compile receipt and route modules
-        run: python -m py_compile app/services/inference_receipts.py app/routers/uaia_receipts.py app/main.py app/routers/weed.py
+        run: python -m py_compile app/services/inference_receipts.py app/services/knowledge_snapshot.py app/routers/uaia_receipts.py app/main.py app/routers/weed.py
       - name: Verify receipt signature, user binding and tamper rejection
         run: python -m unittest discover -s tests -p "test_inference_receipts.py" -v
+      - name: Verify runtime knowledge snapshot hashing
+        run: python -m unittest discover -s tests -p "test_knowledge_snapshot.py" -v
+      - name: Verify trusted ingestion provenance persistence
+        run: python -m unittest discover -s tests -p "test_uaia_ingestion_provenance.py" -v
