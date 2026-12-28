@@ -11,6 +11,7 @@ def attest_knowledge_snapshot(
     query_context: Mapping[str, Any],
     records: Any,
     retrieval_succeeded: bool,
+    record_count: int | None = None,
 ) -> dict:
     """Hash the exact canonical records supplied to the reasoning layer.
 
@@ -23,7 +24,7 @@ def attest_knowledge_snapshot(
         raise ValueError("Knowledge query context must be a mapping")
 
     try:
-        payload = canonical_json(records)
+        payload = records.encode("utf-8") if isinstance(records, str) else canonical_json(records)
     except (TypeError, ValueError):
         return {
             "schema_version": "1.0",
@@ -40,7 +41,7 @@ def attest_knowledge_snapshot(
             "schema_version": "1.0",
             "status": "unverifiable",
             "source": source,
-            "record_count": len(records) if isinstance(records, (list, dict)) else None,
+            "record_count": record_count if record_count is not None else (len(records) if isinstance(records, (list, dict)) else None),
             "snapshot_sha256": None,
             "limitations": ["Knowledge retrieval did not complete successfully."],
         }
@@ -52,7 +53,7 @@ def attest_knowledge_snapshot(
         "query_context": dict(query_context),
         "record_count": len(records) if isinstance(records, (list, dict)) else None,
         "snapshot_sha256": "sha256:" + digest,
-        "serialization": "GAIA canonical JSON",
+        "serialization": "exact UTF-8 runtime prompt bytes" if isinstance(records, str) else "GAIA canonical JSON",
         "limitations": [
             "Attests only the exact retrieved payload for this inference, not the complete database.",
             "Does not independently validate scientific correctness, source authority, or database completeness.",
