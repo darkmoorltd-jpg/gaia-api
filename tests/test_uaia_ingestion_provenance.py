@@ -4,10 +4,11 @@ from unittest.mock import patch, Mock
 
 from app.routers import uaia_receipts
 from app.routers.uaia_receipts import InferenceIngest, ingest_signed_observation
+from app.services.release_manifest import build_release_manifest
 
 
 class TrustedIngestionProvenanceTests(unittest.TestCase):
-    def _invoke(self, provenance, knowledge_provenance=None):
+    def _invoke(self, provenance, knowledge_provenance=None, release_manifest=None):
         result = {
             "ok": True,
             "is_plant": True,
@@ -17,6 +18,8 @@ class TrustedIngestionProvenanceTests(unittest.TestCase):
         }
         if knowledge_provenance is not None:
             result["knowledge_provenance"] = knowledge_provenance
+        if release_manifest is not None:
+            result["release_manifest"] = release_manifest
         payload = InferenceIngest(receipt="signed-receipt-placeholder",
                                   result_canonical=json.dumps(result, separators=(",", ":")))
         response = Mock()
@@ -101,3 +104,34 @@ class TrustedIngestionProvenanceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+    def test_partial_release_manifest_is_persisted_after_validation(self):
+        manifest = build_release_manifest(
+            specialist_id="CropID",
+            model_provenance={"status": "unverifiable", "provider": "remote", "model_id": "plantnet-v2"},
+            knowledge_snapshot=b"exact knowledge bytes",
+            inference_config={"provider_model": "plantnet-v2", "threshold": 0.65},
+            evidence_bytes=b"exact uploaded image bytes",
+        )
+        self.assertEqual(manifest["release_status"], "partial")
+        stored, observation = self._invoke({}, release_manifest=manifest)
+        persisted = observation["provider_metadata"]["release_manifest"]
+        self.assertEqual(persisted["release_status"], "partial")
+        self.assertIsNone(persisted["pipeline_release_fingerprint"])
+        self.assertEqual(persisted["components"]["evidence"]["status"], "verified")
+
+    def test_tampered_release_manifest_is_not_persisted_as_valid(self):
+        manifest = build_release_manifest(
+            specialist_id="CropID",
+            model_provenance={"status": "unverifiable", "provider": "remote", "model_id": "plantnet-v2"},
+            knowledge_snapshot=b"knowledge",
+            inference_config={"provider_model": "plantnet-v2"},
+            evidence_bytes=b"image",
+        )
+        manifest["components"]["evidence"]["identity"]["content_sha256"] = "sha256:" + "0" * 64
+        _, observation = self._invoke({}, release_manifest=manifest)
+        persisted = observation["provider_metadata"]["release_manifest"]
+        self.assertEqual(persisted["release_status"], "unverifiable")
+        self.assertIsNone(persisted["pipeline_release_fingerprint"])
