@@ -144,7 +144,7 @@ async def _synth(text: str, language: str) -> bytes:
 async def tts_post(body: TTSBody):
     audio = await _synth(body.text, body.language)
     return Response(content=audio, media_type="audio/mpeg",
-                    headers={"Cache-Control": ".ai endpointpublic, max-age=3600"})
+                    headers={"Cache-Control": "public, max-age=3600"})
 
 
 @router.get("/tts")
