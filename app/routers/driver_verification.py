@@ -52,6 +52,11 @@ async def verify_driver_license(
     if not first_name or not last_name:
         raise HTTPException(422, "First name and last name are required")
 
+    first_name = payload.first_name.strip()
+    last_name = payload.last_name.strip()
+    if not first_name or not last_name:
+        raise HTTPException(422, "First name and last name are required")
+
     reference = "gaia-driver-" + str(user.get("sub", ""))[:8] + "-" + uuid.uuid4().hex[:16]
     body = {
         "idType": "ndl",
