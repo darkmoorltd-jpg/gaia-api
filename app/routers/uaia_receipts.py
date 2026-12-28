@@ -13,6 +13,7 @@ from typing import Any, Dict
 from app.services.auth import verify_supabase_token
 from app.services.inference_receipts import verify_receipt
 from app.services.model_provenance import provenance_is_verified
+from app.services.release_manifest import release_manifest_is_valid
 
 router = APIRouter(prefix="/uaia", tags=["UAIA trusted ingestion"])
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://pxvtvuwlpzwlkdoxjrep.supabase.co")
@@ -107,6 +108,22 @@ def ingest_signed_observation(payload: InferenceIngest, authorization: str = Hea
                     "Knowledge snapshot digest failed ingestion validation."
                 ],
             }
+    supplied_release_manifest = result.get("release_manifest")
+    release_manifest_valid = (
+        isinstance(supplied_release_manifest, dict)
+        and supplied_release_manifest.get("specialist_id") == specialist
+        and release_manifest_is_valid(supplied_release_manifest)
+    )
+    stored_release_manifest = supplied_release_manifest if release_manifest_valid else {
+        "schema_version": "1.0",
+        "specialist_id": specialist,
+        "release_status": "unverifiable",
+        "pipeline_release_fingerprint": None,
+        "limitations": [
+            "Missing, malformed or inconsistent four-layer runtime manifest; no pipeline release identity is accepted."
+        ],
+    }
+
     if specialist == "CropID":
         suggestions = result.get("suggestions") if isinstance(result.get("suggestions"), list) else []
         predictions = [{
@@ -135,7 +152,7 @@ def ingest_signed_observation(payload: InferenceIngest, authorization: str = Hea
         "specialist_id": specialist, "specialist_version": fingerprint,
         "model_provenance": provenance, "status": status, "predictions": predictions,
         "evidence_ids": [evidence_id], "confirmation": "specialist_model_candidate",
-        "provider_metadata": {"knowledge_provenance": knowledge_provenance},
+        "provider_metadata": {\n            "knowledge_provenance": knowledge_provenance,\n            "release_manifest": stored_release_manifest,\n        },
         # Let the database RPC assign observed_at with its transaction timestamp.
     }
     rpc_payload = {
