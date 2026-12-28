@@ -17,7 +17,7 @@ from app.services.deepseek_vision import run_l5_differential, l5_stats
 from app.services.l4_graphrag import build_candidate_pack
 from app.schemas.diagnosis import DiagnosisResponse, PredictionItem
 from app.services.model_provenance import model_provenance
-from app.services.inference_receipts import issue_receipt
+from app.services.inference_receipts import issue_receipt, canonical_result_json
 from app.routers.uaia_receipts import router as uaia_receipts_router
 
 # ---- routers (unchanged) ----
@@ -402,9 +402,15 @@ async def quality_check(
 # ============================================================
 # L2 ENDPOINT
 # ============================================================
+def result_without_receipt(result):
+    return {k: v for k, v in result.items() if k not in ("inference_receipt", "inference_result_canonical")}
+
+
 def _issue_crop_receipt(result, user_id, case_id, evidence_id):
+    canonical = canonical_result_json(result)
+    result["inference_result_canonical"] = canonical
     result["inference_receipt"] = issue_receipt(user_id=user_id, case_id=case_id,
-        evidence_id=evidence_id, specialist_id="CropID", result={k: v for k, v in result.items() if k != "inference_receipt"})
+        evidence_id=evidence_id, specialist_id="CropID", result=result_without_receipt(result))
     return result
 
 
