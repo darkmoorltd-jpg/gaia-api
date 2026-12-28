@@ -785,7 +785,7 @@ async def weed_diagnose(
         response_payload["inference_result_canonical"] = canonical
         try:
             response_payload["inference_receipt"] = issue_receipt(user_id=user_id, case_id=case_id,
-                evidence_id=evidence_id, specialist_id="WeedID", result=response_payload)
+                evidence_id=evidence_id, specialist_id="WeedID", result={k: v for k, v in response_payload.items() if k != "inference_result_canonical"})
         except RuntimeError:
             response_payload.pop("inference_result_canonical", None)
             response_payload["inference_receipt_status"] = "unavailable"
