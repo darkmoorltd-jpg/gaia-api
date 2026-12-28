@@ -1,6 +1,7 @@
 import os
 import re
 import uuid
+from datetime import date
 import requests
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
@@ -37,8 +38,8 @@ async def verify_driver_license(payload: DriverLicenseVerifyRequest, authorizati
         "idType": "ndl",
         "mode": "verify",
         "idNumber": license_number,
-        "firstName": payload.first_name.strip(),
-        "lastName": payload.last_name.strip(),
+        "firstName": first_name,
+        "lastName": last_name,
         "reference": reference,
     }
     if payload.date_of_birth:
@@ -68,13 +69,26 @@ async def verify_driver_license(payload: DriverLicenseVerifyRequest, authorizati
     except ValueError:
         raise HTTPException(502, "Ninja returned an invalid response")
 
-    # Return only the provider verdict and field-level evidence; never persist the ID number here.
+    if not isinstance(result, dict):
+        raise HTTPException(502, "Ninja returned an unexpected response")
+
+    # Ninja verify responses expose verified, recommendation, score and fields.
+    verified = result.get("verified") is True
+    recommendation = result.get("recommendation")
+    verdict = "verified" if verified and recommendation == "accept" else (
+        recommendation if recommendation in ("review", "reject") else "review"
+    )
+    fields = result.get("fields")
+    if not isinstance(fields, (list, dict)):
+        fields = []
+
+    # Do not echo or persist the submitted licence number in this response.
     return {
         "ok": True,
-        "verified": result.get("result") == "verified" or result.get("verified") is True,
-        "verdict": result.get("result") or result.get("verdict") or "review",
+        "verified": verified and recommendation == "accept",
+        "verdict": verdict,
         "score": result.get("score"),
-        "fields": result.get("fields") or {},
+        "fields": fields,
         "reference": response.headers.get("X-Reference", reference),
         "provider": "ninja",
     }
