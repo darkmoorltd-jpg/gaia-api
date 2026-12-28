@@ -34,11 +34,11 @@ async def verify_driver_license(
     except Exception:
         raise HTTPException(401, "Invalid token")
 
-    driver_id = _driver_id(user.get("sub"))
-
     secret = os.environ.get("NINJA_SECRET_KEY")
     if not secret:
         raise HTTPException(503, "Driver licence verification is not configured")
+
+    driver_id = _driver_id(user.get("sub"))
 
     license_number = re.sub(r"\s+", "", payload.license_number).upper()
     if not re.fullmatch(r"[A-Z0-9/-]{5,40}", license_number):
@@ -88,20 +88,26 @@ async def verify_driver_license(
         raise HTTPException(503, "Driver licence registry is temporarily unavailable")
 
     if response.status_code in (401, 403):
+        persist_check(driver_id, "driver_license", "unavailable", "ninja", provider_reference=reference, summary={"reason": "provider_configuration_error"}, created_by=user.get("sub"))
         raise HTTPException(503, "Ninja credentials or account permissions are not configured")
     if response.status_code == 429:
+        persist_check(driver_id, "driver_license", "unavailable", "ninja", provider_reference=reference, summary={"reason": "provider_rate_limited"}, created_by=user.get("sub"))
         raise HTTPException(503, "Verification service is busy; retry shortly")
     if response.status_code >= 500:
+        persist_check(driver_id, "driver_license", "unavailable", "ninja", provider_reference=reference, summary={"reason": "provider_server_error"}, created_by=user.get("sub"))
         raise HTTPException(503, "Driver licence registry is temporarily unavailable")
     if response.status_code != 200:
+        persist_check(driver_id, "driver_license", "unavailable", "ninja", provider_reference=reference, summary={"reason": "provider_request_rejected"}, created_by=user.get("sub"))
         raise HTTPException(502, "Driver licence verification request was rejected")
 
     try:
         result = response.json()
     except ValueError:
+        persist_check(driver_id, "driver_license", "unavailable", "ninja", provider_reference=reference, summary={"reason": "invalid_provider_json"}, created_by=user.get("sub"))
         raise HTTPException(502, "Ninja returned an invalid response")
 
     if not isinstance(result, dict):
+        persist_check(driver_id, "driver_license", "unavailable", "ninja", provider_reference=reference, summary={"reason": "unexpected_provider_response"}, created_by=user.get("sub"))
         raise HTTPException(502, "Ninja returned an unexpected response")
 
     # Ninja's documented verify response uses verified, recommendation, score and fields.
