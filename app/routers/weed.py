@@ -8,6 +8,7 @@ import numpy as np
 from app.services.auth import verify_supabase_token
 from app.services.model_provenance import model_provenance
 from app.services.inference_receipts import issue_receipt, canonical_result_json
+from app.services.knowledge_snapshot import attest_knowledge_snapshot
 
 router = APIRouter()
 
@@ -186,8 +187,9 @@ def match_species_by_scientific_name(table: str, scientific_names: list[str]) ->
     })
 
 
-def get_rag_bundle(crop_key: Optional[str], region_code: Optional[str],
-                    candidate_ids: list[str], max_species: int = 5) -> list:
+def get_rag_bundle_with_status(crop_key: Optional[str], region_code: Optional[str],
+                                candidate_ids: list[str], max_species: int = 5) -> tuple[list, bool]:
+    """Return the exact RAG payload plus whether the RPC completed successfully."""
     try:
         r = http_requests.post(
             f"{SUPABASE_URL}/rest/v1/rpc/weedid_rag_context",
@@ -201,10 +203,21 @@ def get_rag_bundle(crop_key: Optional[str], region_code: Optional[str],
             timeout=15,
         )
         if r.status_code == 200:
-            return r.json() or []
+            payload = r.json()
+            if isinstance(payload, list):
+                return payload, True
+            print("[weed] rag bundle returned a non-list payload", flush=True)
+            return [], False
+        print(f"[weed] rag bundle HTTP {r.status_code}", flush=True)
     except Exception as e:
         print(f"[weed] rag bundle failed: {e}", flush=True)
-    return []
+    return [], False
+
+
+def get_rag_bundle(crop_key: Optional[str], region_code: Optional[str],
+                    candidate_ids: list[str], max_species: int = 5) -> list:
+    """Compatibility wrapper for callers that do not need retrieval status."""
+    return get_rag_bundle_with_status(crop_key, region_code, candidate_ids, max_species)[0]
 
 
 def get_crop_species_by_id(crop_species_id: str) -> Optional[dict]:
@@ -614,7 +627,20 @@ async def weed_diagnose(
 
     # ── RAG bundle ──
     crop_label = crop_species.get("scientific_name") if crop_species else None
-    rag_bundle = get_rag_bundle(crop_label, region_code, candidate_ids, max_species=5)
+    rag_bundle, rag_retrieval_succeeded = get_rag_bundle_with_status(
+        crop_label, region_code, candidate_ids, max_species=5
+    )
+    knowledge_provenance = attest_knowledge_snapshot(
+        source="supabase.rpc:weedid_rag_context",
+        query_context={
+            "crop_key": crop_label,
+            "region_code": region_code,
+            "candidate_species_ids": candidate_ids,
+            "max_species": 5,
+        },
+        records=rag_bundle,
+        retrieval_succeeded=rag_retrieval_succeeded,
+    )
 
     # ── DeepSeek reasoning ──
     decision = deepseek_reason(
@@ -772,6 +798,7 @@ async def weed_diagnose(
         "safety_warnings": decision.get("safety_warnings", []),
         "recommendations_saved": rec_count,
         "rag_species_count": len(rag_bundle) if isinstance(rag_bundle, list) else 0,
+        "knowledge_provenance": knowledge_provenance,
         "processing_ms": elapsed,
         "model_provenance": model_provenance("gaia-weed-composite", "plantnet-v2+deepseek-chat", "GAIA_MODEL_ARTIFACT_SHA256_WEED_COMPOSITE", "GAIA_MODEL_CONFIG_VERSION_WEED_COMPOSITE"),
         "identification_note": (
