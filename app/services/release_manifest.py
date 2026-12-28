@@ -48,7 +48,7 @@ def build_release_manifest(
             "provider": model_provenance.get("provider"),
             "model_id": model_provenance.get("model_id"),
             "artifact_sha256": model_provenance.get("artifact_sha256") if model_ok else None,
-            "model_fingerprint": model_provenance.get("fingerprint") if model_ok else None,
+            "model_fingerprint": model_provenance.get("fingerprint") if model_ok else None,\n            "config_version": model_provenance.get("config_version") if model_ok else None,
         },
         [] if model_ok else ["Immutable model artifact identity is not verified."],
     )
@@ -132,11 +132,22 @@ def release_manifest_is_valid(value: Any) -> bool:
         if name == "model":
             digest = identity.get("artifact_sha256")
             fingerprint = identity.get("model_fingerprint")
+            config_version = identity.get("config_version")
+            provider = identity.get("provider")
+            model_id = identity.get("model_id")
             if not (isinstance(digest, str) and len(digest) == 64
                     and all(ch in "0123456789abcdef" for ch in digest)
                     and isinstance(fingerprint, str) and fingerprint.startswith("sha256:")
                     and len(fingerprint) == 71
-                    and all(ch in "0123456789abcdef" for ch in fingerprint[7:])):
+                    and all(ch in "0123456789abcdef" for ch in fingerprint[7:])
+                    and isinstance(config_version, str) and bool(config_version)
+                    and isinstance(provider, str) and bool(provider)
+                    and isinstance(model_id, str) and bool(model_id)):
+                return False
+            expected_model = "sha256:" + hashlib.sha256(
+                "\\n".join((provider, model_id, digest, config_version)).encode("utf-8")
+            ).hexdigest()
+            if fingerprint != expected_model:
                 return False
         else:
             digest_key = {
