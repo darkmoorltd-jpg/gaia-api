@@ -1,7 +1,7 @@
 import hashlib
 
 from app.services.model_provenance import model_provenance
-from app.services.release_manifest import build_release_manifest
+from app.services.release_manifest import build_release_manifest, release_manifest_is_valid
 
 
 def _verified_model(tmp_path, monkeypatch):
@@ -74,3 +74,33 @@ def test_unverified_model_blocks_verified_pipeline(tmp_path, monkeypatch):
     assert result["release_status"] == "partial"
     assert result["pipeline_release_fingerprint"] is None
     assert result["components"]["model"]["status"] == "unverifiable"
+
+
+
+def test_manifest_validator_checks_composite_digest_and_component_set(tmp_path, monkeypatch):
+    model = _verified_model(tmp_path, monkeypatch)
+    manifest = build_release_manifest(
+        specialist_id="CropID",
+        model_provenance=model,
+        knowledge_snapshot=b"knowledge",
+        inference_config={"provider_model": "plantnet-v2", "threshold": 0.65},
+        evidence_bytes=b"image-bytes",
+    )
+    assert release_manifest_is_valid(manifest)
+    tampered = {**manifest, "pipeline_release_fingerprint": "sha256:" + "0" * 64}
+    assert not release_manifest_is_valid(tampered)
+    missing_layer = {**manifest, "components": {k: v for k, v in manifest["components"].items() if k != "evidence"}}
+    assert not release_manifest_is_valid(missing_layer)
+
+
+def test_empty_successful_knowledge_snapshot_is_a_valid_exact_byte_identity():
+    result = build_release_manifest(
+        specialist_id="WeedID",
+        model_provenance={"status": "unverifiable", "provider": "remote", "model_id": "hosted"},
+        knowledge_snapshot=b"",
+        inference_config={"provider_model": "deepseek-chat"},
+        evidence_bytes=b"image-bytes",
+    )
+    assert result["components"]["knowledge"]["status"] == "verified"
+    assert result["components"]["knowledge"]["identity"]["snapshot_sha256"].startswith("sha256:")
+    assert result["release_status"] == "partial"
