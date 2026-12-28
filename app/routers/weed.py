@@ -672,6 +672,7 @@ async def weed_diagnose(
         "analysis_metadata": {
             "plantnet_raw": plantnet_raw,
             "rag_species_count": len(rag_bundle) if isinstance(rag_bundle, list) else 0,
+            "knowledge_provenance": knowledge_provenance,
             "deepseek_reasoning": decision.get("reasoning"),
             "deepseek_status": decision.get("identification_status"),
             "processing_ms": elapsed,
