@@ -1,0 +1,80 @@
+import os
+import re
+import uuid
+import requests
+from fastapi import APIRouter, Header, HTTPException
+from pydantic import BaseModel, Field
+from app.services.auth import verify_supabase_token
+
+router = APIRouter(prefix="/kyc", tags=["driver-verification"])
+
+class DriverLicenseVerifyRequest(BaseModel):
+    license_number: str = Field(..., min_length=5, max_length=40)
+    first_name: str = Field(..., min_length=1, max_length=80)
+    last_name: str = Field(..., min_length=1, max_length=80)
+    date_of_birth: str | None = Field(default=None, pattern=r"^\\d{4}-\\d{2}-\\d{2}$")
+
+@router.post("/driver-license/verify")
+async def verify_driver_license(payload: DriverLicenseVerifyRequest, authorization: str = Header(None)):
+    """Verify a Nigerian driver's licence against its issuing authority through Ninja."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Missing Bearer token")
+    try:
+        user = verify_supabase_token(authorization.split(" ", 1)[1])
+    except Exception:
+        raise HTTPException(401, "Invalid token")
+
+    secret = os.environ.get("NINJA_SECRET_KEY")
+    if not secret:
+        raise HTTPException(503, "Driver licence verification is not configured")
+
+    license_number = re.sub(r"\\s+", "", payload.license_number).upper()
+    if not re.fullmatch(r"[A-Z0-9/-]{5,40}", license_number):
+        raise HTTPException(422, "Enter a valid driver's licence number")
+
+    reference = "gaia-driver-" + str(user.get("sub", ""))[:8] + "-" + uuid.uuid4().hex[:16]
+    body = {
+        "idType": "ndl",
+        "mode": "verify",
+        "idNumber": license_number,
+        "firstName": payload.first_name.strip(),
+        "lastName": payload.last_name.strip(),
+        "reference": reference,
+    }
+    if payload.date_of_birth:
+        body["dateOfBirth"] = payload.date_of_birth
+
+    try:
+        response = requests.post(
+            os.environ.get("NINJA_BASE_URL", "https://api.ninja.boucloud.io").rstrip("/") + "/api/identity/identify",
+            headers={"Authorization": "Bearer " + secret, "Content-Type": "application/json"},
+            json=body,
+            timeout=25,
+        )
+    except requests.RequestException:
+        raise HTTPException(503, "Driver licence registry is temporarily unavailable")
+
+    if response.status_code in (401, 403):
+        raise HTTPException(503, "Ninja credentials or account permissions are not configured")
+    if response.status_code == 429:
+        raise HTTPException(503, "Verification service is busy; retry shortly")
+    if response.status_code >= 500:
+        raise HTTPException(503, "Driver licence registry is temporarily unavailable")
+    if response.status_code != 200:
+        raise HTTPException(502, "Driver licence verification request was rejected")
+
+    try:
+        result = response.json()
+    except ValueError:
+        raise HTTPException(502, "Ninja returned an invalid response")
+
+    # Return only the provider verdict and field-level evidence; never persist the ID number here.
+    return {
+        "ok": True,
+        "verified": result.get("result") == "verified" or result.get("verified") is True,
+        "verdict": result.get("result") or result.get("verdict") or "review",
+        "score": result.get("score"),
+        "fields": result.get("fields") or {},
+        "reference": response.headers.get("X-Reference", reference),
+        "provider": "ninja",
+    }
