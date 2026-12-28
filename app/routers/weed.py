@@ -11,6 +11,7 @@ from app.services.inference_receipts import issue_receipt, canonical_result_json
 from app.services.knowledge_snapshot import attest_knowledge_snapshot
 from app.services.inference_receipts import canonical_json
 from app.services.release_manifest import build_release_manifest
+from app.services.evidence_binding import load_bound_evidence_bytes, EvidenceBindingError
 
 router = APIRouter()
 
@@ -599,6 +600,15 @@ async def weed_diagnose(
     image_bytes = await image.read()
     if len(image_bytes) > 15 * 1024 * 1024:
         raise HTTPException(413, "Image too large")
+    bound_evidence_bytes = image_bytes
+    if case_id and evidence_id:
+        try:
+            bound_evidence_bytes = load_bound_evidence_bytes(
+                case_id=case_id, evidence_id=evidence_id,
+                user_id=user_id, uploaded_bytes=image_bytes,
+            )
+        except EvidenceBindingError as exc:
+            raise HTTPException(409, str(exc))
     try:
         img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
     except Exception:
@@ -860,7 +870,7 @@ async def weed_diagnose(
                 "quality_gate": {"sharpness_min": 30, "exposure_mean_min": 25, "exposure_mean_max": 235, "min_dimension": 200},
                 "knowledge_serialization": "json-indent-2-truncate-14000-v1",
             },
-            evidence_bytes=image_bytes,
+            evidence_bytes=bound_evidence_bytes,
         ),
         "identification_note": (
             "GAIA matched this species to its weed knowledge base."
