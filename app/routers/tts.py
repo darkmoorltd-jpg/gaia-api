@@ -142,30 +142,27 @@ async def _synth(text: str, language: str) -> bytes:
 
 
 def _mp3_to_pcm16le(mp3: bytes, sample_rate: int = 24000) -> bytes:
-    """Decode synthesized MP3 to mono signed PCM16LE for native voice playback."""
+    """Decode MP3 to mono PCM16LE using the system FFmpeg binary."""
+    import subprocess
+
     try:
-        import av
-        container = av.open(io.BytesIO(mp3), mode="r")
-        stream = next((s for s in container.streams if s.type == "audio"), None)
-        if stream is None:
-            raise ValueError("No audio stream")
-        resampler = av.audio.resampler.AudioResampler(
-            format="s16", layout="mono", rate=sample_rate
+        completed = subprocess.run(
+            [
+                "ffmpeg", "-hide_banner", "-loglevel", "error",
+                "-i", "pipe:0", "-f", "s16le", "-acodec", "pcm_s16le",
+                "-ac", "1", "-ar", str(sample_rate), "pipe:1",
+            ],
+            input=mp3,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+            timeout=45,
         )
-        chunks = []
-        for frame in container.decode(stream):
-            converted = resampler.resample(frame)
-            if converted:
-                for item in converted:
-                    chunks.append(bytes(item.planes[0])[:item.samples * 2])
-        tail = resampler.resample(None)
-        if tail:
-            for item in tail:
-                chunks.append(bytes(item.planes[0]))
-        container.close()
-        pcm = b"".join(chunks)
-        if len(pcm) < 2 or len(pcm) % 2:
-            raise ValueError("Decoded PCM payload is invalid")
+        pcm = completed.stdout
+        if completed.returncode != 0 or len(pcm) < 2 or len(pcm) % 2:
+            log.warning("ffmpeg MP3-to-PCM failed (exit=%s): %s",
+                        completed.returncode, completed.stderr.decode("utf-8", "replace")[-300:])
+            raise ValueError("FFmpeg returned invalid PCM")
         return pcm
     except Exception as exc:
         log.warning("mp3-to-pcm conversion failed: %s", type(exc).__name__)
