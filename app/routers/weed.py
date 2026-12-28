@@ -841,6 +841,20 @@ async def weed_diagnose(
                     "region_code": region_code,
                     "growth_stage": growth_stage,
                     "plantnet_candidates": pn_species,
+                    "plantnet_prompt_summary": [
+                        {
+                            "scientific_name": item.get("species", {}).get("scientificNameWithoutAuthor"),
+                            "common_names": (item.get("species", {}).get("commonNames") or [])[:3],
+                            "family": (
+                                item.get("species", {}).get("family", {}).get("scientificNameWithoutAuthor")
+                                if isinstance(item.get("species", {}).get("family"), dict)
+                                else item.get("species", {}).get("family")
+                            ),
+                            "score": item.get("score"),
+                        }
+                        for item in (plantnet_raw or {}).get("results", [])[:5]
+                    ],
+                    "user_prompt_template_version": "weedid-deepseek-user-v1",
                     "knowledge_context_sha256": knowledge_provenance.get("snapshot_sha256"),
                 },
                 "quality_gate": {"sharpness_min": 30, "exposure_mean_min": 25, "exposure_mean_max": 235, "min_dimension": 200},
