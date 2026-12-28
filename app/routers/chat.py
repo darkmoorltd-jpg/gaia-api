@@ -1,6 +1,7 @@
 import os
 import httpx
 from fastapi import APIRouter, Header, HTTPException
+from app.services.native_language import language_name
 from pydantic import BaseModel
 from typing import List, Optional
 
@@ -37,7 +38,7 @@ async def chat(req: ChatRequest, authorization: str = Header(None)):
     if not GROQ_KEY:
         raise HTTPException(500, "GROQ_API_KEY not configured")
 
-    lang = LANG_NAMES.get((req.language or "en").split("-")[0], "English")
+    lang = language_name(req.language)
 
     system = (
         "You are GAIA, an expert African agricultural advisor built by Darkmoor Ltd in Nigeria. "
