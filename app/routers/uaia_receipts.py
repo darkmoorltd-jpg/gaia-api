@@ -22,7 +22,7 @@ HEADERS = {"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY,
 
 class InferenceIngest(BaseModel):
     receipt: str = Field(min_length=20, max_length=4096)
-    result: Dict[str, Any]
+    result_canonical: str
 
 
 def _get_case_and_evidence(case_id: str, evidence_id: str, user_id: str) -> None:
@@ -47,7 +47,8 @@ def ingest_signed_observation(payload: InferenceIngest, authorization: str = Hea
     try:
         user = verify_supabase_token(authorization.split(" ", 1)[1])
         user_id = user["sub"]
-        claims = verify_receipt(payload.receipt, user_id=user_id, result=payload.result)
+        result = __import__('json').loads(payload.result_canonical)
+        claims = verify_receipt(payload.receipt, user_id=user_id, result=payload.result_canonical)
     except ValueError as exc:
         raise HTTPException(401, str(exc))
     except Exception:
@@ -61,7 +62,6 @@ def ingest_signed_observation(payload: InferenceIngest, authorization: str = Hea
     domain, _ = allowed[specialist]
     _get_case_and_evidence(case_id, evidence_id, user_id)
 
-    result = payload.result
     provenance = result.get("model_provenance") if isinstance(result.get("model_provenance"), dict) else {}
     verified = provenance.get("status") == "verified" and isinstance(provenance.get("fingerprint"), str)
     fingerprint = provenance.get("fingerprint") if verified else None
