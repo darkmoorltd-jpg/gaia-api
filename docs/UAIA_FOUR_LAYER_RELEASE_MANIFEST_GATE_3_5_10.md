@@ -26,7 +26,7 @@ The `/weed/diagnose` route binds:
 
 - The API fetches the owner-scoped private evidence object and requires byte-for-byte equality with the inference upload before analysis. The evidence digest is calculated from those bound bytes.
 - Exact bounded UTF-8 RAG prompt context sent to reasoning, not an unbounded database result or repository manifest.
-- PlantNet candidate configuration and DeepSeek model, temperature, output limit, JSON response mode, system prompt and runtime context.
+- PlantNet candidate configuration and DeepSeek model, temperature, output limit, JSON response mode, plus SHA-256 digests of the exact system and fully rendered user prompt strings passed to the reasoning call.
 - Composite model provenance for the PlantNet + DeepSeek pipeline.
 
 The knowledge component is marked unverifiable when the RAG retrieval failed. A successful empty RAG result is still hashable, but it does not imply that the knowledge base is complete or scientifically correct.
