@@ -21,6 +21,7 @@ from app.services.inference_receipts import issue_receipt, canonical_result_json
 from app.services.knowledge_snapshot import attest_knowledge_snapshot
 from app.services.inference_receipts import canonical_json
 from app.services.release_manifest import build_release_manifest
+from app.services.evidence_binding import load_bound_evidence_bytes, EvidenceBindingError
 from app.routers.uaia_receipts import router as uaia_receipts_router
 
 # ---- routers (unchanged) ----
@@ -452,6 +453,15 @@ async def identify_crop(
     contents = await image.read()
     if len(contents) > 15 * 1024 * 1024:
         raise HTTPException(413, "Image too large")
+    bound_evidence_bytes = contents
+    if case_id and evidence_id:
+        try:
+            bound_evidence_bytes = load_bound_evidence_bytes(
+                case_id=case_id, evidence_id=evidence_id,
+                user_id=authenticated_user["sub"], uploaded_bytes=contents,
+            )
+        except EvidenceBindingError as exc:
+            raise HTTPException(409, str(exc))
 
     api_key = os.environ.get("PLANTNET_API_KEY")
     if not api_key:
@@ -460,7 +470,7 @@ async def identify_crop(
     pn = plantnet_identify(contents, organ=organ)
     if pn is None:
         return _issue_crop_receipt({"ok": False, "is_plant": False, "reason": "identify_service_failed", "message": "Could not reach species ID service.", "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET")}, authenticated_user["sub"], case_id, evidence_id,
-            evidence_bytes=contents, inference_config={
+            evidence_bytes=bound_evidence_bytes, inference_config={
         "provider": "plantnet",
         "model_id": "plantnet-v2",
         "endpoint": "identify/all",
