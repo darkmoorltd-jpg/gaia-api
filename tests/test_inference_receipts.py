@@ -10,6 +10,7 @@ from app.services import inference_receipts
 from app.services.inference_receipts import (
     canonical_result_json,
     issue_receipt,
+    signing_key_status,
     verify_receipt,
 )
 
@@ -113,6 +114,27 @@ class ReceiptTests(unittest.TestCase):
         with patch.dict(os.environ, {"GAIA_UAIA_RECEIPT_PRIVATE_KEY": "not-a-valid-key"}, clear=True):
             with self.assertRaises(Exception):
                 self.issue()
+
+    def test_signing_readiness_reports_valid_key_without_exposing_it(self):
+        with patch.dict(os.environ, self.env, clear=True):
+            status = signing_key_status()
+        self.assertEqual(status, {
+            "configured": True,
+            "valid": True,
+            "algorithm": "Ed25519",
+        })
+        self.assertNotIn("private_key", status)
+        self.assertNotIn("value", status)
+
+    def test_signing_readiness_reports_missing_and_malformed_key(self):
+        with patch.dict(os.environ, {}, clear=True):
+            missing = signing_key_status()
+        with patch.dict(os.environ, {"GAIA_UAIA_RECEIPT_PRIVATE_KEY": "bad"}, clear=True):
+            malformed = signing_key_status()
+        self.assertFalse(missing["configured"])
+        self.assertFalse(missing["valid"])
+        self.assertTrue(malformed["configured"])
+        self.assertFalse(malformed["valid"])
 
 
 if __name__ == "__main__":
