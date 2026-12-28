@@ -6,7 +6,6 @@ artifact SHA-256 and a versioned inference configuration. Hosted providers
 that do not expose an immutable artifact identity remain unverifiable.
 """
 import hashlib
-import json
 import os
 import re
 from typing import Any, Dict
@@ -37,15 +36,8 @@ def model_provenance(
     fingerprint = None
     status = "unverifiable"
     if valid_artifact and config_version:
-        canonical = {
-            "provider": provider,
-            "model_id": model_id,
-            "artifact_sha256": artifact_digest,
-            "config_version": config_version,
-        }
-        digest = hashlib.sha256(
-            json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode("utf-8")
-        ).hexdigest()
+        canonical = "\n".join((provider, model_id, artifact_digest, config_version))
+        digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
         fingerprint = "sha256:" + digest
         status = "verified"
 
@@ -58,7 +50,7 @@ def model_provenance(
         "artifact_sha256": artifact_digest if valid_artifact else None,
         "config_version": config_version,
         "fingerprint": fingerprint,
-        "fingerprint_algorithm": "sha256-canonical-json-v1" if fingerprint else None,
+        "fingerprint_algorithm": "sha256-canonical-lines-v1" if fingerprint else None,
         "limitations": [] if fingerprint else [
             "Immutable model artifact digest and/or versioned inference configuration is unavailable.",
             "API build SHA identifies application code only; it is not proof of model-weight identity.",
