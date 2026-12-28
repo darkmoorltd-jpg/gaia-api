@@ -8,6 +8,7 @@ from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from app.services.auth import verify_supabase_token
+from app.routers.driver_due_diligence import _driver_id, persist_check
 
 router = APIRouter(prefix="/kyc", tags=["driver-verification"])
 
@@ -32,6 +33,8 @@ async def verify_driver_license(
         user = verify_supabase_token(authorization.split(" ", 1)[1])
     except Exception:
         raise HTTPException(401, "Invalid token")
+
+    driver_id = _driver_id(user.get("sub"))
 
     secret = os.environ.get("NINJA_SECRET_KEY")
     if not secret:
@@ -81,6 +84,7 @@ async def verify_driver_license(
             timeout=25,
         )
     except requests.RequestException:
+        persist_check(driver_id, "driver_license", "unavailable", "ninja", provider_reference=reference, summary={"reason": "provider_unavailable"}, created_by=user.get("sub"))
         raise HTTPException(503, "Driver licence registry is temporarily unavailable")
 
     if response.status_code in (401, 403):
@@ -115,13 +119,31 @@ async def verify_driver_license(
     if not isinstance(fields, (list, dict)):
         fields = []
 
+    # Persist a minimized, append-only audit record before reporting success.
+    raw_score = result.get("score")
+    try:
+        score = float(raw_score) if raw_score is not None else None
+        if score is not None and not 0 <= score <= 100:
+            score = None
+    except (TypeError, ValueError):
+        score = None
+    status = "verified" if verified and recommendation == "accept" else (
+        "rejected" if recommendation == "reject" else "review"
+    )
+    provider_reference = response.headers.get("X-Reference", reference)
+    persist_check(
+        driver_id, "driver_license", status, "ninja",
+        provider_reference=provider_reference, score=score,
+        summary={
+            "verified": status == "verified",
+            "recommendation": recommendation if recommendation in ("accept", "review", "reject") else "review",
+            "field_count": len(fields),
+        },
+        created_by=user.get("sub"),
+    )
     # Do not echo the submitted licence number or raw provider response to the client.
     return {
-        "ok": True,
-        "verified": verified and recommendation == "accept",
-        "verdict": verdict,
-        "score": result.get("score"),
-        "fields": fields,
-        "reference": response.headers.get("X-Reference", reference),
-        "provider": "ninja",
+        "ok": True, "verified": status == "verified", "verdict": verdict,
+        "score": score, "fields": fields, "reference": provider_reference,
+        "provider": "ninja", "persisted": True,
     }
