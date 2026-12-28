@@ -13,6 +13,22 @@ from app.routers.driver_verification import (
 
 
 class DriverLicenseVerificationTests(unittest.TestCase):
+    def setUp(self):
+        self.driver_patch = patch(
+            "app.routers.driver_verification._driver_id",
+            return_value="user-123456",
+        )
+        self.persist_patch = patch(
+            "app.routers.driver_verification.persist_check",
+            return_value={"id": "check-1"},
+        )
+        self.driver_patch.start()
+        self.persist_patch.start()
+
+    def tearDown(self):
+        self.driver_patch.stop()
+        self.persist_patch.stop()
+
     def payload(self, **overrides):
         data = {
             "license_number": "  ABC 12345 ",
@@ -53,6 +69,7 @@ class DriverLicenseVerificationTests(unittest.TestCase):
         self.assertEqual(result["verdict"], "verified")
         self.assertEqual(result["reference"], "ninja-ref-1")
         self.assertNotIn("idNumber", result)
+        self.assertTrue(result["persisted"])
 
     @patch("app.routers.driver_verification.verify_supabase_token")
     @patch("app.routers.driver_verification.requests.post")
