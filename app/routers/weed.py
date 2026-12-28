@@ -676,14 +676,15 @@ async def weed_diagnose(
     )
 
     # ── DeepSeek reasoning ──
-    decision = deepseek_reason(
+    decision_result = deepseek_reason(
         plantnet_raw=plantnet_raw or {},
         rag_bundle=rag_bundle,
         crop_species=crop_species,
         region_code=region_code,
         growth_stage=growth_stage,
         rag_context=rag_context,
-    ) or {}
+    )
+    decision = decision_result or {}
 
     elapsed = int((time.time() - t0) * 1000)
 
@@ -854,6 +855,7 @@ async def weed_diagnose(
                 "plantnet": {"model_id": "plantnet-v2", "organ": "auto", "requested_candidates": 5},
                 "deepseek": {
                     "model_id": "deepseek-chat",
+                    "response_obtained": decision_result is not None,
                     "temperature": 0.2,
                     "max_tokens": 2000,
                     "response_format": "json_object",
