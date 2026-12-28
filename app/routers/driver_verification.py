@@ -2,24 +2,32 @@ import os
 import re
 import uuid
 from datetime import date
+
 import requests
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
+
 from app.services.auth import verify_supabase_token
 
 router = APIRouter(prefix="/kyc", tags=["driver-verification"])
+
 
 class DriverLicenseVerifyRequest(BaseModel):
     license_number: str = Field(..., min_length=5, max_length=40)
     first_name: str = Field(..., min_length=1, max_length=80)
     last_name: str = Field(..., min_length=1, max_length=80)
-    date_of_birth: str | None = Field(default=None, pattern=r"^\\d{4}-\\d{2}-\\d{2}$")
+    date_of_birth: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+
 
 @router.post("/driver-license/verify")
-async def verify_driver_license(payload: DriverLicenseVerifyRequest, authorization: str = Header(None)):
+async def verify_driver_license(
+    payload: DriverLicenseVerifyRequest,
+    authorization: str = Header(None),
+):
     """Verify a Nigerian driver's licence against its issuing authority through Ninja."""
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(401, "Missing Bearer token")
+
     try:
         user = verify_supabase_token(authorization.split(" ", 1)[1])
     except Exception:
@@ -29,9 +37,20 @@ async def verify_driver_license(payload: DriverLicenseVerifyRequest, authorizati
     if not secret:
         raise HTTPException(503, "Driver licence verification is not configured")
 
-    license_number = re.sub(r"\\s+", "", payload.license_number).upper()
+    license_number = re.sub(r"\s+", "", payload.license_number).upper()
     if not re.fullmatch(r"[A-Z0-9/-]{5,40}", license_number):
         raise HTTPException(422, "Enter a valid driver's licence number")
+
+    if payload.date_of_birth:
+        try:
+            date.fromisoformat(payload.date_of_birth)
+        except ValueError:
+            raise HTTPException(422, "Date of birth must be a real date in YYYY-MM-DD format")
+
+    first_name = payload.first_name.strip()
+    last_name = payload.last_name.strip()
+    if not first_name or not last_name:
+        raise HTTPException(422, "First name and last name are required")
 
     reference = "gaia-driver-" + str(user.get("sub", ""))[:8] + "-" + uuid.uuid4().hex[:16]
     body = {
@@ -47,8 +66,12 @@ async def verify_driver_license(payload: DriverLicenseVerifyRequest, authorizati
 
     try:
         response = requests.post(
-            os.environ.get("NINJA_BASE_URL", "https://api.ninja.boucloud.io").rstrip("/") + "/api/identity/identify",
-            headers={"Authorization": "Bearer " + secret, "Content-Type": "application/json"},
+            os.environ.get("NINJA_BASE_URL", "https://api.ninja.boucloud.io").rstrip("/")
+            + "/api/identity/identify",
+            headers={
+                "Authorization": "Bearer " + secret,
+                "Content-Type": "application/json",
+            },
             json=body,
             timeout=25,
         )
@@ -72,17 +95,22 @@ async def verify_driver_license(payload: DriverLicenseVerifyRequest, authorizati
     if not isinstance(result, dict):
         raise HTTPException(502, "Ninja returned an unexpected response")
 
-    # Ninja verify responses expose verified, recommendation, score and fields.
+    # Ninja's documented verify response uses verified, recommendation, score and fields.
     verified = result.get("verified") is True
     recommendation = result.get("recommendation")
-    verdict = "verified" if verified and recommendation == "accept" else (
-        recommendation if recommendation in ("review", "reject") else "review"
+    verdict = (
+        "verified"
+        if verified and recommendation == "accept"
+        else recommendation
+        if recommendation in ("review", "reject")
+        else "review"
     )
+
     fields = result.get("fields")
     if not isinstance(fields, (list, dict)):
         fields = []
 
-    # Do not echo or persist the submitted licence number in this response.
+    # Do not echo the submitted licence number or raw provider response to the client.
     return {
         "ok": True,
         "verified": verified and recommendation == "accept",
