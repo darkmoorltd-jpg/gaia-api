@@ -7,7 +7,7 @@ from app.routers.uaia_receipts import InferenceIngest, ingest_signed_observation
 
 
 class TrustedIngestionProvenanceTests(unittest.TestCase):
-    def _invoke(self, provenance):
+    def _invoke(self, provenance, knowledge_provenance=None):
         result = {
             "ok": True,
             "is_plant": True,
@@ -15,6 +15,8 @@ class TrustedIngestionProvenanceTests(unittest.TestCase):
             "suggestions": [{"common_name": "maize", "scientific_name": "Zea mays", "score": 0.9}],
             "model_provenance": provenance,
         }
+        if knowledge_provenance is not None:
+            result["knowledge_provenance"] = knowledge_provenance
         payload = InferenceIngest(receipt="signed-receipt-placeholder",
                                   result_canonical=json.dumps(result, separators=(",", ":")))
         response = Mock()
@@ -29,7 +31,8 @@ class TrustedIngestionProvenanceTests(unittest.TestCase):
              patch.object(uaia_receipts, "_get_case_and_evidence"), \
              patch.object(uaia_receipts.requests, "post", return_value=response) as post:
             ingest_signed_observation(payload, authorization="Bearer test-token")
-        return post.call_args.kwargs["json"]["p_observation"]["model_provenance"], post.call_args.kwargs["json"]["p_observation"]
+        observation = post.call_args.kwargs["json"]["p_observation"]
+        return observation["model_provenance"], observation
 
     def test_forged_verified_flag_and_fingerprint_are_downgraded(self):
         provenance = {
@@ -47,6 +50,35 @@ class TrustedIngestionProvenanceTests(unittest.TestCase):
         self.assertIsNone(stored["fingerprint"])
         self.assertIsNone(observation["specialist_version"])
         self.assertIn("Provenance fingerprint failed server-side verification.", stored["limitations"])
+
+
+    def test_signed_knowledge_provenance_is_persisted(self):
+        knowledge = {
+            "schema_version": "1.0",
+            "status": "verified",
+            "source": "supabase.rpc:weedid_rag_context",
+            "snapshot_sha256": "sha256:" + "a" * 64,
+            "record_count": 3,
+            "limitations": [],
+        }
+        _, observation = self._invoke({}, knowledge)
+        stored = observation["provider_metadata"]["knowledge_provenance"]
+        self.assertEqual(stored["snapshot_sha256"], knowledge["snapshot_sha256"])
+        self.assertEqual(stored["status"], "verified")
+
+    def test_malformed_knowledge_digest_is_downgraded(self):
+        knowledge = {
+            "schema_version": "1.0",
+            "status": "verified",
+            "source": "supabase.rpc:weedid_rag_context",
+            "snapshot_sha256": "sha256:not-a-real-digest",
+            "record_count": 3,
+            "limitations": [],
+        }
+        _, observation = self._invoke({}, knowledge)
+        stored = observation["provider_metadata"]["knowledge_provenance"]
+        self.assertEqual(stored["status"], "unverifiable")
+        self.assertIsNone(stored["snapshot_sha256"])
 
     def test_canonical_valid_fingerprint_is_preserved(self):
         import hashlib
