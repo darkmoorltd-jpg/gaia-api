@@ -34,6 +34,10 @@ def _b64(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).decode().rstrip("=")
 
 
+def canonical_result_json(result: Dict[str, Any]) -> str:
+    return canonical_json(result).decode('utf-8')
+
+
 def issue_receipt(*, user_id: str, case_id: str, evidence_id: str,
                   specialist_id: str, result: Dict[str, Any]) -> str:
     now = int(time.time())
@@ -48,7 +52,7 @@ def issue_receipt(*, user_id: str, case_id: str, evidence_id: str,
     return body + "." + _b64(signature)
 
 
-def verify_receipt(token: str, *, user_id: str, result: Dict[str, Any]) -> Dict[str, Any]:
+def verify_receipt(token: str, *, user_id: str, result: Dict[str, Any] | str) -> Dict[str, Any]:
     try:
         body, signature = token.split(".", 1)
         claims = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
@@ -67,7 +71,8 @@ def verify_receipt(token: str, *, user_id: str, result: Dict[str, Any]) -> Dict[
         raise ValueError("Invalid receipt timestamps")
     if claims["iat"] > now + 30 or claims["exp"] < now or claims["exp"] - claims["iat"] > 300:
         raise ValueError("Inference receipt expired or outside its validity window")
-    digest = hashlib.sha256(canonical_json(result)).hexdigest()
+    raw_result = result.encode("utf-8") if isinstance(result, str) else canonical_json(result)
+    digest = hashlib.sha256(raw_result).hexdigest()
     if digest != claims.get("result_sha256"):
         raise ValueError("Inference result does not match signed receipt")
     return claims
