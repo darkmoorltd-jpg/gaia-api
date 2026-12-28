@@ -96,6 +96,7 @@ def provenance_is_verified(value: Dict[str, Any]) -> bool:
         and isinstance(model_id, str) and bool(model_id)
         and isinstance(config_version, str) and bool(config_version)
         and value.get("fingerprint_algorithm") == "sha256-canonical-lines-v1"
+        and value.get("artifact_integrity") == "verified"
     ):
         return False
     canonical = "\n".join((provider, model_id, artifact, config_version))
