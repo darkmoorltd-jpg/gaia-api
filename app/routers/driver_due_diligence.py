@@ -119,7 +119,9 @@ async def upload_driver_evidence(
     """Upload driver evidence to a private bucket and persist its immutable reference."""
     user = _authenticate(authorization)
     user_id = user.get("sub")
-    driver_id = _driver_id(user_id)
+    # Registration uploads happen before register_driver_application creates the
+    # driver_profiles row. The user-scoped object path is safe to stage privately.
+    driver_id = user_id
     if evidence_type not in {
         "license_front", "license_back", "nin_slip", "vehicle_registration",
         "insurance_certificate", "roadworthiness_certificate", "bank_proof",
@@ -153,6 +155,54 @@ async def upload_driver_evidence(
     if storage.status_code not in (200, 201):
         raise HTTPException(503, "Private evidence upload failed")
 
+    return {
+        "ok": True,
+        "evidence_type": evidence_type,
+        "object_path": object_path,
+        "linked": False,
+        "message": "Document securely staged in private storage; registration will link its evidence record.",
+    }
+
+
+@router.post("/driver-evidence/finalize", status_code=201)
+def finalize_driver_evidence(
+    evidence_type: str,
+    object_path: str,
+    authorization: str = Header(None),
+):
+    """Link a staged private object to a registered driver and create its audit records."""
+    user = _authenticate(authorization)
+    user_id = user.get("sub")
+    driver_id = _driver_id(user_id)
+    allowed_types = {
+        "license_front", "license_back", "nin_slip", "vehicle_registration",
+        "insurance_certificate", "roadworthiness_certificate", "bank_proof",
+        "guarantor_document", "profile_photo", "other",
+    }
+    if evidence_type not in allowed_types:
+        raise HTTPException(422, "Unsupported evidence type")
+    if not object_path.startswith(driver_id + "/") or ".." in object_path or object_path.startswith("/"):
+        raise HTTPException(403, "Evidence path does not belong to the signed-in driver")
+
+    url, key = _config()
+    info = requests.get(
+        f"{url}/storage/v1/object/info/{BUCKET}/{object_path}",
+        headers=_headers(key), timeout=10,
+    )
+    if info.status_code != 200:
+        raise HTTPException(404, "Staged private document was not found")
+
+    existing = requests.get(
+        url + "/rest/v1/driver_due_diligence_evidence",
+        headers=_headers(key),
+        params={"storage_bucket": "eq." + BUCKET, "object_path": "eq." + object_path, "select": "id", "limit": "1"},
+        timeout=10,
+    )
+    if existing.status_code != 200:
+        raise HTTPException(503, "Evidence reference lookup failed")
+    if existing.json():
+        return {"ok": True, "evidence_id": existing.json()[0]["id"], "object_path": object_path, "linked": True}
+
     check_type = EVIDENCE_TO_CHECK.get(evidence_type)
     check_id = None
     if check_type:
@@ -169,10 +219,10 @@ async def upload_driver_evidence(
         "evidence_type": evidence_type,
         "storage_bucket": BUCKET,
         "object_path": object_path,
-        "sha256": hashlib.sha256(raw).hexdigest(),
-        "content_type": mime,
+        "sha256": None,
+        "content_type": info.json().get("metadata", {}).get("mimetype"),
         "uploaded_by": user_id,
-        "metadata": {"size_bytes": len(raw), "original_filename": Path(file.filename or "document").name[:120]},
+        "metadata": {"linked_after_registration": True},
     }
     saved = requests.post(
         url + "/rest/v1/driver_due_diligence_evidence",
@@ -181,11 +231,6 @@ async def upload_driver_evidence(
         timeout=10,
     )
     if saved.status_code not in (200, 201):
-        # Best-effort cleanup prevents an unreferenced private object.
-        requests.delete(
-            f"{url}/storage/v1/object/{BUCKET}/{object_path}",
-            headers=_headers(key), timeout=10,
-        )
         raise HTTPException(503, "Evidence reference could not be recorded")
     rows = saved.json()
     return {
@@ -195,7 +240,7 @@ async def upload_driver_evidence(
         "object_path": object_path,
         "check_type": check_type,
         "check_status": "pending" if check_type else None,
-        "message": "Document securely stored and queued for review",
+        "linked": True,
     }
 
 
