@@ -1,0 +1,6 @@
+{
+  "schema_version": "1.0",
+  "purpose": "Human-labelled audio benchmark. Add one row per recording after consent and independent native-speaker transcription review.",
+  "note": "Empty by design. No language accuracy claim can be made until real labelled audio is collected.",
+  "cases": []
+}
