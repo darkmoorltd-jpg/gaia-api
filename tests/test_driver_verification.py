@@ -106,7 +106,9 @@ class DriverLicenseVerificationTests(unittest.TestCase):
             )
         self.assertEqual(ctx.exception.status_code, 401)
 
-    def test_impossible_date_is_rejected(self):
+    @patch("app.routers.driver_verification.verify_supabase_token")
+    def test_impossible_date_is_rejected(self, verify_token):
+        verify_token.return_value = {"sub": "user-1"}
         with self.assertRaises(HTTPException) as ctx:
             asyncio.run(
                 verify_driver_license(
