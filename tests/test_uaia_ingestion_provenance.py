@@ -50,7 +50,7 @@ class TrustedIngestionProvenanceTests(unittest.TestCase):
     def test_canonical_valid_fingerprint_is_preserved(self):
         import hashlib
         provider, model_id, artifact, config = "plantnet", "plantnet-v2", "a" * 64, "config-v1"
-        canonical = "\\n".join((provider, model_id, artifact, config))
+        canonical = "\n".join((provider, model_id, artifact, config))
         provenance = {
             "status": "verified",
             "provider": provider,
