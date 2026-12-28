@@ -51,7 +51,7 @@ def attest_knowledge_snapshot(
         "status": "verified",
         "source": source,
         "query_context": dict(query_context),
-        "record_count": len(records) if isinstance(records, (list, dict)) else None,
+        "record_count": record_count if record_count is not None else (len(records) if isinstance(records, (list, dict)) else None),
         "snapshot_sha256": "sha256:" + digest,
         "serialization": "exact UTF-8 runtime prompt bytes" if isinstance(records, str) else "GAIA canonical JSON",
         "limitations": [
