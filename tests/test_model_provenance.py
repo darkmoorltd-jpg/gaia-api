@@ -35,6 +35,9 @@ class ModelProvenanceTests(unittest.TestCase):
         self.assertEqual(first["fingerprint"], second["fingerprint"])
         self.assertNotEqual(first["fingerprint"], different["fingerprint"])
         self.assertEqual(first["api_build_sha"], "b" * 40)
+        tampered = dict(first)
+        tampered["fingerprint"] = "sha256:" + "f" * 64
+        self.assertFalse(provenance_is_verified(tampered))
 
     def test_malformed_digest_and_missing_config_never_verify(self):
         cases = [
