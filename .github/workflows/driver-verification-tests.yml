@@ -12,6 +12,7 @@ on:
   pull_request:
     paths:
       - "app/routers/driver_verification.py"
+      - "app/routers/driver_due_diligence.py"
       - "app/services/auth.py"
       - "tests/test_driver_verification.py"
       - ".github/workflows/driver-verification-tests.yml"
