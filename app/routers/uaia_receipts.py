@@ -1,0 +1,110 @@
+"""Trusted UAIA inference receipt ingestion.
+
+Only this API route writes verified specialist observations. The client submits
+the exact signed inference result; it cannot choose the owner, case, evidence,
+specialist identity or model provenance independently.
+"""
+import os
+import requests
+from fastapi import APIRouter, Header, HTTPException
+from pydantic import BaseModel, Field
+from typing import Any, Dict
+
+from app.services.auth import verify_supabase_token
+from app.services.inference_receipts import verify_receipt
+
+router = APIRouter(prefix="/uaia", tags=["UAIA trusted ingestion"])
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://pxvtvuwlpzwlkdoxjrep.supabase.co")
+SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
+HEADERS = {"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY,
+           "Content-Type": "application/json", "Prefer": "return=representation"}
+
+
+class InferenceIngest(BaseModel):
+    receipt: str = Field(min_length=20, max_length=4096)
+    result: Dict[str, Any]
+
+
+def _get_case_and_evidence(case_id: str, evidence_id: str, user_id: str) -> None:
+    if not SERVICE_KEY:
+        raise HTTPException(503, "Trusted ingestion is not configured")
+    case = requests.get(SUPABASE_URL + "/rest/v1/gaia_field_cases",
+        headers=HEADERS, params={"id": "eq." + case_id, "owner_user_id": "eq." + user_id,
+        "select": "id,status", "limit": "1"}, timeout=8)
+    if case.status_code != 200 or not case.json() or case.json()[0].get("status") != "capturing":
+        raise HTTPException(404, "Active field case not found for this account")
+    evidence = requests.get(SUPABASE_URL + "/rest/v1/gaia_field_evidence",
+        headers=HEADERS, params={"id": "eq." + evidence_id, "case_id": "eq." + case_id,
+        "owner_user_id": "eq." + user_id, "select": "id", "limit": "1"}, timeout=8)
+    if evidence.status_code != 200 or not evidence.json():
+        raise HTTPException(404, "Evidence does not belong to this field case")
+
+
+@router.post("/observations/ingest")
+def ingest_signed_observation(payload: InferenceIngest, authorization: str = Header(None)):
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Missing Bearer token")
+    try:
+        user = verify_supabase_token(authorization.split(" ", 1)[1])
+        user_id = user["sub"]
+        claims = verify_receipt(payload.receipt, user_id=user_id, result=payload.result)
+    except ValueError as exc:
+        raise HTTPException(401, str(exc))
+    except Exception:
+        raise HTTPException(401, "Invalid authentication token")
+
+    case_id, evidence_id = claims.get("case_id"), claims.get("evidence_id")
+    specialist = claims.get("specialist_id")
+    allowed = {"CropID": ("crop", "/identify-crop"), "WeedID": ("weed", "/weed/diagnose")}
+    if specialist not in allowed:
+        raise HTTPException(422, "Unsupported specialist receipt")
+    domain, _ = allowed[specialist]
+    _get_case_and_evidence(case_id, evidence_id, user_id)
+
+    result = payload.result
+    provenance = result.get("model_provenance") if isinstance(result.get("model_provenance"), dict) else {}
+    verified = provenance.get("status") == "verified" and isinstance(provenance.get("fingerprint"), str)
+    fingerprint = provenance.get("fingerprint") if verified else None
+    if specialist == "CropID":
+        suggestions = result.get("suggestions") if isinstance(result.get("suggestions"), list) else []
+        predictions = [{
+            "label": item.get("common_name") or item.get("scientific_name") or "Unknown",
+            "scientificName": item.get("scientific_name"), "taxonId": item.get("crop_key"),
+            "confidence": max(0.0, min(1.0, float(item.get("score") or 0))),
+        } for item in suggestions[:5] if isinstance(item, dict)]
+        status = "identified" if result.get("ok") is True and result.get("is_plant") is True and result.get("confidence_level") == "high" and predictions else ("candidate" if predictions else "insufficient_evidence")
+    else:
+        label = result.get("common_name") or result.get("weed_name") or result.get("top_species_label") or result.get("scientific_name")
+        predictions = []
+        if isinstance(label, str) and label.strip():
+            try: confidence = max(0.0, min(1.0, float(result.get("confidence") or 0) / 100))
+            except (TypeError, ValueError): confidence = 0.0
+            predictions.append({"label": label.strip(), "scientificName": result.get("scientific_name"),
+                                "taxonId": result.get("top_species_id"), "confidence": confidence})
+        for item in (result.get("alternatives") or [])[:5]:
+            if isinstance(item, dict) and item.get("label"):
+                try: confidence = max(0.0, min(1.0, float(item.get("confidence") or 0) / 100))
+                except (TypeError, ValueError): confidence = 0.0
+                predictions.append({"label": str(item["label"]), "taxonId": item.get("species_id"), "confidence": confidence})
+        status = "identified" if result.get("identification_status") == "confident" and predictions else ("not_detected" if result.get("identification_status") == "no_weed_detected" else ("candidate" if predictions else "insufficient_evidence"))
+
+    row = {
+        "case_id": case_id, "owner_user_id": user_id, "domain": domain,
+        "specialist_id": specialist, "specialist_version": fingerprint,
+        "model_provenance": provenance, "status": status, "predictions": predictions,
+        "evidence_ids": [evidence_id], "confirmation": "specialist_model_candidate",
+        "observed_at": "now()",
+    }
+    # Consume receipt ID before insertion. A unique primary key makes replay fail closed.
+    replay = requests.post(SUPABASE_URL + "/rest/v1/gaia_inference_receipts",
+        headers=HEADERS, json={"receipt_id": claims["jti"], "user_id": user_id,
+        "case_id": case_id, "evidence_id": evidence_id, "specialist_id": specialist,
+        "expires_at": __import__("datetime").datetime.fromtimestamp(claims["exp"], __import__("datetime").timezone.utc).isoformat()},
+        timeout=8)
+    if replay.status_code not in (200, 201):
+        raise HTTPException(409, "Inference receipt has already been consumed or could not be registered")
+    saved = requests.post(SUPABASE_URL + "/rest/v1/gaia_specialist_observations",
+        headers=HEADERS, json=row, timeout=10)
+    if saved.status_code not in (200, 201) or not saved.json():
+        raise HTTPException(502, "Trusted observation write failed; issue a fresh inference receipt")
+    return {"ok": True, "observation": saved.json()[0]}
