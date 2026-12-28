@@ -48,7 +48,8 @@ def build_release_manifest(
             "provider": model_provenance.get("provider"),
             "model_id": model_provenance.get("model_id"),
             "artifact_sha256": model_provenance.get("artifact_sha256") if model_ok else None,
-            "model_fingerprint": model_provenance.get("fingerprint") if model_ok else None,\n            "config_version": model_provenance.get("config_version") if model_ok else None,
+            "model_fingerprint": model_provenance.get("fingerprint") if model_ok else None,
+            "config_version": model_provenance.get("config_version") if model_ok else None,
         },
         [] if model_ok else ["Immutable model artifact identity is not verified."],
     )
@@ -145,7 +146,7 @@ def release_manifest_is_valid(value: Any) -> bool:
                     and isinstance(model_id, str) and bool(model_id)):
                 return False
             expected_model = "sha256:" + hashlib.sha256(
-                "\\n".join((provider, model_id, digest, config_version)).encode("utf-8")
+                "\n".join((provider, model_id, digest, config_version)).encode("utf-8")
             ).hexdigest()
             if fingerprint != expected_model:
                 return False
