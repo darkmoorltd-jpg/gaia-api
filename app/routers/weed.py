@@ -6,6 +6,7 @@ from PIL import Image, ImageFilter
 import numpy as np
 
 from app.services.auth import verify_supabase_token
+from app.services.model_provenance import model_provenance
 
 router = APIRouter()
 
@@ -769,6 +770,7 @@ async def weed_diagnose(
         "recommendations_saved": rec_count,
         "rag_species_count": len(rag_bundle) if isinstance(rag_bundle, list) else 0,
         "processing_ms": elapsed,
+        "model_provenance": model_provenance("gaia-weed-composite", "plantnet-v2+deepseek-chat", "GAIA_MODEL_ARTIFACT_SHA256_WEED_COMPOSITE", "GAIA_MODEL_CONFIG_VERSION_WEED_COMPOSITE"),
         "identification_note": (
             "GAIA matched this species to its weed knowledge base."
             if top_species_id else
