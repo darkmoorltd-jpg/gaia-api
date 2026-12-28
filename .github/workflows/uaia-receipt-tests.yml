@@ -16,6 +16,13 @@ on:
     branches: [main]
     paths:
       - "app/services/inference_receipts.py"
+      - "app/services/knowledge_snapshot.py"
+      - "app/routers/uaia_receipts.py"
+      - "app/routers/weed.py"
+      - "tests/test_inference_receipts.py"
+      - "tests/test_uaia_ingestion_provenance.py"
+      - "tests/test_knowledge_snapshot.py"
+      - ".github/workflows/uaia-receipt-tests.yml"
       - "app/routers/uaia_receipts.py"
       - "app/main.py"
       - "app/routers/weed.py"
