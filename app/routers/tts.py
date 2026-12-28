@@ -157,7 +157,7 @@ def _mp3_to_pcm16le(mp3: bytes, sample_rate: int = 24000) -> bytes:
             converted = resampler.resample(frame)
             if converted:
                 for item in converted:
-                    chunks.append(bytes(item.planes[0]))
+                    chunks.append(bytes(item.planes[0])[:item.samples * 2])
         tail = resampler.resample(None)
         if tail:
             for item in tail:
