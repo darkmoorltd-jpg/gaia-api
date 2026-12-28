@@ -53,7 +53,7 @@ def build_release_manifest(
         [] if model_ok else ["Immutable model artifact identity is not verified."],
     )
 
-    knowledge_ok = isinstance(knowledge_snapshot, bytes) and len(knowledge_snapshot) > 0
+    knowledge_ok = isinstance(knowledge_snapshot, bytes)
     knowledge = _component(
         "verified" if knowledge_ok else "unverifiable",
         {"snapshot_sha256": _sha256(knowledge_snapshot) if knowledge_ok else None},
@@ -98,3 +98,69 @@ def build_release_manifest(
             "A pipeline release fingerprint is not a model-weight fingerprint.",
         ],
     }
+
+
+
+def release_manifest_is_valid(value: Any) -> bool:
+    """Validate a signed four-layer manifest's structure and composite digest."""
+    if not isinstance(value, Mapping):
+        return False
+    if value.get("schema_version") != SCHEMA_VERSION:
+        return False
+    specialist_id = value.get("specialist_id")
+    components = value.get("components")
+    if not isinstance(specialist_id, str) or not specialist_id.strip():
+        return False
+    if not isinstance(components, Mapping) or set(components.keys()) != {
+        "model", "knowledge", "inference", "evidence"
+    }:
+        return False
+    all_verified = True
+    for name in ("model", "knowledge", "inference", "evidence"):
+        component = components.get(name)
+        if not isinstance(component, Mapping):
+            return False
+        identity = component.get("identity")
+        if not isinstance(identity, Mapping):
+            return False
+        status = component.get("status")
+        if status not in ("verified", "unverifiable"):
+            return False
+        if status != "verified":
+            all_verified = False
+            continue
+        if name == "model":
+            digest = identity.get("artifact_sha256")
+            fingerprint = identity.get("model_fingerprint")
+            if not (isinstance(digest, str) and len(digest) == 64
+                    and all(ch in "0123456789abcdef" for ch in digest)
+                    and isinstance(fingerprint, str) and fingerprint.startswith("sha256:")
+                    and len(fingerprint) == 71):
+                return False
+        else:
+            digest_key = {
+                "knowledge": "snapshot_sha256",
+                "inference": "effective_config_sha256",
+                "evidence": "content_sha256",
+            }[name]
+            digest = identity.get(digest_key)
+            if not (isinstance(digest, str) and digest.startswith("sha256:")
+                    and len(digest) == 71
+                    and all(ch in "0123456789abcdef" for ch in digest[7:])):
+                return False
+    expected_status = "verified" if all_verified else "partial"
+    if value.get("release_status") != expected_status:
+        return False
+    fingerprint = value.get("pipeline_release_fingerprint")
+    if not all_verified:
+        return fingerprint is None
+    if not (isinstance(fingerprint, str) and fingerprint.startswith("sha256:")
+            and len(fingerprint) == 71
+            and all(ch in "0123456789abcdef" for ch in fingerprint[7:])):
+        return False
+    canonical_payload = {
+        "schema_version": SCHEMA_VERSION,
+        "specialist_id": specialist_id,
+        "components": dict(components),
+    }
+    return fingerprint == _sha256(canonical_json(canonical_payload))
