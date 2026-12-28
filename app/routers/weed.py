@@ -811,6 +811,11 @@ async def weed_diagnose(
     system_prompt, user_prompt = build_weed_reasoning_prompts(
         plantnet_raw or {}, rag_bundle, crop_species, region_code, growth_stage, rag_context
     )
+    weed_model_provenance = model_provenance(
+        "gaia-weed-composite", "plantnet-v2+deepseek-chat",
+        "GAIA_MODEL_ARTIFACT_SHA256_WEED_COMPOSITE",
+        "GAIA_MODEL_CONFIG_VERSION_WEED_COMPOSITE",
+    )
 
     response_payload = {
         "ok": True,
@@ -839,14 +844,10 @@ async def weed_diagnose(
         "rag_species_count": len(rag_bundle) if isinstance(rag_bundle, list) else 0,
         "knowledge_provenance": knowledge_provenance,
         "processing_ms": elapsed,
-        "model_provenance": model_provenance("gaia-weed-composite", "plantnet-v2+deepseek-chat", "GAIA_MODEL_ARTIFACT_SHA256_WEED_COMPOSITE", "GAIA_MODEL_CONFIG_VERSION_WEED_COMPOSITE"),
+        "model_provenance": weed_model_provenance,
         "release_manifest": build_release_manifest(
             specialist_id="WeedID",
-            model_provenance=model_provenance(
-                "gaia-weed-composite", "plantnet-v2+deepseek-chat",
-                "GAIA_MODEL_ARTIFACT_SHA256_WEED_COMPOSITE",
-                "GAIA_MODEL_CONFIG_VERSION_WEED_COMPOSITE",
-            ),
+            model_provenance=weed_model_provenance,
             knowledge_snapshot=rag_context.encode("utf-8") if rag_retrieval_succeeded else None,
             inference_config={
                 "pipeline": "plantnet-candidates-to-weedid-rag-to-deepseek-v1",
