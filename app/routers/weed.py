@@ -232,9 +232,15 @@ def get_crop_species_by_id(crop_species_id: str) -> Optional[dict]:
 # ═══════════════════════════════════════════════════════════════
 # DeepSeek
 # ═══════════════════════════════════════════════════════════════
+def serialize_rag_context(rag_bundle: list) -> str:
+    """Return the exact bounded knowledge context embedded in the model prompt."""
+    return json.dumps(rag_bundle, indent=2)[:14000]
+
+
 def deepseek_reason(plantnet_raw: dict, rag_bundle: list,
                     crop_species: Optional[dict], region_code: Optional[str],
-                    growth_stage: Optional[str]) -> Optional[dict]:
+                    growth_stage: Optional[str],
+                    rag_context: Optional[str] = None) -> Optional[dict]:
     api_key = os.environ.get("DEEPSEEK_API_KEY")
     if not api_key:
         return None
@@ -265,7 +271,7 @@ Pl@ntNet candidates (ranked):
 {json.dumps(pn_summary, indent=2)}
 
 WeedID Brain knowledge bundle (authoritative):
-{json.dumps(rag_bundle, indent=2)[:14000]}
+{rag_context if rag_context is not None else serialize_rag_context(rag_bundle)}
 
 REGIONAL PRIOR INTERPRETATION (critical):
 Each species in the bundle may have a "regional_prior" field.
@@ -630,6 +636,7 @@ async def weed_diagnose(
     rag_bundle, rag_retrieval_succeeded = get_rag_bundle_with_status(
         crop_label, region_code, candidate_ids, max_species=5
     )
+    rag_context = serialize_rag_context(rag_bundle)
     knowledge_provenance = attest_knowledge_snapshot(
         source="supabase.rpc:weedid_rag_context",
         query_context={
@@ -638,8 +645,9 @@ async def weed_diagnose(
             "candidate_species_ids": candidate_ids,
             "max_species": 5,
         },
-        records=rag_bundle,
+        records=rag_context,
         retrieval_succeeded=rag_retrieval_succeeded,
+        record_count=len(rag_bundle),
     )
 
     # ── DeepSeek reasoning ──
@@ -649,6 +657,7 @@ async def weed_diagnose(
         crop_species=crop_species,
         region_code=region_code,
         growth_stage=growth_stage,
+        rag_context=rag_context,
     ) or {}
 
     elapsed = int((time.time() - t0) * 1000)
