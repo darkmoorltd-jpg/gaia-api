@@ -105,7 +105,10 @@ async def _synth_gtts(text: str, code: str) -> bytes | None:
         from gtts import gTTS
         import io
         lang_map = {"fr": "fr", "sw": "sw", "en": "en"}
-        lang = lang_map.get(code, "en")
+        # Never silently read Yoruba, Igbo or Hausa text using an English voice.
+        lang = lang_map.get(code)
+        if not lang:
+            return None
         def _do():
             buf = io.BytesIO()
             gTTS(text=text[:2000], lang=lang, slow=False).write_to_fp(buf)
@@ -123,7 +126,8 @@ async def _synth(text: str, language: str) -> bytes:
     text = (text or "").strip()
     if not text:
         raise HTTPException(status_code=400, detail="text required")
-    code = (language or "en").lower()[:2]
+    raw_code = (language or "en").strip().lower()
+    code = "pcm" if raw_code.startswith("pcm") else raw_code.split("-")[0]
 
     audio = await _synth_yarn(text, code)
     if audio:
