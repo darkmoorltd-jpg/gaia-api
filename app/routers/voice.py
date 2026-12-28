@@ -17,6 +17,10 @@ async def speech_to_text(
         raise HTTPException(500, "GROQ_API_KEY not configured")
 
     contents = await audio.read()
+    if not contents:
+        raise HTTPException(400, "Empty audio upload")
+    if len(contents) > 20 * 1024 * 1024:
+        raise HTTPException(413, "Audio exceeds 20 MB limit")
 
     files = {
         "file": ("audio.m4a", contents, "audio/m4a"),
@@ -32,7 +36,7 @@ async def speech_to_text(
         data["language"] = language_hint
     headers = {"Authorization": "Bearer " + GROQ_KEY}
 
-    async with httpx.AsyncClient(timeout=60) as client:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(35.0, connect=8.0)) as client:
         r = await client.post(
             "https://api.groq.com/openai/v1/audio/transcriptions",
             headers=headers, files=files, data=data,
