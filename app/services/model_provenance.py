@@ -77,6 +77,6 @@ def provenance_is_verified(value: Dict[str, Any]) -> bool:
         and value.get("fingerprint_algorithm") == "sha256-canonical-lines-v1"
     ):
         return False
-    canonical = "\\n".join((provider, model_id, artifact, config_version))
+    canonical = "\n".join((provider, model_id, artifact, config_version))
     expected = "sha256:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     return fingerprint == expected
