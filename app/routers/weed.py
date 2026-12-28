@@ -7,9 +7,8 @@ import numpy as np
 
 from app.services.auth import verify_supabase_token
 from app.services.model_provenance import model_provenance
-from app.services.inference_receipts import issue_receipt, canonical_result_json
+from app.services.inference_receipts import issue_receipt, canonical_result_json, canonical_json
 from app.services.knowledge_snapshot import attest_knowledge_snapshot
-from app.services.inference_receipts import canonical_json
 from app.services.release_manifest import build_release_manifest
 from app.services.evidence_binding import load_bound_evidence_bytes, EvidenceBindingError
 
