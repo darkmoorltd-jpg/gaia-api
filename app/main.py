@@ -19,6 +19,8 @@ from app.schemas.diagnosis import DiagnosisResponse, PredictionItem
 from app.services.model_provenance import model_provenance
 from app.services.inference_receipts import issue_receipt, canonical_result_json, signing_key_status
 from app.services.knowledge_snapshot import attest_knowledge_snapshot
+from app.services.inference_receipts import canonical_json
+from app.services.release_manifest import build_release_manifest
 from app.routers.uaia_receipts import router as uaia_receipts_router
 
 # ---- routers (unchanged) ----
@@ -408,7 +410,16 @@ def result_without_receipt(result):
     return {k: v for k, v in result.items() if k not in ("inference_receipt", "inference_result_canonical")}
 
 
-def _issue_crop_receipt(result, user_id, case_id, evidence_id):
+def _issue_crop_receipt(result, user_id, case_id, evidence_id, *,
+                        evidence_bytes=None, knowledge_snapshot=None,
+                        inference_config=None):
+    result["release_manifest"] = build_release_manifest(
+        specialist_id="CropID",
+        model_provenance=result.get("model_provenance") or {},
+        knowledge_snapshot=knowledge_snapshot,
+        inference_config=inference_config,
+        evidence_bytes=evidence_bytes,
+    )
     if not case_id or not evidence_id:
         return result
     canonical = canonical_result_json(result)
@@ -448,11 +459,31 @@ async def identify_crop(
 
     pn = plantnet_identify(contents, organ=organ)
     if pn is None:
-        return _issue_crop_receipt({"ok": False, "is_plant": False, "reason": "identify_service_failed", "message": "Could not reach species ID service.", "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET")}, authenticated_user["sub"], case_id, evidence_id)
+        return _issue_crop_receipt({"ok": False, "is_plant": False, "reason": "identify_service_failed", "message": "Could not reach species ID service.", "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET")}, authenticated_user["sub"], case_id, evidence_id,
+            evidence_bytes=contents, inference_config={
+        "provider": "plantnet",
+        "model_id": "plantnet-v2",
+        "endpoint": "identify/all",
+        "organ": organ,
+        "requested_candidates": 5,
+        "crop_mapping_policy": "top-ranked-only-threshold-0.65-v1",
+        "knowledge_resolution": "gaia_resolve_taxon_then_kb_crops-v1",
+        "image_transport": "original-upload-bytes"
+    })
 
     results = pn.get("results") or []
     if not results:
-        return _issue_crop_receipt({"ok": False, "is_plant": False, "reason": "not_a_plant", "message": "No plant detected.", "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET")}, authenticated_user["sub"], case_id, evidence_id)
+        return _issue_crop_receipt({"ok": False, "is_plant": False, "reason": "not_a_plant", "message": "No plant detected.", "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET")}, authenticated_user["sub"], case_id, evidence_id,
+            evidence_bytes=contents, inference_config={
+        "provider": "plantnet",
+        "model_id": "plantnet-v2",
+        "endpoint": "identify/all",
+        "organ": organ,
+        "requested_candidates": 5,
+        "crop_mapping_policy": "top-ranked-only-threshold-0.65-v1",
+        "knowledge_resolution": "gaia_resolve_taxon_then_kb_crops-v1",
+        "image_transport": "original-upload-bytes"
+    })
 
     suggestions = []
     knowledge_records = []
@@ -541,12 +572,45 @@ async def identify_crop(
     # a lower-ranked candidate merely because it exists in the crop catalogue.
     top_supported = suggestions[0] if suggestions and suggestions[0]["supported"] else None
     if top_supported and top_supported["score"] >= 0.65:
-        return _issue_crop_receipt({"ok": True, "is_plant": True, "confidence_level": "high", "detected_crop_key": top_supported["crop_key"], "detected_crop_scientific": top_supported["scientific_name"], "detected_crop_score": top_supported["score"], "suggestions": suggestions, "knowledge_provenance": knowledge_provenance, "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET")}, authenticated_user["sub"], case_id, evidence_id)
+        return _issue_crop_receipt({"ok": True, "is_plant": True, "confidence_level": "high", "detected_crop_key": top_supported["crop_key"], "detected_crop_scientific": top_supported["scientific_name"], "detected_crop_score": top_supported["score"], "suggestions": suggestions, "knowledge_provenance": knowledge_provenance, "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET")}, authenticated_user["sub"], case_id, evidence_id, evidence_bytes=contents,
+            knowledge_snapshot=canonical_json(knowledge_records) if knowledge_retrieval_succeeded else None,
+            inference_config={
+        "provider": "plantnet",
+        "model_id": "plantnet-v2",
+        "endpoint": "identify/all",
+        "organ": organ,
+        "requested_candidates": 5,
+        "crop_mapping_policy": "top-ranked-only-threshold-0.65-v1",
+        "knowledge_resolution": "gaia_resolve_taxon_then_kb_crops-v1",
+        "image_transport": "original-upload-bytes"
+    })
     elif top_supported:
-        return _issue_crop_receipt({"ok": True, "is_plant": True, "confidence_level": "medium", "detected_crop_key": top_supported["crop_key"], "detected_crop_scientific": top_supported["scientific_name"], "detected_crop_score": top_supported["score"], "message": "Possible match — please confirm", "suggestions": suggestions, "knowledge_provenance": knowledge_provenance, "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET")}, authenticated_user["sub"], case_id, evidence_id)
+        return _issue_crop_receipt({"ok": True, "is_plant": True, "confidence_level": "medium", "detected_crop_key": top_supported["crop_key"], "detected_crop_scientific": top_supported["scientific_name"], "detected_crop_score": top_supported["score"], "message": "Possible match — please confirm", "suggestions": suggestions, "knowledge_provenance": knowledge_provenance, "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET")}, authenticated_user["sub"], case_id, evidence_id, evidence_bytes=contents,
+            knowledge_snapshot=canonical_json(knowledge_records) if knowledge_retrieval_succeeded else None,
+            inference_config={
+        "provider": "plantnet",
+        "model_id": "plantnet-v2",
+        "endpoint": "identify/all",
+        "organ": organ,
+        "requested_candidates": 5,
+        "crop_mapping_policy": "top-ranked-only-threshold-0.65-v1",
+        "knowledge_resolution": "gaia_resolve_taxon_then_kb_crops-v1",
+        "image_transport": "original-upload-bytes"
+    })
     else:
         top_name = suggestions[0]["scientific_name"] if suggestions else "unknown plant"
-        return _issue_crop_receipt({"ok": True, "is_plant": True, "confidence_level": "low", "detected_crop_key": None, "message": "Looks like " + top_name + " — not in supported crops.", "suggestions": suggestions, "knowledge_provenance": knowledge_provenance, "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET")}, authenticated_user["sub"], case_id, evidence_id)
+        return _issue_crop_receipt({"ok": True, "is_plant": True, "confidence_level": "low", "detected_crop_key": None, "message": "Looks like " + top_name + " — not in supported crops.", "suggestions": suggestions, "knowledge_provenance": knowledge_provenance, "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET")}, authenticated_user["sub"], case_id, evidence_id, evidence_bytes=contents,
+            knowledge_snapshot=canonical_json(knowledge_records) if knowledge_retrieval_succeeded else None,
+            inference_config={
+        "provider": "plantnet",
+        "model_id": "plantnet-v2",
+        "endpoint": "identify/all",
+        "organ": organ,
+        "requested_candidates": 5,
+        "crop_mapping_policy": "top-ranked-only-threshold-0.65-v1",
+        "knowledge_resolution": "gaia_resolve_taxon_then_kb_crops-v1",
+        "image_transport": "original-upload-bytes"
+    })
 
 
 # ============================================================
