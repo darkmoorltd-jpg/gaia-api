@@ -407,10 +407,16 @@ def result_without_receipt(result):
 
 
 def _issue_crop_receipt(result, user_id, case_id, evidence_id):
+    if not case_id or not evidence_id:
+        return result
     canonical = canonical_result_json(result)
     result["inference_result_canonical"] = canonical
-    result["inference_receipt"] = issue_receipt(user_id=user_id, case_id=case_id,
-        evidence_id=evidence_id, specialist_id="CropID", result=result_without_receipt(result))
+    try:
+        result["inference_receipt"] = issue_receipt(user_id=user_id, case_id=case_id,
+            evidence_id=evidence_id, specialist_id="CropID", result=result_without_receipt(result))
+    except RuntimeError:
+        result.pop("inference_result_canonical", None)
+        result["inference_receipt_status"] = "unavailable"
     return result
 
 
@@ -418,8 +424,8 @@ def _issue_crop_receipt(result, user_id, case_id, evidence_id):
 async def identify_crop(
     image: UploadFile = File(...),
     organ: str = Form("auto"),
-    case_id: str = Form(...),
-    evidence_id: str = Form(...),
+    case_id: Optional[str] = Form(None),
+    evidence_id: Optional[str] = Form(None),
     authorization: str = Header(None),
 ):
     if not authorization or not authorization.startswith("Bearer "):
