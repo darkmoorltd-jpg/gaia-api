@@ -97,16 +97,22 @@ def ingest_signed_observation(payload: InferenceIngest, authorization: str = Hea
         "evidence_ids": [evidence_id], "confirmation": "specialist_model_candidate",
         "observed_at": "now()",
     }
-    # Consume receipt ID before insertion. A unique primary key makes replay fail closed.
-    replay = requests.post(SUPABASE_URL + "/rest/v1/gaia_inference_receipts",
-        headers=HEADERS, json={"receipt_id": claims["jti"], "user_id": user_id,
-        "case_id": case_id, "evidence_id": evidence_id, "specialist_id": specialist,
-        "expires_at": __import__("datetime").datetime.fromtimestamp(claims["exp"], __import__("datetime").timezone.utc).isoformat()},
-        timeout=8)
-    if replay.status_code not in (200, 201):
-        raise HTTPException(409, "Inference receipt has already been consumed or could not be registered")
-    saved = requests.post(SUPABASE_URL + "/rest/v1/gaia_specialist_observations",
-        headers=HEADERS, json=row, timeout=10)
+    rpc_payload = {
+        "p_receipt_id": claims["jti"],
+        "p_user_id": user_id,
+        "p_case_id": case_id,
+        "p_evidence_id": evidence_id,
+        "p_specialist_id": specialist,
+        "p_expires_at": __import__("datetime").datetime.fromtimestamp(
+            claims["exp"], __import__("datetime").timezone.utc
+        ).isoformat(),
+        "p_observation": row,
+    }
+    saved = requests.post(
+        SUPABASE_URL + "/rest/v1/rpc/uaia_ingest_signed_specialist_observation",
+        headers=HEADERS, json=rpc_payload, timeout=10,
+    )
     if saved.status_code not in (200, 201) or not saved.json():
-        raise HTTPException(502, "Trusted observation write failed; issue a fresh inference receipt")
-    return {"ok": True, "observation": saved.json()[0]}
+        raise HTTPException(409, "Trusted atomic ingestion failed; the receipt may already be consumed")
+    observation = saved.json()
+    return {"ok": True, "observation": observation}
