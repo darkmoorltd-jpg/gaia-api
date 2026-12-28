@@ -47,7 +47,8 @@ Do not populate artifact digests with invented values, endpoint aliases, provide
 - `model_provenance` JSONB stores the structured envelope with each immutable observation.
 - Database checks require a matching fingerprint, artifact digest, provider, model ID and config version for verified rows. A pgcrypto digest constraint independently recomputes the fingerprint from the canonical fields. Unverifiable rows must have a NULL `specialist_version`.
 - Existing legacy rows retain `model_provenance = {}` and their old aliases for audit/history; they are not admitted to strict trends.
-- Append-only observation semantics continue to prevent later provenance edits.\n- The database write-guard now permits only CropID/crop and WeedID/weed observation pairs. PestID and SoilID cannot be persisted from the field-video workflow until dedicated verified endpoints are available.
+- Append-only observation semantics continue to prevent later provenance edits.
+- The database write-guard now permits only CropID/crop and WeedID/weed observation pairs. PestID and SoilID cannot be persisted from the field-video workflow until dedicated verified endpoints are available.
 
 ## Cross-version comparison
 
