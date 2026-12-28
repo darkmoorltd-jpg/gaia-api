@@ -1,0 +1,32 @@
+name: Driver verification tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/routers/driver_verification.py"
+      - "app/services/auth.py"
+      - "tests/test_driver_verification.py"
+      - ".github/workflows/driver-verification-tests.yml"
+  pull_request:
+    paths:
+      - "app/routers/driver_verification.py"
+      - "app/services/auth.py"
+      - "tests/test_driver_verification.py"
+      - ".github/workflows/driver-verification-tests.yml"
+
+jobs:
+  driver-verification:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "fastapi==0.115.0" "pydantic==2.9.2" "requests==2.32.3" "pyjwt[crypto]==2.10.0"
+      - name: Run driver verification regression tests
+        run: python -m unittest tests.test_driver_verification -v
