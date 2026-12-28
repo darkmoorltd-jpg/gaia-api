@@ -7,6 +7,7 @@ import numpy as np
 
 from app.services.auth import verify_supabase_token
 from app.services.model_provenance import model_provenance
+from app.services.inference_receipts import issue_receipt
 
 router = APIRouter()
 
@@ -522,6 +523,8 @@ async def weed_diagnose(
     latitude: Optional[float] = Form(None),
     longitude: Optional[float] = Form(None),
     idempotency_key: Optional[str] = Form(None),
+    case_id: str = Form(...),
+    evidence_id: str = Form(...),
     follow_up_of: Optional[str] = Form(None),
     authorization: str = Header(None),
 ):
@@ -744,7 +747,7 @@ async def weed_diagnose(
     if not top_species_id and identification_status == "confident":
         identification_status = "insufficient_data"
 
-    return {
+    response_payload = {
         "ok": True,
         "scan_id": scan_id,
         "crop_verification_id": crop_verification_id,
@@ -777,3 +780,6 @@ async def weed_diagnose(
             "DarkmoorAI identified a botanical candidate, but GAIA could not confirm it as a crop-specific weed from its current knowledge base. Do not apply a herbicide based on this result."
         ),
     }
+    response_payload["inference_receipt"] = issue_receipt(user_id=user_id, case_id=case_id,
+        evidence_id=evidence_id, specialist_id="WeedID", result={k: v for k, v in response_payload.items() if k != "inference_receipt"})
+    return response_payload
