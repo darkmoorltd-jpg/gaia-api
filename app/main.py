@@ -17,7 +17,7 @@ from app.services.deepseek_vision import run_l5_differential, l5_stats
 from app.services.l4_graphrag import build_candidate_pack
 from app.schemas.diagnosis import DiagnosisResponse, PredictionItem
 from app.services.model_provenance import model_provenance
-from app.services.inference_receipts import issue_receipt, canonical_result_json
+from app.services.inference_receipts import issue_receipt, canonical_result_json, signing_key_status
 from app.routers.uaia_receipts import router as uaia_receipts_router
 
 # ---- routers (unchanged) ----
@@ -304,6 +304,7 @@ async def health():
             "DEEPSEEK_API_KEY": bool(os.environ.get("DEEPSEEK_API_KEY")),
             "PLANTNET_API_KEY": bool(os.environ.get("PLANTNET_API_KEY")),
         },
+        "uaia_receipt_signing": signing_key_status(),
         "l5_stats": l5_stats(),
     }
 
