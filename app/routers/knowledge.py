@@ -212,6 +212,12 @@ async def knowledge_ask(request: Request, authorization: str = Header(None)):
     document_ids = body.get("document_ids") or []
     top_k = int(body.get("top_k") or 8)
     min_similarity = float(body.get("min_similarity") or 0.65)
+    language_codes = {
+        "en": "English", "ha": "Hausa", "yo": "Yoruba", "ig": "Igbo",
+        "pcm": "Nigerian Pidgin", "fr": "French", "sw": "Kiswahili",
+    }
+    requested_language = str(body.get("language") or "en").lower().split("-")[0]
+    response_language = language_codes.get(requested_language, "English")
     t_start = time.time()
 
     try:
@@ -261,7 +267,8 @@ async def knowledge_ask(request: Request, authorization: str = Header(None)):
 
     context_text = "\n\n---\n\n".join(context_blocks)
 
-    system_prompt = """You are GAIA, an expert agricultural advisor answering questions based ONLY on the provided source documents.
+    system_prompt = f"""You are GAIA, an expert agricultural advisor answering questions based ONLY on the provided source documents.
+Respond in {response_language}, using natural conversational language suitable for a local farmer. Do not translate technical names inaccurately.
 
 RULES:
 - Answer strictly using the information from the [SOURCE N] blocks below.
