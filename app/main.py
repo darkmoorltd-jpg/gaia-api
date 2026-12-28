@@ -17,9 +17,8 @@ from app.services.deepseek_vision import run_l5_differential, l5_stats
 from app.services.l4_graphrag import build_candidate_pack
 from app.schemas.diagnosis import DiagnosisResponse, PredictionItem
 from app.services.model_provenance import model_provenance
-from app.services.inference_receipts import issue_receipt, canonical_result_json, signing_key_status
+from app.services.inference_receipts import issue_receipt, canonical_result_json, signing_key_status, canonical_json
 from app.services.knowledge_snapshot import attest_knowledge_snapshot
-from app.services.inference_receipts import canonical_json
 from app.services.release_manifest import build_release_manifest
 from app.services.evidence_binding import load_bound_evidence_bytes, EvidenceBindingError
 from app.routers.uaia_receipts import router as uaia_receipts_router
