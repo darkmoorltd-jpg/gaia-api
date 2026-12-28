@@ -34,12 +34,6 @@ async def verify_driver_license(
     except Exception:
         raise HTTPException(401, "Invalid token")
 
-    secret = os.environ.get("NINJA_SECRET_KEY")
-    if not secret:
-        raise HTTPException(503, "Driver licence verification is not configured")
-
-    driver_id = _driver_id(user.get("sub"))
-
     license_number = re.sub(r"\s+", "", payload.license_number).upper()
     if not re.fullmatch(r"[A-Z0-9/-]{5,40}", license_number):
         raise HTTPException(422, "Enter a valid driver's licence number")
@@ -59,6 +53,11 @@ async def verify_driver_license(
     last_name = payload.last_name.strip()
     if not first_name or not last_name:
         raise HTTPException(422, "First name and last name are required")
+
+    secret = os.environ.get("NINJA_SECRET_KEY")
+    if not secret:
+        raise HTTPException(503, "Driver licence verification is not configured")
+    driver_id = _driver_id(user.get("sub"))
 
     reference = "gaia-driver-" + str(user.get("sub", ""))[:8] + "-" + uuid.uuid4().hex[:16]
     body = {
