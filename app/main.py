@@ -498,13 +498,15 @@ async def identify_crop(
                 "detected_crop_scientific": top_supported["scientific_name"],
                 "detected_crop_score": top_supported["score"],
                 "message": "Possible match — please confirm",
-                "suggestions": suggestions}
+                "suggestions": suggestions,
+                "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET")}
     else:
         top_name = suggestions[0]["scientific_name"] if suggestions else "unknown plant"
         return {"ok": True, "is_plant": True, "confidence_level": "low",
                 "detected_crop_key": None,
                 "message": "Looks like " + top_name + " — not in supported crops.",
-                "suggestions": suggestions}
+                "suggestions": suggestions,
+                "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET")}
 
 
 # ============================================================
