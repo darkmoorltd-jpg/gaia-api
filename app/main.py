@@ -16,6 +16,7 @@ from app.services.scan_service import deduct_scan
 from app.services.deepseek_vision import run_l5_differential, l5_stats
 from app.services.l4_graphrag import build_candidate_pack
 from app.schemas.diagnosis import DiagnosisResponse, PredictionItem
+from app.services.model_provenance import model_provenance
 
 # ---- routers (unchanged) ----
 from app.routers.voice import router as voice_router
@@ -424,13 +425,15 @@ async def identify_crop(
     if pn is None:
         return {"ok": False, "is_plant": False,
                 "reason": "identify_service_failed",
-                "message": "Could not reach species ID service."}
+                "message": "Could not reach species ID service.",
+                "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET") }
 
     results = pn.get("results") or []
     if not results:
         return {"ok": False, "is_plant": False,
                 "reason": "not_a_plant",
-                "message": "No plant detected."}
+                "message": "No plant detected.",
+                "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET") }
 
     suggestions = []
     for r in results[:5]:
@@ -487,7 +490,8 @@ async def identify_crop(
                 "detected_crop_key": top_supported["crop_key"],
                 "detected_crop_scientific": top_supported["scientific_name"],
                 "detected_crop_score": top_supported["score"],
-                "suggestions": suggestions}
+                "suggestions": suggestions,
+                "model_provenance": model_provenance("plantnet", "plantnet-v2", "GAIA_MODEL_ARTIFACT_SHA256_PLANTNET", "GAIA_MODEL_CONFIG_VERSION_PLANTNET")}
     elif top_supported:
         return {"ok": True, "is_plant": True, "confidence_level": "medium",
                 "detected_crop_key": top_supported["crop_key"],
@@ -669,6 +673,7 @@ async def diagnose(
             "processingMs": elapsed,
             "scansRemaining": remaining,
             "recommendations": recommendations,
+            "model_provenance": model_provenance("gaia-composite", f"L4+L5:{effective_crop}", "GAIA_MODEL_ARTIFACT_SHA256_GAIA_COMPOSITE", "GAIA_MODEL_CONFIG_VERSION_GAIA_COMPOSITE"),
         }
         try:
             return DiagnosisResponse(
