@@ -42,3 +42,17 @@ The digest is a per-inference retrieved-context fingerprint, not a global knowle
 ## Remaining work
 
 CropID's actual runtime knowledge path must be traced and instrumented separately. The four-layer pipeline manifest must then consume this attested knowledge snapshot, actual evidence bytes, effective inference configuration, and independently verified model identity. Do not promote a partial manifest to verified.
+
+
+## CropID runtime source identified and instrumented
+
+CropID's `/identify-crop` route uses two Supabase knowledge paths to map botanical candidates into GAIA's crop catalogue:
+
+- `gaia_resolve_taxon` RPC, queried with domain `crop` and the scientific name.
+- `kb_crops` fallback lookup by GBIF taxon ID when the RPC did not return a crop mapping.
+
+The route now captures the actual resolver/fallback records used for each of the top five botanical candidates, together with their query metadata. It hashes that per-inference lookup trace and includes `knowledge_provenance` in every successful plant-identification response branch before CropID receipt signing.
+
+The existing trusted ingestion path stores the attestation in `provider_metadata.knowledge_provenance`. If resolver retrieval fails, the attestation is conservatively marked unverifiable; an empty successful lookup is distinguishable from a failed lookup.
+
+This is a per-inference record of the identity mapping context, not a hash of the entire `kb_crops` table or taxonomic database. The external botanical provider's candidate output remains separate from GAIA's own taxon-resolution knowledge provenance.
