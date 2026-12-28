@@ -122,24 +122,24 @@ async def chat_stream(req: ChatRequest, authorization: str = Header(None)):
                 ) as response:
                     if response.status_code != 200:
                         detail = (await response.aread()).decode("utf-8", "replace")[:300]
-                        yield "event: error\\ndata: " + json.dumps({"error": detail}) + "\\n\\n"
+                        yield "event: error\ndata: " + json.dumps({"error": detail}) + "\n\n"
                         return
                     async for line in response.aiter_lines():
                         if not line or not line.startswith("data:"):
                             continue
                         payload = line[5:].strip()
                         if payload == "[DONE]":
-                            yield "event: done\\ndata: {}\\n\\n"
+                            yield "event: done\ndata: {}\n\n"
                             return
                         try:
                             item = json.loads(payload)
                             delta = item.get("choices", [{}])[0].get("delta", {}).get("content")
                             if delta:
-                                yield "event: token\\ndata: " + json.dumps({"text": delta}, ensure_ascii=False) + "\\n\\n"
+                                yield "event: token\ndata: " + json.dumps({"text": delta}, ensure_ascii=False) + "\n\n"
                         except (ValueError, IndexError, AttributeError):
                             continue
         except Exception:
-            yield "event: error\\ndata: " + json.dumps({"error": "Streaming generation failed"}) + "\\n\\n"
+            yield "event: error\ndata: " + json.dumps({"error": "Streaming generation failed"}) + "\n\n"
 
     return StreamingResponse(events(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache",
