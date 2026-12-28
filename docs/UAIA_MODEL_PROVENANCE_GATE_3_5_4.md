@@ -20,7 +20,7 @@ Inference endpoints now return `model_provenance`:
 - `fingerprint_algorithm`
 - `limitations`
 
-A fingerprint is emitted only when both a valid artifact digest and non-empty configuration version are present. The API build SHA is never substituted for a model artifact digest. An API code deployment alone does not prove that hosted model weights changed or stayed the same.
+A fingerprint is emitted only when the API hashes a server-local artifact file, confirms that its bytes match the declared SHA-256, and has a non-empty configuration version. A digest supplied only as an environment variable is an operator assertion, not verification. The API build SHA is never substituted for a model artifact digest.
 
 ## Endpoints covered
 
@@ -34,11 +34,11 @@ Crop identification success, medium, low and no-result outcomes now carry the sa
 
 The API recognizes the following operator-managed pairs:
 
-- `GAIA_MODEL_ARTIFACT_SHA256_PLANTNET` + `GAIA_MODEL_CONFIG_VERSION_PLANTNET`
-- `GAIA_MODEL_ARTIFACT_SHA256_GAIA_COMPOSITE` + `GAIA_MODEL_CONFIG_VERSION_GAIA_COMPOSITE`
-- `GAIA_MODEL_ARTIFACT_SHA256_WEED_COMPOSITE` + `GAIA_MODEL_CONFIG_VERSION_WEED_COMPOSITE`
+- `GAIA_MODEL_ARTIFACT_SHA256_PLANTNET` + `GAIA_MODEL_ARTIFACT_PATH_PLANTNET` + `GAIA_MODEL_CONFIG_VERSION_PLANTNET`
+- `GAIA_MODEL_ARTIFACT_SHA256_GAIA_COMPOSITE` + `GAIA_MODEL_ARTIFACT_PATH_GAIA_COMPOSITE` + `GAIA_MODEL_CONFIG_VERSION_GAIA_COMPOSITE`
+- `GAIA_MODEL_ARTIFACT_SHA256_WEED_COMPOSITE` + `GAIA_MODEL_ARTIFACT_PATH_WEED_COMPOSITE` + `GAIA_MODEL_CONFIG_VERSION_WEED_COMPOSITE`
 
-Do not populate artifact digests with invented values, endpoint aliases, provider model names, API commit SHAs, or hashes of arbitrary source files. For hosted models, use a provider-issued immutable artifact identity or a controlled release manifest that pins all relevant model IDs, prompts, inference settings and knowledge snapshots. If that cannot be proven, leave the digest unset and accept that strict comparisons are unavailable.
+Do not populate artifact digests with invented values, endpoint aliases, provider model names, API commit SHAs, or hashes of arbitrary source files. The corresponding PATH variable must point to the exact server-local artifact bytes used by inference; the API hashes that file at inference time and compares it with the declared digest. If the provider hosts weights remotely and does not expose verifiable bytes or immutable attestation, do not configure a local path or claim verified model weights. A release-manifest fingerprint is a separate pipeline identity and must not be mislabeled as a model-weight digest.
 
 ## Mobile and database behavior
 
