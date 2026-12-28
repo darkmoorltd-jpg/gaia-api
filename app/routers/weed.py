@@ -9,6 +9,8 @@ from app.services.auth import verify_supabase_token
 from app.services.model_provenance import model_provenance
 from app.services.inference_receipts import issue_receipt, canonical_result_json
 from app.services.knowledge_snapshot import attest_knowledge_snapshot
+from app.services.inference_receipts import canonical_json
+from app.services.release_manifest import build_release_manifest
 
 router = APIRouter()
 
@@ -811,6 +813,41 @@ async def weed_diagnose(
         "knowledge_provenance": knowledge_provenance,
         "processing_ms": elapsed,
         "model_provenance": model_provenance("gaia-weed-composite", "plantnet-v2+deepseek-chat", "GAIA_MODEL_ARTIFACT_SHA256_WEED_COMPOSITE", "GAIA_MODEL_CONFIG_VERSION_WEED_COMPOSITE"),
+        "release_manifest": build_release_manifest(
+            specialist_id="WeedID",
+            model_provenance=model_provenance(
+                "gaia-weed-composite", "plantnet-v2+deepseek-chat",
+                "GAIA_MODEL_ARTIFACT_SHA256_WEED_COMPOSITE",
+                "GAIA_MODEL_CONFIG_VERSION_WEED_COMPOSITE",
+            ),
+            knowledge_snapshot=rag_context.encode("utf-8") if rag_retrieval_succeeded else None,
+            inference_config={
+                "pipeline": "plantnet-candidates-to-weedid-rag-to-deepseek-v1",
+                "plantnet": {"model_id": "plantnet-v2", "organ": "auto", "requested_candidates": 5},
+                "deepseek": {
+                    "model_id": "deepseek-chat",
+                    "temperature": 0.2,
+                    "max_tokens": 2000,
+                    "response_format": "json_object",
+                    "system_prompt": (
+                        "You are an expert agronomist specializing in weed identification in African agriculture. "
+                        "Reason ONLY from the provided knowledge bundle. If evidence is weak or the crop "
+                        "verification is uncertain, respond with identification_status='uncertain' or "
+                        "'insufficient_data'. Never invent species, chemicals, or dosages not present in the bundle."
+                    ),
+                },
+                "prompt_context": {
+                    "crop_scientific_name": crop_label,
+                    "region_code": region_code,
+                    "growth_stage": growth_stage,
+                    "plantnet_candidates": pn_species,
+                    "knowledge_context_sha256": knowledge_provenance.get("snapshot_sha256"),
+                },
+                "quality_gate": {"sharpness_min": 30, "exposure_mean_min": 25, "exposure_mean_max": 235, "min_dimension": 200},
+                "knowledge_serialization": "json-indent-2-truncate-14000-v1",
+            },
+            evidence_bytes=image_bytes,
+        ),
         "identification_note": (
             "GAIA matched this species to its weed knowledge base."
             if top_species_id else
