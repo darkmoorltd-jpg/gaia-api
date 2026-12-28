@@ -15,7 +15,7 @@ The four component records are composed into a deterministic `pipeline_release_f
 
 The `/identify-crop` route now creates a manifest for every response branch:
 
-- Evidence digest is calculated from the original uploaded image bytes.
+- The API fetches the owner-scoped private evidence object from the ledger, then requires byte-for-byte equality with the inference upload before analysis. The evidence digest is calculated from those bound bytes.
 - Knowledge digest uses the exact canonical serialized resolver/fallback trace collected from `gaia_resolve_taxon` and `kb_crops`.
 - Inference configuration records the PlantNet model identifier, endpoint, organ selection, candidate limit, top-ranked-only crop mapping policy and 0.65 auto-mapping threshold, plus original-byte image transport.
 - Model identity uses the existing artifact-byte verification. Hosted PlantNet weights remain unverifiable unless the provider supplies an immutable artifact attestation or the exact artifact bytes are available to the API.
@@ -24,7 +24,7 @@ The `/identify-crop` route now creates a manifest for every response branch:
 
 The `/weed/diagnose` route binds:
 
-- Original uploaded image bytes.
+- The API fetches the owner-scoped private evidence object and requires byte-for-byte equality with the inference upload before analysis. The evidence digest is calculated from those bound bytes.
 - Exact bounded UTF-8 RAG prompt context sent to reasoning, not an unbounded database result or repository manifest.
 - PlantNet candidate configuration and DeepSeek model, temperature, output limit, JSON response mode, system prompt and runtime context.
 - Composite model provenance for the PlantNet + DeepSeek pipeline.
@@ -56,3 +56,7 @@ No database schema change is required because the existing trusted ingestion RPC
 ## Validation
 
 Unit coverage verifies deterministic manifests, component changes, missing layers, empty-but-successful knowledge snapshots, composite digest tampering, model identity requirements, and trusted-ingestion persistence/downgrade behavior.
+
+## Evidence-to-ledger binding
+
+For case-bound CropID and WeedID requests, the API no longer treats a matching evidence UUID as sufficient. It resolves the evidence row by evidence ID, case ID and authenticated owner, requires the private `gaia-field-evidence` bucket, downloads the server-side object with the service role, and compares the exact stored bytes with the inference upload. A mismatch or missing private object fails closed with HTTP 409; no receipt is issued. This prevents an inference over an arbitrary upload from being attributed to a different field-evidence record.
