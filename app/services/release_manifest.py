@@ -135,7 +135,8 @@ def release_manifest_is_valid(value: Any) -> bool:
             if not (isinstance(digest, str) and len(digest) == 64
                     and all(ch in "0123456789abcdef" for ch in digest)
                     and isinstance(fingerprint, str) and fingerprint.startswith("sha256:")
-                    and len(fingerprint) == 71):
+                    and len(fingerprint) == 71
+                    and all(ch in "0123456789abcdef" for ch in fingerprint[7:])):
                 return False
         else:
             digest_key = {
