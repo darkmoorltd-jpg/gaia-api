@@ -30,6 +30,18 @@ def _private_key() -> Ed25519PrivateKey:
     return Ed25519PrivateKey.from_private_bytes(decoded)
 
 
+def signing_key_status() -> Dict[str, Any]:
+    """Return safe readiness metadata without exposing private key material."""
+    configured = bool(os.environ.get("GAIA_UAIA_RECEIPT_PRIVATE_KEY", "").strip())
+    if not configured:
+        return {"configured": False, "valid": False, "algorithm": "Ed25519"}
+    try:
+        _private_key()
+    except Exception:
+        return {"configured": True, "valid": False, "algorithm": "Ed25519"}
+    return {"configured": True, "valid": True, "algorithm": "Ed25519"}
+
+
 def _b64(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).decode().rstrip("=")
 
