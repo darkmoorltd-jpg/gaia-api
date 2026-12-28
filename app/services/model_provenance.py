@@ -61,10 +61,22 @@ def model_provenance(
 
 def provenance_is_verified(value: Dict[str, Any]) -> bool:
     fingerprint = value.get("fingerprint")
-    return (
+    artifact = value.get("artifact_sha256")
+    provider = value.get("provider")
+    model_id = value.get("model_id")
+    config_version = value.get("config_version")
+    if not (
         value.get("status") == "verified"
         and isinstance(fingerprint, str)
         and bool(re.fullmatch(r"sha256:[0-9a-f]{64}", fingerprint))
-        and bool(value.get("artifact_sha256"))
-        and bool(value.get("config_version"))
-    )
+        and isinstance(artifact, str)
+        and bool(_SHA256_RE.fullmatch(artifact))
+        and isinstance(provider, str) and bool(provider)
+        and isinstance(model_id, str) and bool(model_id)
+        and isinstance(config_version, str) and bool(config_version)
+        and value.get("fingerprint_algorithm") == "sha256-canonical-lines-v1"
+    ):
+        return False
+    canonical = "\\n".join((provider, model_id, artifact, config_version))
+    expected = "sha256:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    return fingerprint == expected
