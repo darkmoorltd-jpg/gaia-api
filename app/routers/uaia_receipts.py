@@ -12,6 +12,7 @@ from typing import Any, Dict
 
 from app.services.auth import verify_supabase_token
 from app.services.inference_receipts import verify_receipt
+from app.services.model_provenance import provenance_is_verified
 
 router = APIRouter(prefix="/uaia", tags=["UAIA trusted ingestion"])
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://pxvtvuwlpzwlkdoxjrep.supabase.co")
@@ -64,8 +65,21 @@ def ingest_signed_observation(payload: InferenceIngest, authorization: str = Hea
     domain, _ = allowed[specialist]
     _get_case_and_evidence(case_id, evidence_id, user_id)
 
-    provenance = result.get("model_provenance") if isinstance(result.get("model_provenance"), dict) else {}
-    verified = provenance.get("status") == "verified" and isinstance(provenance.get("fingerprint"), str)
+    supplied_provenance = result.get("model_provenance") if isinstance(result.get("model_provenance"), dict) else {}
+    # Never trust a client-provided status flag. Recompute the canonical fingerprint
+    # from the provider, model, artifact digest and configuration before persisting it.
+    verified = provenance_is_verified(supplied_provenance)
+    provenance = dict(supplied_provenance)
+    if not verified:
+        provenance["status"] = "unverifiable"
+        provenance["fingerprint"] = None
+        provenance["fingerprint_algorithm"] = None
+        limitations = provenance.get("limitations")
+        if not isinstance(limitations, list):
+            limitations = []
+        if "Provenance fingerprint failed server-side verification." not in limitations:
+            limitations.append("Provenance fingerprint failed server-side verification.")
+        provenance["limitations"] = limitations
     fingerprint = provenance.get("fingerprint") if verified else None
     if specialist == "CropID":
         suggestions = result.get("suggestions") if isinstance(result.get("suggestions"), list) else []
