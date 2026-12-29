@@ -17,8 +17,13 @@ on:
     paths:
       - "app/identity/**"
       - "app/routers/identity_orchestration.py"
+      - "app/routers/identity_onboarding.py"
+      - "app/routers/identity_documents.py"
+      - "app/main.py"
       - "tests/test_identity_adapters.py"
       - "tests/test_identity_routing.py"
+      - "tests/test_identity_onboarding.py"
+      - "tests/test_identity_documents.py"
       - ".github/workflows/identity-adapter-tests.yml"
 jobs:
   unit:
