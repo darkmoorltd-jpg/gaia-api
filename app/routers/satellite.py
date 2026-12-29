@@ -87,6 +87,20 @@ def _evalscript(layer: str) -> str:
         function evaluatePixel(s) {{
             let value = {formula};
             if (!isFinite(value)) return [0.15, 0.15, 0.15];
+            if ("{layer}" === "NDWI") {{
+                if (value >= {t1}) return [0.04, 0.28, 0.85];
+                if (value >= {t2}) return [0.05, 0.72, 0.88];
+                if (value >= {t3}) return [0.95, 0.82, 0.18];
+                if (value >= {t4}) return [0.95, 0.42, 0.12];
+                return [0.42, 0.10, 0.24];
+            }}
+            if ("{layer}" === "NDMI" || "{layer}" === "MOISTURE") {{
+                if (value >= {t1}) return [0.08, 0.32, 0.88];
+                if (value >= {t2}) return [0.08, 0.72, 0.88];
+                if (value >= {t3}) return [0.95, 0.82, 0.18];
+                if (value >= {t4}) return [0.95, 0.42, 0.12];
+                return [0.55, 0.08, 0.18];
+            }}
             if (value >= {t1}) return [0.05, 0.72, 0.30];
             if (value >= {t2}) return [0.72, 0.88, 0.18];
             if (value >= {t3}) return [1.0, 0.68, 0.12];
