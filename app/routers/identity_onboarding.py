@@ -6,7 +6,6 @@ numbers, document bytes, biometrics and provider payloads are never accepted.
 from __future__ import annotations
 
 import os
-import re
 from typing import Literal
 from uuid import UUID
 
@@ -61,6 +60,12 @@ async def create_case(body: CreateCase, authorization: str | None = Header(defau
                  "biometric", "face_image", "raw_identifier", "provider_payload"}
     if forbidden.intersection(k.lower() for k in body.payload):
         raise HTTPException(422, "Sensitive identity data must use the approved secure capture workflow")
+    country_codes = {body.residence_country_code}
+    if body.nationality_country_code: country_codes.add(body.nationality_country_code)
+    if body.operating_country_code: country_codes.add(body.operating_country_code)
+    enabled = await _request("GET", "countries", params={"select":"code", "code":"in.(" + ",".join(sorted(country_codes)) + ")", "enabled":"eq.true"})
+    if {row["code"] for row in enabled} != country_codes:
+        raise HTTPException(422, "One or more selected countries are unavailable for onboarding")
     profile = await _request("GET", "user_profiles",
         params={"select":"user_id,role", "user_id":f"eq.{user_id}", "limit":"1"})
     if not profile:
@@ -83,13 +88,18 @@ async def create_case(body: CreateCase, authorization: str | None = Header(defau
         if not comparable:
             raise HTTPException(409, "Idempotency key was already used for a different onboarding request")
         return {"case": case, "idempotent_replay": True}
-    rows = await _request("POST", "identity_onboarding_cases", body={
+    try:
+        rows = await _request("POST", "identity_onboarding_cases", body={
         "user_id": user_id, "subject_role": body.subject_role,
         "residence_country_code": body.residence_country_code,
         "nationality_country_code": body.nationality_country_code,
         "operating_country_code": body.operating_country_code,
         "idempotency_key": body.idempotency_key, "payload": body.payload,
-    })
+        })
+    except HTTPException as exc:
+        if exc.status_code == 409:
+            raise HTTPException(409, "An onboarding request with this idempotency key already exists")
+        raise
     return {"case": rows[0], "idempotent_replay": False}
 
 @router.get("/cases")
