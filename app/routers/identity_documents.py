@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import asyncio
 import hashlib
 from datetime import datetime, timezone
 import os
@@ -125,6 +126,41 @@ async def _clamav_scan(content: bytes) -> tuple[str, str | None]:
                 pass
 
 
+async def _clamav_scan(content: bytes) -> tuple[str, str | None]:
+    """Scan through clamd INSTREAM. Missing/unhealthy scanner never clears a file."""
+    host = os.environ.get("CLAMD_HOST")
+    if not host:
+        return "unavailable", "SCANNER_NOT_CONFIGURED"
+    writer = None
+    try:
+        reader, writer = await asyncio.wait_for(
+            asyncio.open_connection(host, int(os.environ.get("CLAMD_PORT", "3310"))),
+            timeout=5,
+        )
+        writer.write(b"zINSTREAM\\0")
+        for offset in range(0, len(content), 64 * 1024):
+            chunk = content[offset:offset + 64 * 1024]
+            writer.write(len(chunk).to_bytes(4, "big") + chunk)
+        writer.write(b"\\0\\0\\0\\0")
+        await writer.drain()
+        raw = await asyncio.wait_for(reader.read(4096), timeout=30)
+        result = raw.decode("utf-8", "replace").strip().strip("\\0")
+        if result.endswith(": OK"):
+            return "clean", None
+        if " FOUND" in result:
+            return "infected", "MALWARE_DETECTED"
+        return "error", "SCANNER_INVALID_RESPONSE"
+    except Exception:
+        return "unavailable", "SCANNER_UNAVAILABLE"
+    finally:
+        if writer is not None:
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except Exception:
+                pass
+
+
 @router.post("/cases/{case_id}/documents", status_code=201)
 async def upload_document(
     case_id: str,
@@ -161,6 +197,12 @@ async def upload_document(
     raw_name = PurePath((file.filename or "document").replace("\\", "/")).name
     safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", raw_name)[:180] or "document"
     ext = ALLOWED_TYPES[mime]
+    supplied_ext = PurePath(safe_name).suffix.lower()
+    allowed_exts = {".jpg", ".jpeg"} if mime == "image/jpeg" else {ext}
+    if supplied_ext and supplied_ext not in allowed_exts:
+        raise HTTPException(415, "File extension does not match file contents")
+    if not supplied_ext:
+        safe_name += ext
     storage_path = f"{user_id}/{case_uuid}/{uuid4().hex}{ext}"
     digest = hashlib.sha256(content).hexdigest()
 
