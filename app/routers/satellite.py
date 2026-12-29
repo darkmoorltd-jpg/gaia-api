@@ -346,7 +346,7 @@ function evaluatePixel(s) {{
   const cloudOrShadow = [3, 8, 9, 10, 11].includes(s.SCL);
   const value = {expressions[index_type]};
   const valid = s.dataMask * (!cloudOrShadow && Number.isFinite(value) ? 1 : 0);
-  return {{ index: [valid ? value : 0], dataMask: [valid] }};
+  return {{ index: [valid ? value : NaN], dataMask: [valid] }};
 }}"""
 
     request_body = {
