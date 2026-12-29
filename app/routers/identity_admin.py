@@ -12,7 +12,7 @@ import re
 
 import httpx
 from fastapi import APIRouter, Header, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.services.auth import verify_supabase_token
 
@@ -37,17 +37,16 @@ class GrantCountryAdmin(BaseModel):
     reason_code: str = Field(min_length=3, max_length=64, pattern=r"^[A-Z0-9_.-]+$")
     notes: str | None = Field(default=None, max_length=2000)
 
-    @classmethod
-    def model_validate(cls, obj, **kwargs):
-        value = super().model_validate(obj, **kwargs)
-        if bool(value.admin_user_id) == bool(value.admin_email):
+    @model_validator(mode="after")
+    def validate_target(self):
+        if bool(self.admin_user_id) == bool(self.admin_email):
             raise ValueError("Provide exactly one of admin_user_id or admin_email")
-        if value.admin_email:
-            email = value.admin_email.strip().lower()
-            if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+        if self.admin_email:
+            email = self.admin_email.strip().lower()
+            if not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", email):
                 raise ValueError("A valid admin email address is required")
-            value.admin_email = email
-        return value
+            self.admin_email = email
+        return self
 
 
 class RevokeCountryAdmin(BaseModel):
