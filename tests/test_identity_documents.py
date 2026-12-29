@@ -59,7 +59,9 @@ class IdentityDocumentTests(unittest.IsolatedAsyncioTestCase):
     async def test_upload_is_case_owned_and_private(self, db, storage, user, scanner):
         db.side_effect = [
             [{"id": self.case_id, "user_id": self.user_id, "status": "draft"}],
-            [{"id": "doc-1", "document_type": "government_id_front"}],
+            [{"id": "doc-1", "document_type": "government_id_front", "status": "quarantined"}],
+            [{"id": "doc-1", "status": "quarantined"}],
+            [{"id": 1}],
         ]
         result = await docs.upload_document(
             self.case_id, "government_id_front", self.upload(), "Bearer valid"
@@ -74,6 +76,9 @@ class IdentityDocumentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["document"]["status"], "quarantined")
         scanner.assert_awaited_once()
         self.assertEqual(metadata["status"], "quarantined")
+        self.assertEqual(db.await_args_list[2].args[0], "PATCH")
+        self.assertEqual(db.await_args_list[2].kwargs["body"]["scan_error_code"], "SCANNER_NOT_CONFIGURED")
+        self.assertEqual(db.await_args_list[3].kwargs["body"]["action"], "identity_document_scan_unavailable")
 
     @patch.object(docs, "_user_id", return_value="00000000-0000-0000-0000-000000000001")
     @patch.object(docs, "_storage", new_callable=AsyncMock)
