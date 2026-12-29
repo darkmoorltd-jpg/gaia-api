@@ -20,6 +20,16 @@ class IdentityDocumentTests(unittest.IsolatedAsyncioTestCase):
         )
 
     @patch.object(docs, "_user_id", return_value="00000000-0000-0000-0000-000000000001")
+    @patch.object(docs, "_db", new_callable=AsyncMock)
+    async def test_quarantined_document_cannot_be_downloaded(self, db, user):
+        db.return_value = [{"storage_path": "user/case/file.pdf", "status": "quarantined"}]
+        with self.assertRaises(HTTPException) as caught:
+            await docs.create_download_url(
+                "00000000-0000-0000-0000-000000000020", "Bearer valid"
+            )
+        self.assertEqual(caught.exception.status_code, 423)
+
+    @patch.object(docs, "_user_id", return_value="00000000-0000-0000-0000-000000000001")
     @patch.object(docs, "_storage", new_callable=AsyncMock)
     @patch.object(docs, "_db", new_callable=AsyncMock)
     async def test_upload_is_case_owned_and_private(self, db, storage, user):
