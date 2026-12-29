@@ -1,6 +1,7 @@
 """Private, case-bound identity document upload and retrieval."""
 from __future__ import annotations
 
+import asyncio
 import hashlib
 from datetime import datetime, timezone
 import os
@@ -56,8 +57,10 @@ async def _db(method: str, table: str, *, params=None, body=None):
             headers={"apikey": SERVICE_KEY, "Authorization": f"Bearer {SERVICE_KEY}",
                      "Content-Type": "application/json", "Prefer": "return=representation"},
         )
-    if response.status_code not in (200, 201):
+    if response.status_code not in (200, 201, 204):
         raise HTTPException(503, "Document metadata service is unavailable")
+    if response.status_code == 204 or not response.content:
+        return []
     return response.json()
 
 
@@ -85,6 +88,41 @@ async def _storage(method: str, path: str, *, content: bytes | None = None, mime
     if response.status_code not in (200, 201, 204) and not (method == "DELETE" and response.status_code == 404):
         raise HTTPException(503, "Private document storage operation failed")
     return response
+
+
+async def _clamav_scan(content: bytes) -> tuple[str, str | None]:
+    """Scan bytes through clamd INSTREAM; no scanner means quarantine stays closed."""
+    host = os.environ.get("CLAMD_HOST")
+    if not host:
+        return "unavailable", "SCANNER_NOT_CONFIGURED"
+    writer = None
+    try:
+        reader, writer = await asyncio.wait_for(
+            asyncio.open_connection(host, int(os.environ.get("CLAMD_PORT", "3310"))),
+            timeout=5,
+        )
+        writer.write(b"zINSTREAM\\0")
+        for offset in range(0, len(content), 64 * 1024):
+            chunk = content[offset:offset + 64 * 1024]
+            writer.write(len(chunk).to_bytes(4, "big") + chunk)
+        writer.write(b"\\0\\0\\0\\0")
+        await writer.drain()
+        raw = await asyncio.wait_for(reader.read(4096), timeout=30)
+        result = raw.decode("utf-8", "replace").strip().strip("\\0")
+        if result.endswith(": OK"):
+            return "clean", None
+        if " FOUND" in result:
+            return "infected", "MALWARE_DETECTED"
+        return "error", "SCANNER_INVALID_RESPONSE"
+    except Exception:
+        return "unavailable", "SCANNER_UNAVAILABLE"
+    finally:
+        if writer is not None:
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except Exception:
+                pass
 
 
 @router.post("/cases/{case_id}/documents", status_code=201)
@@ -141,7 +179,28 @@ async def upload_document(
         except Exception:
             pass
         raise
-    return {"document": rows[0]}
+    # The row and object are quarantined before scanning. Scanner outages fail closed.
+    scan_result, scan_error = await _clamav_scan(content)
+    status = "quarantined"
+    if scan_result in {"clean", "infected"}:
+        status = "scan_clean" if scan_result == "clean" else "scan_failed"
+        await _db("PATCH", "identity_onboarding_documents",
+                  params={"id": f"eq.{rows[0]['id']}"}, body={
+            "status": status, "scan_engine": "clamav",
+            "scan_signature": "clamd-instream",
+            "scanned_at": datetime.now(timezone.utc).isoformat(),
+            "scan_error_code": scan_error,
+        })
+        await _db("POST", "identity_onboarding_audit", body={
+            "case_id": case_uuid, "actor_user_id": None, "actor_type": "system",
+            "action": "identity_document_scan_completed",
+            "from_status": "quarantined", "to_status": status,
+            "metadata": {"document_id": rows[0]["id"], "scanner": "clamav",
+                         "result": status, "error_code": scan_error},
+        })
+    return {"document": {**rows[0], "status": status,
+                         "scan_engine": "clamav" if scan_result in {"clean", "infected"} else None,
+                         "scan_error_code": scan_error}}
 
 
 @router.get("/cases/{case_id}/documents")
@@ -177,7 +236,7 @@ async def create_download_url(document_id: str, authorization: str | None = Head
     })
     if not rows or rows[0]["status"] == "deleted":
         raise HTTPException(404, "Document not found")
-    if rows[0]["status"] not in {"scan_clean", "under_review", "accepted", "rejected"}:
+    if rows[0]["status"] not in {"scan_clean", "accepted"}:
         raise HTTPException(423, "Document is quarantined pending security scanning")
     path = rows[0]["storage_path"]
     if not SERVICE_KEY:
