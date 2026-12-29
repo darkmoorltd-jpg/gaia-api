@@ -59,8 +59,6 @@ DECLARE
   v_case public.identity_onboarding_cases;
   v_country char(2);
   v_from_status text;
-  v_latest_request uuid;
-  v_requested_types text[];
 BEGIN
   IF v_actor IS NULL THEN RAISE EXCEPTION 'IDENTITY_ADMIN_AUTH_REQUIRED' USING errcode='42501'; END IF;
   IF p_decision NOT IN ('approved','rejected') THEN RAISE EXCEPTION 'IDENTITY_ADMIN_DECISION_INVALID' USING errcode='22023'; END IF;
@@ -85,23 +83,17 @@ BEGIN
     RAISE EXCEPTION 'IDENTITY_REVIEW_RECOMMENDATION_OR_ESCALATION_REQUIRED' USING errcode='23514';
   END IF;
 
-  SELECT id, requested_document_types INTO v_latest_request
-  FROM public.identity_onboarding_review_actions
-  WHERE case_id=p_case_id AND action_type='evidence_requested'
-  ORDER BY created_at DESC LIMIT 1;
-
-  IF v_latest_request IS NOT NULL THEN
-    SELECT requested_document_types INTO v_requested_types
-    FROM public.identity_onboarding_review_actions WHERE id=v_latest_request;
-    IF EXISTS (
-      SELECT 1 FROM unnest(v_requested_types) requested_type
-      WHERE NOT EXISTS (
+  IF EXISTS (
+    SELECT 1
+    FROM public.identity_onboarding_review_actions requested
+    CROSS JOIN LATERAL unnest(requested.requested_document_types) requested_type
+    WHERE requested.case_id=p_case_id AND requested.action_type='evidence_requested'
+      AND NOT EXISTS (
         SELECT 1 FROM public.identity_onboarding_documents d
         WHERE d.case_id=p_case_id AND d.document_type=requested_type
           AND d.status IN ('scan_clean','accepted')
       )
-    ) THEN RAISE EXCEPTION 'IDENTITY_REQUESTED_EVIDENCE_NOT_CLEARED' USING errcode='23514'; END IF;
-  END IF;
+  ) THEN RAISE EXCEPTION 'IDENTITY_REQUESTED_EVIDENCE_NOT_CLEARED' USING errcode='23514'; END IF;
 
   IF p_decision='approved' AND EXISTS (
     SELECT 1 FROM public.identity_onboarding_documents d
