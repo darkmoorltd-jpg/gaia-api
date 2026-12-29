@@ -176,6 +176,8 @@ async def create_download_url(document_id: str, authorization: str | None = Head
     })
     if not rows or rows[0]["status"] == "deleted":
         raise HTTPException(404, "Document not found")
+    if rows[0]["status"] not in {"scan_clean", "under_review", "accepted", "rejected"}:
+        raise HTTPException(423, "Document is quarantined pending security scanning")
     path = rows[0]["storage_path"]
     if not SERVICE_KEY:
         raise HTTPException(503, "Secure document service is unavailable")
