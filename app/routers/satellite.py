@@ -118,6 +118,9 @@ async def satellite_tile(
     days: int = Query(60),
     size: int = Query(512),
 ):
+    layer = layer.upper()
+    if layer not in {"TRUE_COLOR", "NDVI", "NDMI", "MOISTURE", "NDWI", "SAVI", "EVI"}:
+        raise HTTPException(400, "Unsupported satellite layer.")
     token = await _get_token()
     delta = 0.003
     bbox = [lon - delta, lat - delta, lon + delta, lat + delta]
