@@ -10,7 +10,7 @@ from app.services.model_provenance import model_provenance
 from app.services.inference_receipts import issue_receipt, canonical_result_json, canonical_json
 from app.services.knowledge_snapshot import attest_knowledge_snapshot
 from app.services.release_manifest import build_release_manifest
-from app.services.evidence_binding import load_bound_evidence_bytes, EvidenceBindingError
+from app.services.evidence_binding import load_bound_evidence_bytes, EvidenceBindingError, require_case_evidence_pair
 
 router = APIRouter()
 
@@ -570,6 +570,10 @@ async def weed_diagnose(
     except Exception as e:
         raise HTTPException(401, f"Invalid token: {e}")
     user_id = user["sub"]
+    try:
+        case_bound = require_case_evidence_pair(case_id, evidence_id)
+    except EvidenceBindingError as exc:
+        raise HTTPException(422, str(exc))
 
     # Resolve crop verification (or auto-create one from crop_key)
     crop_species = None
@@ -614,7 +618,7 @@ async def weed_diagnose(
     if len(image_bytes) > 15 * 1024 * 1024:
         raise HTTPException(413, "Image too large")
     bound_evidence_bytes = image_bytes
-    if case_id and evidence_id:
+    if case_bound:
         try:
             bound_evidence_bytes = load_bound_evidence_bytes(
                 case_id=case_id, evidence_id=evidence_id,
@@ -899,7 +903,7 @@ async def weed_diagnose(
         try:
             response_payload["inference_receipt"] = issue_receipt(user_id=user_id, case_id=case_id,
                 evidence_id=evidence_id, specialist_id="WeedID", result={k: v for k, v in response_payload.items() if k != "inference_result_canonical"})
-        except RuntimeError:
+        except RuntimeError as exc:
             response_payload.pop("inference_result_canonical", None)
-            response_payload["inference_receipt_status"] = "unavailable"
+            raise HTTPException(503, "Trusted receipt signing is unavailable; the case-bound inference was not accepted.") from exc
     return response_payload
