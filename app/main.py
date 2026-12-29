@@ -135,7 +135,7 @@ app.include_router(identity_orchestration_router)
 app.include_router(identity_onboarding_router)
 app.include_router(identity_admin_router)
 app.include_router(identity_review_router)
-app.include_router(identity_documents_router)
+app.include_router(identity_document_router)
 
 app.add_middleware(
     CORSMiddleware,
