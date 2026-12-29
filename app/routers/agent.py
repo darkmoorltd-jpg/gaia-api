@@ -896,6 +896,22 @@ async def create_agent(body: CreateAgentBody, authorization: str = Header(None))
             )
             raise HTTPException(500, "Profile set failed: " + r.text[:200])
 
+        phone_country_code = (body.country_code or ("NG" if not body.phone.strip().startswith("+") else None))
+        profile_update = await client.patch(
+            SUPABASE_URL + "/rest/v1/user_profiles",
+            params={"user_id": "eq." + user_id},
+            headers={"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY,
+                     "Content-Type": "application/json", "Prefer": "return=minimal"},
+            json={"phone": phone[1:], "phone_e164": phone,
+                  "phone_country_code": phone_country_code.upper() if phone_country_code else None},
+        )
+        if profile_update.status_code not in (200, 204):
+            await client.delete(
+                SUPABASE_URL + "/auth/v1/admin/users/" + user_id,
+                headers={"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY},
+            )
+            raise HTTPException(500, "Could not persist canonical agent phone number")
+
         # Free scans
         try:
             await client.post(
@@ -1041,7 +1057,7 @@ async def review_agent_application(body: ReviewApplicationBody, authorization: s
                     first_name=app["full_name"].split()[0] if app["full_name"] else "",
                     last_name=" ".join(app["full_name"].split()[1:]) if len(app["full_name"].split()) > 1 else "",
                     phone=app.get("phone_e164") or app["phone"],
-                    country_code=app.get("phone_country_code") or "NG",
+                    country_code=app.get("phone_country_code"),
                     agent_zone=body.agent_zone or app.get("zone"),
                     agent_organization=app.get("organization"),
                     agent_code=body.agent_code,
