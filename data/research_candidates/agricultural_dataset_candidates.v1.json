@@ -313,9 +313,9 @@
       "geography": "North Dakota State University field research; exact capture locations, crop season and group structure require archive metadata audit.",
       "license": {
         "reported": "Creative Commons Attribution 4.0 International on the primary Mendeley Data Version 2 record and version comparison page",
-        "status": "record_level_cc_by_4.0_verified_content_provenance_audit_required",
-        "commercial_use": "permitted_under_cc_by_4.0_subject_to_attribution_and_underlying_content_rights_verification",
-        "evidence_note": "Primary Mendeley record states CC BY 4.0. Before commercial training/admission, inspect archive contents, attribution requirements, contributor rights warranties, any third-party image/source restrictions, and whether the CC grant applies to every included image and annotation."
+        "status": "record_level_license_reported_underlying_rights_pending",
+        "commercial_use": "not_cleared",
+        "evidence_note": "The primary Mendeley record reports CC BY 4.0 at record level. Commercial eligibility remains uncleared until the exact archive, attribution obligations, contributor rights and any third-party image restrictions are reviewed."
       },
       "suitability": "Best current first-stage weed/crop detection candidate in the register because the primary release specifies YOLO annotations and record-level CC BY 4.0.",
       "limitations": [
