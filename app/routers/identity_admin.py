@@ -43,7 +43,7 @@ class GrantCountryAdmin(BaseModel):
             raise ValueError("Provide exactly one of admin_user_id or admin_email")
         if self.admin_email:
             email = self.admin_email.strip().lower()
-            if not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", email):
+            if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
                 raise ValueError("A valid admin email address is required")
             self.admin_email = email
         return self
