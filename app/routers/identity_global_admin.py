@@ -1,4 +1,4 @@
-"""Authorised jurisdiction detail and unified identity audit endpoints."""
+"""Authorised jurisdiction detail, platform readiness and unified identity audit endpoints."""
 from __future__ import annotations
 
 from fastapi import APIRouter, Header, HTTPException, Query
@@ -22,6 +22,23 @@ async def get_jurisdiction_detail(
     )
     if not isinstance(result, dict):
         raise HTTPException(503, "Jurisdiction detail returned an invalid response")
+    return result
+
+
+@router.get("/platform-readiness")
+async def get_platform_readiness(
+    country_code: str | None = Query(default=None, min_length=2, max_length=2, pattern=r"^[A-Z]{2}$"),
+    authorization: str | None = Header(default=None),
+):
+    """Return GAIA platform availability separately from legal/provider verification."""
+    _, token = _caller_token(authorization)
+    result = await _caller_rpc(
+        "identity_platform_readiness_list",
+        {"p_country_code": country_code},
+        token,
+    )
+    if not isinstance(result, dict):
+        raise HTTPException(503, "Platform readiness returned an invalid response")
     return result
 
 
