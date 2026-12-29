@@ -3,7 +3,9 @@ import unittest
 from unittest.mock import AsyncMock, patch
 from fastapi import HTTPException
 
-from app.routers.identity_global_admin import get_jurisdiction_detail, get_global_identity_audit
+from app.routers.identity_global_admin import (
+    get_jurisdiction_detail, get_global_identity_audit, get_platform_readiness,
+)
 
 
 class GlobalIdentityAdminReadTests(unittest.TestCase):
@@ -42,6 +44,24 @@ class GlobalIdentityAdminReadTests(unittest.TestCase):
     def test_audit_feed_requires_bearer(self):
         with self.assertRaises(HTTPException) as ctx:
             asyncio.run(get_global_identity_audit(country_code=None, limit=100, offset=0, authorization=None))
+        self.assertEqual(ctx.exception.status_code, 401)
+
+    def test_platform_readiness_reports_separate_provider_state(self):
+        result = {"total_jurisdictions": 249, "platform_ready_jurisdictions": 249,
+                  "provider_verification_deferred": True, "jurisdictions": []}
+        with patch("app.routers.identity_global_admin._caller_token", return_value=("actor", "jwt")), patch(
+            "app.routers.identity_global_admin._caller_rpc", new=AsyncMock(return_value=result)
+        ) as rpc:
+            response = asyncio.run(get_platform_readiness(country_code=None, authorization="Bearer jwt"))
+        self.assertEqual(response["platform_ready_jurisdictions"], 249)
+        self.assertTrue(response["provider_verification_deferred"])
+        self.assertEqual(rpc.await_args.args[0], "identity_platform_readiness_list")
+        self.assertEqual(rpc.await_args.args[1], {"p_country_code": None})
+        self.assertEqual(rpc.await_args.args[2], "jwt")
+
+    def test_platform_readiness_requires_bearer(self):
+        with self.assertRaises(HTTPException) as ctx:
+            asyncio.run(get_platform_readiness(country_code=None, authorization=None))
         self.assertEqual(ctx.exception.status_code, 401)
 
 
