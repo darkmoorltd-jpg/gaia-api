@@ -176,5 +176,28 @@ class IdentityDocumentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result, ("unavailable", "SCANNER_NOT_CONFIGURED"))
 
 
+    @patch.object(docs.asyncio, "open_connection", new_callable=AsyncMock)
+    async def test_clamav_uses_framed_instream_protocol(self, open_connection):
+        class FakeWriter:
+            def __init__(self):
+                self.writes = []
+                self.drain = AsyncMock()
+                self.wait_closed = AsyncMock()
+            def write(self, value):
+                self.writes.append(value)
+            def close(self):
+                pass
+
+        reader = type("FakeReader", (), {"read": AsyncMock(return_value=b"stream: OK\\0")})()
+        writer = FakeWriter()
+        open_connection.return_value = (reader, writer)
+        with patch.dict(os.environ, {"CLAMD_HOST": "clamav.internal", "CLAMD_PORT": "3310"}):
+            result = await docs._clamav_scan(b"hello")
+        self.assertEqual(result, ("clean", None))
+        self.assertEqual(writer.writes[0], b"zINSTREAM\\0")
+        self.assertEqual(writer.writes[1], (5).to_bytes(4, "big") + b"hello")
+        self.assertEqual(writer.writes[2], b"\\0\\0\\0\\0")
+
+
 if __name__ == "__main__":
     unittest.main()
