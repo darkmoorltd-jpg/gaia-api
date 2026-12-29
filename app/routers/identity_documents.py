@@ -101,14 +101,14 @@ async def _clamav_scan(content: bytes) -> tuple[str, str | None]:
             asyncio.open_connection(host, int(os.environ.get("CLAMD_PORT", "3310"))),
             timeout=5,
         )
-        writer.write(b"zINSTREAM\\0")
+        writer.write(b"zINSTREAM\0")
         for offset in range(0, len(content), 64 * 1024):
             chunk = content[offset:offset + 64 * 1024]
             writer.write(len(chunk).to_bytes(4, "big") + chunk)
-        writer.write(b"\\0\\0\\0\\0")
+        writer.write(b"\0\0\0\0")
         await writer.drain()
         raw = await asyncio.wait_for(reader.read(4096), timeout=30)
-        result = raw.decode("utf-8", "replace").strip().strip("\\0")
+        result = raw.decode("utf-8", "replace").strip().strip("\0")
         if result.endswith(": OK"):
             return "clean", None
         if " FOUND" in result:
