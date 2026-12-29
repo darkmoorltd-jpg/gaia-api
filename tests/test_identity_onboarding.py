@@ -43,7 +43,7 @@ class IdentityOnboardingTests(unittest.IsolatedAsyncioTestCase):
     @patch.object(onboarding, "_user_id", return_value="00000000-0000-0000-0000-000000000001")
     @patch.object(onboarding, "_request", new_callable=AsyncMock)
     async def test_rejects_role_escalation(self, request, user):
-        request.side_effect = [[{"code": "NG"}], [{"user_id": "00000000-0000-0000-0000-000000000001", "role": "buyer"}]]
+        request.side_effect = [[{"code": "NG"}], [{"user_id": "00000000-0000-0000-0000-000000000001", "role": "staff"}]]
         with self.assertRaises(HTTPException) as caught:
             await onboarding.create_case(self.body, "Bearer valid")
         self.assertEqual(caught.exception.status_code, 403)
