@@ -8,6 +8,8 @@ from __future__ import annotations
 import os
 from uuid import UUID
 
+import re
+
 import httpx
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
@@ -29,10 +31,23 @@ class AdminDecision(BaseModel):
 
 class GrantCountryAdmin(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    admin_user_id: UUID
+    admin_user_id: UUID | None = None
+    admin_email: str | None = Field(default=None, min_length=5, max_length=254)
     country_code: str = Field(pattern=r"^[A-Z]{2}$")
     reason_code: str = Field(min_length=3, max_length=64, pattern=r"^[A-Z0-9_.-]+$")
     notes: str | None = Field(default=None, max_length=2000)
+
+    @classmethod
+    def model_validate(cls, obj, **kwargs):
+        value = super().model_validate(obj, **kwargs)
+        if bool(value.admin_user_id) == bool(value.admin_email):
+            raise ValueError("Provide exactly one of admin_user_id or admin_email")
+        if value.admin_email:
+            email = value.admin_email.strip().lower()
+            if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+                raise ValueError("A valid admin email address is required")
+            value.admin_email = email
+        return value
 
 
 class RevokeCountryAdmin(BaseModel):
@@ -54,6 +69,33 @@ def _caller_token(authorization: str | None) -> tuple[str, str]:
     if not SUPABASE_KEY:
         raise HTTPException(503, "Identity Admin service is unavailable")
     return actor_id, token
+
+
+async def _resolve_auth_user_id_by_email(email: str) -> UUID:
+    """Resolve an existing Supabase Auth account; never create an account here."""
+    headers = {"apikey": SUPABASE_KEY, "Authorization": f"Bearer {SUPABASE_KEY}"}
+    async with httpx.AsyncClient(timeout=20) as client:
+        page = 1
+        while page <= 100:
+            response = await client.get(
+                f"{SUPABASE_URL}/auth/v1/admin/users",
+                headers=headers,
+                params={"page": page, "per_page": 1000},
+            )
+            if response.status_code >= 400:
+                raise HTTPException(503, "Could not resolve the requested Auth account")
+            payload = response.json()
+            users = payload.get("users", []) if isinstance(payload, dict) else []
+            for user in users:
+                if str(user.get("email", "")).strip().lower() == email:
+                    try:
+                        return UUID(str(user["id"]))
+                    except (KeyError, ValueError):
+                        raise HTTPException(503, "Resolved Auth account has an invalid identifier")
+            if len(users) < 1000:
+                break
+            page += 1
+    raise HTTPException(404, "No existing GAIA account was found for that email address")
 
 
 async def _caller_rpc(function_name: str, payload: dict, token: str):
@@ -98,8 +140,9 @@ async def list_country_admin_assignment_history(authorization: str | None = Head
 @router.post("/assignments", status_code=201)
 async def grant_country_admin(body: GrantCountryAdmin, authorization: str | None = Header(default=None)):
     actor_id, token = _caller_token(authorization)
+    target_user_id = body.admin_user_id or await _resolve_auth_user_id_by_email(body.admin_email or "")
     result = await _caller_rpc("identity_admin_grant_country_admin", {
-        "p_admin_user_id": str(body.admin_user_id),
+        "p_admin_user_id": str(target_user_id),
         "p_country_code": body.country_code,
         "p_reason_code": body.reason_code,
         "p_notes": body.notes,
