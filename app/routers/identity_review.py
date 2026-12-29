@@ -94,7 +94,7 @@ class EscalationInput(BaseModel):
 class RecommendationInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     case_id: UUID
-    recommendation: str = Field(pattern=r"^(recommend_approval|recommend_rejection|request_more_evidence|escalate_admin)$")
+    recommendation: str = Field(pattern=r"^(recommend_approval|recommend_rejection)$")
     reason_code: str = Field(min_length=3, max_length=64, pattern=r"^[A-Z0-9_.-]+$")
     notes: str | None = Field(default=None, max_length=2000)
     evidence_document_ids: list[UUID] = Field(default_factory=list, max_length=20)
