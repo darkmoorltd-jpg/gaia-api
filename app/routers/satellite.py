@@ -280,3 +280,104 @@ async def satellite_wmts(
         media_type="image/png",
         headers={"Cache-Control": "public, max-age=3600"},
     )
+
+
+@router.post("/satellite/plot-statistics")
+async def satellite_plot_statistics(payload: dict, authorization: str = None):
+    """Authenticated polygon statistics proxy used by GAIA Supabase Edge Functions."""
+    from app.services.auth import verify_supabase_token
+
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Missing Bearer token")
+    try:
+        verify_supabase_token(authorization.split(" ", 1)[1])
+    except Exception:
+        raise HTTPException(401, "Invalid or expired Supabase token")
+
+    polygon = payload.get("polygon")
+    index_type = str(payload.get("index_type", "NDVI")).upper()
+    try:
+        days_back = max(5, min(90, int(payload.get("days_back", 30))))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "days_back must be an integer")
+
+    if index_type not in {"NDVI", "NDMI", "NDWI", "SAVI", "EVI"}:
+        raise HTTPException(400, "Unsupported satellite index")
+    if not isinstance(polygon, dict) or polygon.get("type") != "Polygon":
+        raise HTTPException(400, "A GeoJSON Polygon is required")
+    rings = polygon.get("coordinates")
+    if not isinstance(rings, list) or not rings or not isinstance(rings[0], list) or len(rings[0]) < 4:
+        raise HTTPException(400, "Polygon exterior ring is invalid")
+    if len(rings[0]) > 5000:
+        raise HTTPException(400, "Polygon has too many vertices")
+
+    for point in rings[0]:
+        if not isinstance(point, (list, tuple)) or len(point) < 2:
+            raise HTTPException(400, "Polygon coordinate is invalid")
+        try:
+            lon, lat = float(point[0]), float(point[1])
+        except (TypeError, ValueError):
+            raise HTTPException(400, "Polygon coordinate is not numeric")
+        if not (-180 <= lon <= 180 and -90 <= lat <= 90):
+            raise HTTPException(400, "Polygon coordinate is outside WGS84 bounds")
+
+    token = await _get_token()
+    from_dt = time.strftime("%Y-%m-%d", time.gmtime(time.time() - days_back * 86400))
+    to_dt = time.strftime("%Y-%m-%d", time.gmtime())
+    expressions = {
+        "NDVI": "(s.B08 - s.B04) / (s.B08 + s.B04)",
+        "NDMI": "(s.B08 - s.B11) / (s.B08 + s.B11)",
+        "NDWI": "(s.B03 - s.B08) / (s.B03 + s.B08)",
+        "SAVI": "1.5 * (s.B08 - s.B04) / (s.B08 + s.B04 + 0.5)",
+        "EVI": "2.5 * (s.B08 - s.B04) / (s.B08 + 6.0 * s.B04 - 7.5 * s.B02 + 1.0)",
+    }
+    evalscript = f"""//VERSION=3
+function setup() {{
+  return {{
+    input: [{{ bands: ["B02", "B03", "B04", "B08", "B11", "SCL", "dataMask"] }}],
+    output: [
+      {{ id: "index", bands: 1, sampleType: "FLOAT32" }},
+      {{ id: "dataMask", bands: 1 }}
+    ]
+  }};
+}}
+function evaluatePixel(s) {{
+  const cloudOrShadow = [3, 8, 9, 10, 11].includes(s.SCL);
+  const value = {expressions[index_type]};
+  const valid = s.dataMask * (!cloudOrShadow && Number.isFinite(value) ? 1 : 0);
+  return {{ index: [valid ? value : 0], dataMask: [valid] }};
+}}"""
+
+    request_body = {
+        "input": {
+            "bounds": {
+                "geometry": polygon,
+                "properties": {"crs": "http://www.opengis.net/def/crs/EPSG/0/4326"},
+            },
+            "data": [{
+                "type": "sentinel-2-l2a",
+                "dataFilter": {"maxCloudCoverage": 80, "mosaickingOrder": "leastCC"},
+            }],
+        },
+        "aggregation": {
+            "timeRange": {"from": f"{from_dt}T00:00:00Z", "to": f"{to_dt}T23:59:59Z"},
+            "aggregationInterval": {"of": "P5D"},
+            "lastIntervalBehavior": "SHORTEN",
+            "evalscript": evalscript,
+            "resx": 10,
+            "resy": 10,
+        },
+        "calculations": {"index": {"statistics": {"default": {"percentiles": {"k": [10, 50, 90]}}}}},
+    }
+
+    async with httpx.AsyncClient(timeout=90) as client:
+        response = await client.post(
+            "https://sh.dataspace.copernicus.eu/statistics/v1",
+            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json", "Accept": "application/json"},
+            json=request_body,
+        )
+    if response.status_code != 200:
+        log.warning("Sentinel plot statistics returned HTTP %s", response.status_code)
+        raise HTTPException(502, f"Sentinel statistics request failed ({response.status_code})")
+    result = response.json()
+    return {"ok": True, "data": result.get("data", [])}
