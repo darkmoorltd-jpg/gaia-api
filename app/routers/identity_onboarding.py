@@ -102,6 +102,24 @@ async def create_case(body: CreateCase, authorization: str | None = Header(defau
         raise
     return {"case": rows[0], "idempotent_replay": False}
 
+
+@router.get("/cases/{case_id}/evidence-requests")
+async def list_my_evidence_requests(case_id: UUID, authorization: str | None = Header(default=None)):
+    user_id = _user_id(authorization)
+    cases = await _request("GET", "identity_onboarding_cases", params={
+        "select": "id,user_id,status", "id": f"eq.{case_id}",
+        "user_id": f"eq.{user_id}", "limit": "1",
+    })
+    if not cases:
+        raise HTTPException(404, "Onboarding case not found")
+    actions = await _request("GET", "identity_onboarding_review_actions", params={
+        "select": "id,reason_code,message,requested_document_types,created_at",
+        "case_id": f"eq.{case_id}", "action_type": "eq.evidence_requested",
+        "order": "created_at.desc", "limit": "50",
+    })
+    return {"case_id": str(case_id), "evidence_requests": actions}
+
+
 @router.get("/cases")
 async def list_my_cases(authorization: str | None = Header(default=None)):
     user_id = _user_id(authorization)
