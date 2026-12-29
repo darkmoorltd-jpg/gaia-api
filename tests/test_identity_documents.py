@@ -1,4 +1,5 @@
 import io
+import os
 import unittest
 from unittest.mock import AsyncMock, patch
 from fastapi import HTTPException
@@ -51,10 +52,11 @@ class IdentityDocumentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(db.await_args_list[3].kwargs["body"]["status"], "deleted")
         self.assertEqual(db.await_args_list[4].kwargs["body"]["action"], "document_deleted")
 
+    @patch.object(docs, "_clamav_scan", new_callable=AsyncMock, return_value=("unavailable", "SCANNER_NOT_CONFIGURED"))
     @patch.object(docs, "_user_id", return_value="00000000-0000-0000-0000-000000000001")
     @patch.object(docs, "_storage", new_callable=AsyncMock)
     @patch.object(docs, "_db", new_callable=AsyncMock)
-    async def test_upload_is_case_owned_and_private(self, db, storage, user):
+    async def test_upload_is_case_owned_and_private(self, db, storage, user, scanner):
         db.side_effect = [
             [{"id": self.case_id, "user_id": self.user_id, "status": "draft"}],
             [{"id": "doc-1", "document_type": "government_id_front"}],
@@ -69,6 +71,9 @@ class IdentityDocumentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(metadata["user_id"], self.user_id)
         self.assertEqual(metadata["case_id"], self.case_id)
         self.assertEqual(metadata["storage_bucket"], docs.BUCKET)
+        self.assertEqual(result["document"]["status"], "quarantined")
+        scanner.assert_awaited_once()
+        self.assertEqual(metadata["status"], "quarantined")
 
     @patch.object(docs, "_user_id", return_value="00000000-0000-0000-0000-000000000001")
     @patch.object(docs, "_storage", new_callable=AsyncMock)
@@ -109,6 +114,61 @@ class IdentityDocumentTests(unittest.IsolatedAsyncioTestCase):
             )
         self.assertEqual(storage.await_count, 2)
         self.assertEqual(storage.await_args_list[1].args[0], "DELETE")
+
+
+    @patch.object(docs, "_clamav_scan", new_callable=AsyncMock, return_value=("clean", None))
+    @patch.object(docs, "_user_id", return_value="00000000-0000-0000-0000-000000000001")
+    @patch.object(docs, "_storage", new_callable=AsyncMock)
+    @patch.object(docs, "_db", new_callable=AsyncMock)
+    async def test_clean_scan_is_recorded_before_document_is_released(self, db, storage, user, scanner):
+        db.side_effect = [
+            [{"id": self.case_id, "user_id": self.user_id, "status": "draft"}],
+            [{"id": "doc-clean", "document_type": "government_id_front", "status": "quarantined"}],
+            [{"id": "doc-clean", "status": "scan_clean"}],
+            [{"id": 1}],
+        ]
+        result = await docs.upload_document(
+            self.case_id, "government_id_front", self.upload(), "Bearer valid"
+        )
+        self.assertEqual(result["document"]["status"], "scan_clean")
+        self.assertEqual(db.await_args_list[2].args[0], "PATCH")
+        self.assertEqual(db.await_args_list[2].kwargs["body"]["scan_engine"], "clamav")
+        self.assertEqual(db.await_args_list[2].kwargs["body"]["status"], "scan_clean")
+        self.assertEqual(db.await_args_list[3].kwargs["body"]["action"], "identity_document_scan_completed")
+
+    @patch.object(docs, "_clamav_scan", new_callable=AsyncMock, return_value=("infected", "MALWARE_DETECTED"))
+    @patch.object(docs, "_user_id", return_value="00000000-0000-0000-0000-000000000001")
+    @patch.object(docs, "_storage", new_callable=AsyncMock)
+    @patch.object(docs, "_db", new_callable=AsyncMock)
+    async def test_infected_document_is_marked_failed_not_released(self, db, storage, user, scanner):
+        db.side_effect = [
+            [{"id": self.case_id, "user_id": self.user_id, "status": "draft"}],
+            [{"id": "doc-bad", "document_type": "government_id_front", "status": "quarantined"}],
+            [{"id": "doc-bad", "status": "scan_failed"}],
+            [{"id": 1}],
+        ]
+        result = await docs.upload_document(
+            self.case_id, "government_id_front", self.upload(), "Bearer valid"
+        )
+        self.assertEqual(result["document"]["status"], "scan_failed")
+        self.assertEqual(db.await_args_list[2].kwargs["body"]["status"], "scan_failed")
+
+    @patch.object(docs, "_user_id", return_value="00000000-0000-0000-0000-000000000001")
+    @patch.object(docs, "_storage", new_callable=AsyncMock)
+    @patch.object(docs, "_db", new_callable=AsyncMock)
+    async def test_rejects_mismatched_extension_before_storage(self, db, storage, user):
+        db.return_value = [{"id": self.case_id, "user_id": self.user_id, "status": "draft"}]
+        upload = self.upload()
+        upload.filename = "proof.png"
+        with self.assertRaises(HTTPException) as caught:
+            await docs.upload_document(self.case_id, "government_id_front", upload, "Bearer valid")
+        self.assertEqual(caught.exception.status_code, 415)
+        storage.assert_not_awaited()
+
+    async def test_missing_clamav_configuration_fails_closed(self):
+        with patch.dict(os.environ, {"CLAMD_HOST": ""}):
+            result = await docs._clamav_scan(b"%PDF-1.7 test")
+        self.assertEqual(result, ("unavailable", "SCANNER_NOT_CONFIGURED"))
 
 
 if __name__ == "__main__":
