@@ -26,6 +26,7 @@ from app.routers.identity_orchestration import router as identity_orchestration_
 from app.routers.identity_onboarding import router as identity_onboarding_router
 from app.routers.identity_admin import router as identity_admin_router
 from app.routers.identity_country_config import router as identity_country_config_router
+from app.routers.identity_global_admin import router as identity_global_admin_router
 from app.routers.identity_review import router as identity_review_router
 
 # ---- routers (unchanged) ----
@@ -136,6 +137,7 @@ app.include_router(identity_orchestration_router)
 app.include_router(identity_onboarding_router)
 app.include_router(identity_admin_router)
 app.include_router(identity_country_config_router)
+app.include_router(identity_global_admin_router)
 app.include_router(identity_review_router)
 app.include_router(identity_document_router)
 
