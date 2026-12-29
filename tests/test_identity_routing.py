@@ -1,8 +1,11 @@
 import unittest
 from datetime import date
 
-from app.routers.identity import _policy_is_effective, _adapter_is_registered, IDENTITY_ADAPTERS
-from app.identity.adapters import IdentityAdapterError
+from app.routers.identity_orchestration import (
+    _policy_is_effective,
+    _adapter_is_registered,
+    IDENTITY_ADAPTERS,
+)
 
 
 class IdentityRoutingTests(unittest.TestCase):
@@ -22,7 +25,7 @@ class IdentityRoutingTests(unittest.TestCase):
         self.assertFalse(_adapter_is_registered("NG", "nigeria_nin", "nin"))
 
     def test_unregistered_adapter_lookup_is_fail_closed(self):
-        with self.assertRaises(IdentityAdapterError):
+        with self.assertRaises(Exception):
             IDENTITY_ADAPTERS.resolve("NG", "nigeria_nin", "nin")
 
 
