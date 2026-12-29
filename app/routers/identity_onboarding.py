@@ -113,9 +113,9 @@ async def list_my_evidence_requests(case_id: UUID, authorization: str | None = H
     if not cases:
         raise HTTPException(404, "Onboarding case not found")
     actions = await _request("GET", "identity_onboarding_review_actions", params={
-        "select": "id,reason_code,message,requested_document_types,created_at",
-        "case_id": f"eq.{case_id}", "action_type": "eq.evidence_requested",
-        "order": "created_at.desc", "limit": "50",
+        "select": "id,actor_role,action_type,reason_code,message,requested_document_types,related_document_ids,created_at",
+        "case_id": f"eq.{case_id}", "action_type": "in.(evidence_requested,evidence_response_submitted)",
+        "order": "created_at.asc", "limit": "100",
     })
     return {"case_id": str(case_id), "evidence_requests": actions}
 
