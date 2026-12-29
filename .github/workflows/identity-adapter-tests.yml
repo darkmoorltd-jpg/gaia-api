@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - "app/identity/**"
+      - "app/routers/identity_orchestration.py"
+      - "tests/test_identity_routing.py"
       - "app/routers/identity.py"
       - "tests/test_identity_routing.py"
       - "tests/test_identity_adapters.py"
