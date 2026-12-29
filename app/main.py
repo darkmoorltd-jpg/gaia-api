@@ -427,7 +427,7 @@ def _issue_crop_receipt(result, user_id, case_id, evidence_id, *,
     try:
         result["inference_receipt"] = issue_receipt(user_id=user_id, case_id=case_id,
             evidence_id=evidence_id, specialist_id="CropID", result=result_without_receipt(result))
-    except RuntimeError as exc:
+    except Exception as exc:
         result.pop("inference_result_canonical", None)
         raise HTTPException(503, "Trusted receipt signing is unavailable; the case-bound inference was not accepted.") from exc
     return result
