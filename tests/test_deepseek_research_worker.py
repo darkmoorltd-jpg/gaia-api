@@ -47,7 +47,7 @@ def test_discovery_only_accepts_urls_from_supplied_search_results():
         "title": "Field images",
         "snippet": "Dataset page says field images. License: CC BY 4.0.",
     }]))
-    await client.aclose()
+    asyncio.run(client.aclose())
     assert result["candidate_count"] == 1
     assert result["candidates"][0]["license"]["review_status"] == "unreviewed"
     assert result["candidates"][0]["acceptance_status"] == "not_accepted"
@@ -64,7 +64,7 @@ def test_preannotation_is_bound_to_exact_image_bytes_and_pending_review():
         mime_type="image/jpeg",
         class_ontology=["leaf", "weed"],
     ))
-    await client.aclose()
+    asyncio.run(client.aclose())
     import hashlib
     assert result["source_image_sha256"] == hashlib.sha256(image).hexdigest()
     assert result["review_status"] == "pending_expert_review"
@@ -78,7 +78,7 @@ def test_invalid_provider_geometry_fails_closed():
     worker = DeepSeekResearchWorker(api_key="test", client=client)
     with pytest.raises(DeepSeekResearchWorkerError, match="schema validation"):
         asyncio.run(worker.preannotate_image(b"image", mime_type="image/jpeg", class_ontology=["leaf"]))
-    await client.aclose()
+    asyncio.run(client.aclose())
 
 
 def test_worker_requires_api_key():
