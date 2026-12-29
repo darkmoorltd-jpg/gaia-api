@@ -129,3 +129,129 @@ BEGIN
   RETURN v_case;
 END;
 $function$;
+
+-- Caller-JWT reviewer RPCs enforce jurisdiction scope and write immutable review events atomically.
+CREATE OR REPLACE FUNCTION public.identity_reviewer_record_workflow_action(
+  p_case_id uuid, p_action_type text, p_reason_code text, p_message text,
+  p_requested_document_types text[] DEFAULT '{}'
+)
+RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path TO 'pg_catalog','public','auth'
+AS $function$
+DECLARE
+  v_actor uuid := auth.uid();
+  v_case public.identity_onboarding_cases;
+  v_country char(2);
+  v_role text;
+  v_action public.identity_onboarding_review_actions;
+BEGIN
+  IF v_actor IS NULL THEN RAISE EXCEPTION 'IDENTITY_REVIEW_AUTH_REQUIRED' USING errcode='42501'; END IF;
+  IF p_action_type NOT IN ('evidence_requested','escalated_to_admin') THEN
+    RAISE EXCEPTION 'IDENTITY_REVIEW_ACTION_INVALID' USING errcode='22023'; END IF;
+  IF p_reason_code IS NULL OR p_reason_code !~ '^[A-Z0-9_.-]{3,64}$' THEN
+    RAISE EXCEPTION 'IDENTITY_REVIEW_REASON_REQUIRED' USING errcode='22023'; END IF;
+  IF p_message IS NULL OR length(p_message)<3 OR length(p_message)>2000 THEN
+    RAISE EXCEPTION 'IDENTITY_REVIEW_MESSAGE_INVALID' USING errcode='22023'; END IF;
+  IF p_action_type='evidence_requested' AND
+    (coalesce(cardinality(p_requested_document_types),0)<1 OR cardinality(p_requested_document_types)>20) THEN
+    RAISE EXCEPTION 'IDENTITY_REVIEW_DOCUMENT_TYPES_REQUIRED' USING errcode='22023'; END IF;
+  IF p_action_type='escalated_to_admin' AND coalesce(cardinality(p_requested_document_types),0)>0 THEN
+    RAISE EXCEPTION 'IDENTITY_REVIEW_ESCALATION_TYPES_NOT_ALLOWED' USING errcode='22023'; END IF;
+  IF EXISTS (SELECT 1 FROM unnest(coalesce(p_requested_document_types,'{}')) x
+    WHERE x NOT IN ('government_id_front','government_id_back','proof_of_address',
+                    'business_registration','farmer_evidence','agent_credential','other')) THEN
+    RAISE EXCEPTION 'IDENTITY_REVIEW_DOCUMENT_TYPE_INVALID' USING errcode='22023'; END IF;
+
+  SELECT * INTO v_case FROM public.identity_onboarding_cases WHERE id=p_case_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'IDENTITY_CASE_NOT_FOUND' USING errcode='P0002'; END IF;
+  v_country := coalesce(v_case.operating_country_code,v_case.residence_country_code);
+  IF v_case.user_id=v_actor THEN RAISE EXCEPTION 'IDENTITY_REVIEW_SELF_REVIEW_FORBIDDEN' USING errcode='42501'; END IF;
+  IF v_case.status NOT IN ('manual_review','ministry_review','verification_pending') THEN
+    RAISE EXCEPTION 'IDENTITY_CASE_NOT_OPEN_FOR_REVIEW' USING errcode='23514'; END IF;
+  SELECT a.reviewer_role INTO v_role FROM public.identity_onboarding_reviewer_assignments a
+  WHERE a.reviewer_user_id=v_actor AND a.country_code=v_country
+    AND a.active=true AND a.revoked_at IS NULL
+    AND a.reviewer_role IN ('reviewer','ministry')
+  ORDER BY CASE WHEN a.reviewer_role='ministry' THEN 0 ELSE 1 END LIMIT 1;
+  IF v_role IS NULL THEN RAISE EXCEPTION 'IDENTITY_COUNTRY_REVIEWER_REQUIRED' USING errcode='42501'; END IF;
+
+  INSERT INTO public.identity_onboarding_review_actions
+    (case_id,actor_user_id,actor_role,action_type,reason_code,message,requested_document_types)
+  VALUES (p_case_id,v_actor,v_role,p_action_type,p_reason_code,p_message,
+          coalesce(p_requested_document_types,'{}')) RETURNING * INTO v_action;
+  INSERT INTO public.identity_onboarding_audit
+    (case_id,actor_user_id,actor_type,action,from_status,to_status,metadata)
+  VALUES (p_case_id,v_actor,v_role,
+    CASE WHEN p_action_type='evidence_requested' THEN 'identity_evidence_requested'
+         ELSE 'identity_case_escalated_to_admin' END,
+    v_case.status,v_case.status,
+    jsonb_build_object('review_action_id',v_action.id,'reason_code',p_reason_code,
+                       'requested_document_types',coalesce(p_requested_document_types,'{}')));
+  RETURN to_jsonb(v_action);
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.identity_reviewer_submit_recommendation(
+  p_case_id uuid, p_recommendation text, p_reason_code text,
+  p_notes text DEFAULT NULL, p_evidence_document_ids uuid[] DEFAULT '{}'
+)
+RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path TO 'pg_catalog','public','auth'
+AS $function$
+DECLARE
+  v_actor uuid := auth.uid();
+  v_case public.identity_onboarding_cases;
+  v_country char(2);
+  v_role text;
+  v_recommendation public.identity_onboarding_recommendations;
+BEGIN
+  IF v_actor IS NULL THEN RAISE EXCEPTION 'IDENTITY_REVIEW_AUTH_REQUIRED' USING errcode='42501'; END IF;
+  IF p_recommendation NOT IN ('recommend_approval','recommend_rejection') THEN
+    RAISE EXCEPTION 'IDENTITY_RECOMMENDATION_INVALID' USING errcode='22023'; END IF;
+  IF p_reason_code IS NULL OR p_reason_code !~ '^[A-Z0-9_.-]{3,64}$' THEN
+    RAISE EXCEPTION 'IDENTITY_REVIEW_REASON_REQUIRED' USING errcode='22023'; END IF;
+  IF p_notes IS NOT NULL AND length(p_notes)>2000 THEN
+    RAISE EXCEPTION 'IDENTITY_REVIEW_NOTES_TOO_LONG' USING errcode='22023'; END IF;
+  IF coalesce(cardinality(p_evidence_document_ids),0)>20 THEN
+    RAISE EXCEPTION 'IDENTITY_REVIEW_TOO_MANY_EVIDENCE_DOCUMENTS' USING errcode='22023'; END IF;
+
+  SELECT * INTO v_case FROM public.identity_onboarding_cases WHERE id=p_case_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'IDENTITY_CASE_NOT_FOUND' USING errcode='P0002'; END IF;
+  v_country := coalesce(v_case.operating_country_code,v_case.residence_country_code);
+  IF v_case.user_id=v_actor THEN RAISE EXCEPTION 'IDENTITY_REVIEW_SELF_REVIEW_FORBIDDEN' USING errcode='42501'; END IF;
+  IF v_case.status NOT IN ('manual_review','ministry_review','verification_pending') THEN
+    RAISE EXCEPTION 'IDENTITY_CASE_NOT_OPEN_FOR_REVIEW' USING errcode='23514'; END IF;
+  SELECT a.reviewer_role INTO v_role FROM public.identity_onboarding_reviewer_assignments a
+  WHERE a.reviewer_user_id=v_actor AND a.country_code=v_country
+    AND a.active=true AND a.revoked_at IS NULL
+    AND a.reviewer_role IN ('reviewer','ministry')
+  ORDER BY CASE WHEN a.reviewer_role='ministry' THEN 0 ELSE 1 END LIMIT 1;
+  IF v_role IS NULL THEN RAISE EXCEPTION 'IDENTITY_COUNTRY_REVIEWER_REQUIRED' USING errcode='42501'; END IF;
+
+  IF cardinality(coalesce(p_evidence_document_ids,'{}'))>0 AND (
+    SELECT count(*) FROM public.identity_onboarding_documents d
+    WHERE d.case_id=p_case_id AND d.id=ANY(p_evidence_document_ids)
+      AND d.status IN ('scan_clean','accepted')
+  ) <> cardinality(p_evidence_document_ids) THEN
+    RAISE EXCEPTION 'IDENTITY_REVIEW_EVIDENCE_NOT_CLEARED' USING errcode='23514'; END IF;
+
+  INSERT INTO public.identity_onboarding_recommendations
+    (case_id,reviewer_user_id,country_code,recommendation,reason_code,notes,evidence_document_ids)
+  VALUES (p_case_id,v_actor,v_country,p_recommendation,p_reason_code,p_notes,
+          coalesce(p_evidence_document_ids,'{}')) RETURNING * INTO v_recommendation;
+  INSERT INTO public.identity_onboarding_audit
+    (case_id,actor_user_id,actor_type,action,from_status,to_status,metadata)
+  VALUES (p_case_id,v_actor,v_role,'reviewer_recommendation_submitted',
+    v_case.status,v_case.status,
+    jsonb_build_object('recommendation_id',v_recommendation.id,
+                       'recommendation',p_recommendation,'reason_code',p_reason_code));
+  RETURN to_jsonb(v_recommendation);
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.identity_reviewer_record_workflow_action(uuid,text,text,text,text[]) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.identity_reviewer_record_workflow_action(uuid,text,text,text,text[]) TO authenticated;
+REVOKE ALL ON FUNCTION public.identity_reviewer_submit_recommendation(uuid,text,text,text,uuid[]) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.identity_reviewer_submit_recommendation(uuid,text,text,text,uuid[]) TO authenticated;
