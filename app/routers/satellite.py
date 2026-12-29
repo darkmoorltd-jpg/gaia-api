@@ -11,8 +11,9 @@ from fastapi.responses import Response
 log = logging.getLogger('gaia.satellite')
 router = APIRouter()
 
-CLIENT_ID = os.environ.get("SENTINEL_CLIENT_ID", "")
-CLIENT_SECRET = os.environ.get("SENTINEL_CLIENT_SECRET", "")
+# Prefer the user's existing Render Copernicus credentials; retain legacy aliases.
+CLIENT_ID = os.environ.get("COPERNICUS_CLIENT_ID") or os.environ.get("SENTINEL_CLIENT_ID", "")
+CLIENT_SECRET = os.environ.get("COPERNICUS_CLIENT_SECRET") or os.environ.get("SENTINEL_CLIENT_SECRET", "")
 INSTANCE_ID = os.environ.get("SENTINEL_INSTANCE_ID", "")
 
 TOKEN_URL = "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token"
