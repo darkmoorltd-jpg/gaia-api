@@ -107,7 +107,7 @@ class CaseVerificationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(insert["subject_user_id"], ACTOR)
         self.assertNotIn("12345678901", repr([call.kwargs.get("body") for call in db.await_args_list]))
         self.assertEqual(adapter.last_request.identifier, "12345678901")
-        audit = db.await_args_list[7].kwargs["body"]
+        audit = db.await_args_list[9].kwargs["body"]
         self.assertEqual(audit["action"], "identity_verification_result_recorded")
         self.assertEqual(audit["metadata"]["result_code"], "MATCH")
 
@@ -131,8 +131,8 @@ class CaseVerificationTests(unittest.IsolatedAsyncioTestCase):
                 await verification.start_case_verification(UUID(CASE), self.body, "Bearer token")
         self.assertEqual(caught.exception.status_code, 502)
         self.assertNotIn("12345678901", caught.exception.detail)
-        self.assertEqual(db.await_args_list[7].kwargs["body"]["status"], "failed")
-        self.assertEqual(db.await_args_list[8].kwargs["body"]["action"], "identity_verification_failed")
+        self.assertEqual(db.await_args_list[8].kwargs["body"]["status"], "failed")
+        self.assertEqual(db.await_args_list[9].kwargs["body"]["action"], "identity_verification_failed")
 
 
 if __name__ == "__main__":
