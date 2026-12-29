@@ -21,6 +21,7 @@ on:
     branches: [main]
     paths:
       - "app/services/inference_receipts.py"
+      - "app/services/evidence_binding.py"
       - "app/services/knowledge_snapshot.py"
       - "app/services/release_manifest.py"
       - "app/services/model_provenance.py"
@@ -31,6 +32,7 @@ on:
       - "tests/test_uaia_ingestion_provenance.py"
       - "tests/test_knowledge_snapshot.py"
       - "tests/test_release_manifest.py"
+      - "tests/test_evidence_binding.py"
       - ".github/workflows/uaia-receipt-tests.yml"
 permissions:
   contents: read
