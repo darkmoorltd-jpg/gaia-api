@@ -52,7 +52,7 @@ class BVNVerifyRequest(BaseModel):
 def normalize_phone(p: str, country_code: Optional[str] = None) -> str:
     """Return a validated E.164 number; legacy local input defaults to Nigeria."""
     try:
-        return normalize_phone_e164(p, country_code or "NG")
+        return normalize_phone_e164(p, country_code or (None if p.strip().startswith("+") else "NG"))
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
 
@@ -245,6 +245,7 @@ async def register_farmer(body: RegisterFarmerBody, authorization: str = Header(
             raise HTTPException(503, 'Could not persist NIN verification proof; registration is blocked')
     phone = normalize_phone(body.phone, body.country_code)
     phone_digits = phone[1:]
+    phone_country_code = (body.country_code or ("NG" if not body.phone.strip().startswith("+") else None))
 
     # Use provided email if present, else phone-based synthetic email
     farmer_email = (body.email or '').strip().lower() if body.email else (phone + "@farmer.gaia")
@@ -322,7 +323,7 @@ async def register_farmer(body: RegisterFarmerBody, authorization: str = Header(
                     "full_name": body.full_name,
                     "phone": phone,
                     "phone_e164": phone,
-                    "phone_country_code": (body.country_code or "NG").upper(),
+                    "phone_country_code": phone_country_code.upper() if phone_country_code else None,
                     "registered_by_agent": agent_id,
                 },
             },
@@ -352,9 +353,7 @@ async def register_farmer(body: RegisterFarmerBody, authorization: str = Header(
                 "last_name": last_name,
                 "phone": phone_digits,
                 "phone_e164": phone,
-                "phone_country_code": (body.country_code or "NG").upper(),
-                "residence_country_code": (body.country_code or "NG").upper(),
-                "country_code": (body.country_code or "NG").upper(),
+                "phone_country_code": phone_country_code.upper() if phone_country_code else None,
                 "nin": nin,
                 "bvn": bvn or None,
                 "state": body.state,
@@ -824,6 +823,7 @@ async def create_agent(body: CreateAgentBody, authorization: str = Header(None))
 
     await _get_admin(authorization)
     phone = normalize_phone(body.phone, body.country_code)
+    phone_country_code = (body.country_code or ("NG" if not body.phone.strip().startswith("+") else None))
 
     email = body.email.strip().lower()
     if "@" not in email:
@@ -954,6 +954,7 @@ async def agent_apply(body: AgentApplyBody):
     if not SERVICE_KEY:
         raise HTTPException(500, "Service key not configured")
     phone = normalize_phone(body.phone, body.country_code)
+    phone_country_code = (body.country_code or ("NG" if not body.phone.strip().startswith("+") else None))
 
     async with httpx.AsyncClient(timeout=20) as client:
         r = await client.post(
@@ -964,7 +965,7 @@ async def agent_apply(body: AgentApplyBody):
                 "email": body.email.strip().lower(),
                 "phone": phone[1:],
                 "phone_e164": phone,
-                "phone_country_code": (body.country_code or "NG").upper(),
+                "phone_country_code": phone_country_code.upper() if phone_country_code else None,
                 "state": body.state,
                 "lga": body.lga,
                 "zone": body.zone,
