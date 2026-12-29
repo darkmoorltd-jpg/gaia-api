@@ -13,6 +13,6 @@ class NormalizePhoneE164Tests(unittest.TestCase):
     def test_invalid_number_rejected(self):
         with self.assertRaises(ValueError): normalize_phone_e164("+999123")
     def test_shared_calling_code_region_is_explicit(self):
-        self.assertEqual(normalize_phone_e164("2025550125", "US"), "+12025550125")
+        self.assertEqual(normalize_phone_e164("4155552671", "US"), "+14155552671")
 
 if __name__ == "__main__": unittest.main()
