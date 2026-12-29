@@ -121,6 +121,110 @@ async def satellite_tile(
                     headers={"Cache-Control": "public, max-age=3600"})
 
 
+
+def _tile_bbox(z: int, x: int, y: int):
+    import math
+    n = 2 ** z
+    west = x / n * 360.0 - 180.0
+    east = (x + 1) / n * 360.0 - 180.0
+    def tile_lat(row):
+        value = math.pi * (1 - 2 * row / n)
+        return math.degrees(math.atan(math.sinh(value)))
+    north, south = tile_lat(y), tile_lat(y + 1)
+    return [west, south, east, north]
+
+
+def _date_range(year: int | None, date_from: str | None, date_to: str | None):
+    from datetime import date
+    today = date.today()
+    if year is not None:
+        if year < 2015 or year > today.year:
+            raise HTTPException(400, "Requested imagery year is outside Sentinel-2 availability.")
+        start, end = date(year, 1, 1), min(date(year, 12, 31), today)
+    else:
+        try:
+            start = date.fromisoformat(date_from) if date_from else today.replace(month=1, day=1)
+            end = date.fromisoformat(date_to) if date_to else today
+        except ValueError:
+            raise HTTPException(400, "Dates must use YYYY-MM-DD.")
+    if start > end or end > today:
+        raise HTTPException(400, "Invalid imagery date range.")
+    return start.isoformat(), end.isoformat()
+
+
+@router.get("/satellite/imagery-tile/{z}/{x}/{y}")
+async def satellite_imagery_tile(
+    z: int, x: int, y: int,
+    layer: str = Query("TRUE_COLOR"),
+    year: int | None = Query(None),
+    date_from: str | None = Query(None),
+    date_to: str | None = Query(None),
+    max_cloud: int = Query(80, ge=0, le=100),
+):
+    """Date-aware Sentinel-2 L2A XYZ tile. Year presets and explicit date ranges are supported."""
+    if z < 0 or z > 18 or x < 0 or y < 0 or x >= 2 ** z or y >= 2 ** z:
+        raise HTTPException(400, "Invalid XYZ tile coordinates.")
+    start, end = _date_range(year, date_from, date_to)
+    layer = layer.upper()
+    if layer not in {"TRUE_COLOR", "NDVI"}:
+        raise HTTPException(400, "Layer must be TRUE_COLOR or NDVI.")
+    token = await _get_token()
+    bbox = _tile_bbox(z, x, y)
+    evalscript = _evalscript(layer)
+    payload = {
+        "input": {
+            "bounds": {"bbox": bbox, "properties": {"crs": "http://www.opengis.net/def/crs/EPSG/0/4326"}},
+            "data": [{"type": "sentinel-2-l2a", "dataFilter": {
+                "timeRange": {"from": start + "T00:00:00Z", "to": end + "T23:59:59Z"},
+                "maxCloudCoverage": max_cloud, "mosaickingOrder": "leastCC"
+            }}]
+        },
+        "output": {"width": 256, "height": 256, "responses": [{"identifier": "default", "format": {"type": "image/png"}}]},
+        "evalscript": evalscript,
+    }
+    async with httpx.AsyncClient(timeout=60) as client:
+        response = await client.post(PROCESS_URL, headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"}, json=payload)
+    if response.status_code == 400 and ("no data" in response.text.lower() or "no data available" in response.text.lower()):
+        raise HTTPException(404, "No Sentinel-2 imagery is available for this tile and date range.")
+    if response.status_code != 200:
+        log.warning("Sentinel imagery tile failed HTTP %s: %s", response.status_code, response.text[:300])
+        raise HTTPException(502, f"Sentinel imagery request failed ({response.status_code}).")
+    return Response(response.content, media_type="image/png", headers={"Cache-Control": "public, max-age=1800"})
+
+
+@router.get("/satellite/imagery-metadata")
+async def satellite_imagery_metadata(
+    lat: float = Query(..., ge=-85, le=85),
+    lon: float = Query(..., ge=-180, le=180),
+    year: int | None = Query(None),
+    date_from: str | None = Query(None),
+    date_to: str | None = Query(None),
+    max_cloud: int = Query(80, ge=0, le=100),
+):
+    """Catalog-backed scene dates and cloud-cover metadata for a farm location."""
+    start, end = _date_range(year, date_from, date_to)
+    token = await _get_token()
+    delta = 0.01
+    bbox = [lon - delta, lat - delta, lon + delta, lat + delta]
+    payload = {"bbox": bbox, "datetime": f"{start}T00:00:00Z/{end}T23:59:59Z",
+               "collections": ["sentinel-2-l2a"], "limit": 100,
+               "query": {"eo:cloud_cover": {"lte": max_cloud}}}
+    async with httpx.AsyncClient(timeout=30) as client:
+        response = await client.post("https://sh.dataspace.copernicus.eu/api/v1/catalog/1.0.0/search",
+            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"}, json=payload)
+    if response.status_code != 200:
+        log.warning("Sentinel catalog failed HTTP %s: %s", response.status_code, response.text[:300])
+        raise HTTPException(502, f"Sentinel catalog search failed ({response.status_code}).")
+    features = response.json().get("features", [])
+    scenes = sorted([{"date": f.get("properties", {}).get("datetime"),
+                      "cloud_pct": f.get("properties", {}).get("eo:cloud_cover")}
+                     for f in features], key=lambda item: item.get("date") or "", reverse=True)
+    return {"ok": True, "date_from": start, "date_to": end, "max_cloud_pct": max_cloud,
+            "scene_count": len(scenes), "latest_scene": scenes[0] if scenes else None,
+            "scenes": scenes[:30], "message": None if scenes else
+            "No Sentinel-2 scenes meet the cloud threshold in this date range. Try a wider date range or higher cloud limit."}
+
+
 @router.get("/satellite/ndvi")
 async def satellite_ndvi(
     lat: float = Query(...),
