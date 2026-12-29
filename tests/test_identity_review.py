@@ -86,6 +86,28 @@ class IdentityReviewWorkflowTests(unittest.IsolatedAsyncioTestCase):
         }
         self.assignment = [{"country_code": "NG", "reviewer_role": "reviewer"}]
 
+
+    @patch.object(review, "_actor", return_value=(ACTOR, "reviewer-jwt"))
+    @patch.object(review, "_caller_rpc", new_callable=AsyncMock)
+    @patch.object(review, "_assignments", new_callable=AsyncMock)
+    @patch.object(review, "_db", new_callable=AsyncMock)
+    async def test_recommendation_is_persisted_by_caller_authorized_rpc(self, db, assignments, caller_rpc, actor):
+        assignments.return_value = self.assignment
+        db.return_value = [self.case]
+        caller_rpc.return_value = {"id": "recommendation-1", "recommendation": "recommend_approval"}
+        body = review.RecommendationInput(
+            case_id=CASE, recommendation="recommend_approval", reason_code="DOCS_OK",
+            evidence_document_ids=[],
+        )
+        result = await review.create_recommendation(body, "Bearer token")
+        self.assertEqual(result["recommendation"]["id"], "recommendation-1")
+        self.assertEqual(result["final_decision_authority"], "country_admin")
+        caller_rpc.assert_awaited_once_with("identity_reviewer_submit_recommendation", {
+            "p_case_id": CASE, "p_recommendation": "recommend_approval",
+            "p_reason_code": "DOCS_OK", "p_notes": None,
+            "p_evidence_document_ids": [],
+        }, "reviewer-jwt")
+
     @patch.object(review, "_actor", return_value=(ACTOR, "token"))
     @patch.object(review, "_caller_rpc", new_callable=AsyncMock)
     @patch.object(review, "_assignments", new_callable=AsyncMock)
