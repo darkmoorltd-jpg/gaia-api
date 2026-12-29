@@ -188,7 +188,11 @@ class IdentityDocumentTests(unittest.IsolatedAsyncioTestCase):
             def close(self):
                 pass
 
-        reader = type("FakeReader", (), {"read": AsyncMock(return_value=b"stream: OK\0")})()
+        class FakeReader:
+            async def read(self, limit):
+                return b"stream: OK\0"
+
+        reader = FakeReader()
         writer = FakeWriter()
         open_connection.return_value = (reader, writer)
         with patch.dict(os.environ, {"CLAMD_HOST": "clamav.internal", "CLAMD_PORT": "3310"}):
