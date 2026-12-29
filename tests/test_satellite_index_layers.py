@@ -32,3 +32,11 @@ def test_unsupported_layer_is_rejected():
 
     with pytest.raises(ValueError, match="Unsupported satellite layer"):
         _evalscript("NDVI2")
+
+
+def test_ndwi_and_ndmi_use_distinct_water_and_moisture_palettes():
+    ndwi = _evalscript("NDWI")
+    ndmi = _evalscript("NDMI")
+    assert 'if ("NDWI" === "NDWI")' in ndwi
+    assert "0.04, 0.28, 0.85" in ndwi
+    assert "0.08, 0.32, 0.88" in ndmi
