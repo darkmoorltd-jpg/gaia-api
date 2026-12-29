@@ -32,6 +32,25 @@ class IdentityDocumentTests(unittest.IsolatedAsyncioTestCase):
     @patch.object(docs, "_user_id", return_value="00000000-0000-0000-0000-000000000001")
     @patch.object(docs, "_storage", new_callable=AsyncMock)
     @patch.object(docs, "_db", new_callable=AsyncMock)
+    async def test_delete_marks_metadata_and_removes_private_object(self, db, storage, user):
+        db.side_effect = [
+            [{"id": "doc-1", "case_id": self.case_id,
+              "storage_path": "user/case/file.pdf", "status": "quarantined"}],
+            [{"id": "doc-1", "status": "deletion_pending"}],
+            [{"id": "doc-1", "status": "deleted"}],
+            [{"id": "audit-1"}],
+        ]
+        result = await docs.delete_document(
+            "00000000-0000-0000-0000-000000000020", "Bearer valid"
+        )
+        self.assertEqual(result["status"], "deleted")
+        self.assertEqual(storage.await_args.args[0], "DELETE")
+        self.assertEqual(db.await_args_list[1].kwargs["body"]["status"], "deletion_pending")
+        self.assertEqual(db.await_args_list[2].kwargs["body"]["status"], "deleted")
+
+    @patch.object(docs, "_user_id", return_value="00000000-0000-0000-0000-000000000001")
+    @patch.object(docs, "_storage", new_callable=AsyncMock)
+    @patch.object(docs, "_db", new_callable=AsyncMock)
     async def test_upload_is_case_owned_and_private(self, db, storage, user):
         db.side_effect = [
             [{"id": self.case_id, "user_id": self.user_id, "status": "draft"}],
