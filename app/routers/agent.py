@@ -6,6 +6,7 @@ from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 from typing import Optional
 from app.routers.nin import NINRequest, verify_nin
+from app.phone_numbers import normalize_phone_e164
 
 router = APIRouter()
 
@@ -22,6 +23,7 @@ NINJA_PATH = os.environ.get("NINJA_VERIFY_PATH", "/v1/nin")   # common path
 class RegisterFarmerBody(BaseModel):
     full_name: str
     phone: str
+    country_code: Optional[str] = None
     nin: str
     bvn: str
     email: Optional[str] = None
@@ -47,13 +49,12 @@ class BVNVerifyRequest(BaseModel):
 
 
 
-def normalize_phone(p: str) -> str:
-    p = (p or "").strip().replace(" ", "").replace("-", "").replace("+", "")
-    if p.startswith("0"):
-        return "234" + p[1:]
-    if p.startswith("234"):
-        return p
-    return ("234" + p) if p else ""
+def normalize_phone(p: str, country_code: Optional[str] = None) -> str:
+    """Return a validated E.164 number; legacy local input defaults to Nigeria."""
+    try:
+        return normalize_phone_e164(p, country_code or "NG")
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 async def _get_agent(authorization: str):
@@ -242,9 +243,8 @@ async def register_farmer(body: RegisterFarmerBody, authorization: str = Header(
         )
         if proof.status_code not in (200, 201, 204):
             raise HTTPException(503, 'Could not persist NIN verification proof; registration is blocked')
-    phone = normalize_phone(body.phone)
-    if not phone or len(phone) < 10:
-        raise HTTPException(400, "Invalid phone number")
+    phone = normalize_phone(body.phone, body.country_code)
+    phone_digits = phone[1:]
 
     # Use provided email if present, else phone-based synthetic email
     farmer_email = (body.email or '').strip().lower() if body.email else (phone + "@farmer.gaia")
@@ -261,7 +261,7 @@ async def register_farmer(body: RegisterFarmerBody, authorization: str = Header(
         # Database unique indexes provide the final race-condition protection.
         r = await client.get(
             SUPABASE_URL + "/rest/v1/user_profiles",
-            params={"select": "user_id", "phone": "eq." + phone},
+            params={"select": "user_id", "phone_e164": "eq." + phone},
             headers={"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY},
         )
         if r.status_code != 200:
@@ -321,6 +321,8 @@ async def register_farmer(body: RegisterFarmerBody, authorization: str = Header(
                 "user_metadata": {
                     "full_name": body.full_name,
                     "phone": phone,
+                    "phone_e164": phone,
+                    "phone_country_code": (body.country_code or "NG").upper(),
                     "registered_by_agent": agent_id,
                 },
             },
@@ -348,7 +350,11 @@ async def register_farmer(body: RegisterFarmerBody, authorization: str = Header(
                 "email": farmer_email,
                 "first_name": first_name,
                 "last_name": last_name,
-                "phone": phone,
+                "phone": phone_digits,
+                "phone_e164": phone,
+                "phone_country_code": (body.country_code or "NG").upper(),
+                "residence_country_code": (body.country_code or "NG").upper(),
+                "country_code": (body.country_code or "NG").upper(),
                 "nin": nin,
                 "bvn": bvn or None,
                 "state": body.state,
@@ -451,7 +457,7 @@ async def register_farmer(body: RegisterFarmerBody, authorization: str = Header(
                     "https://api.ng.termii.com/api/sms/send",
                     json={
                         "api_key": termii_key,
-                        "to": phone,
+                        "to": phone.lstrip("+"),
                         "from": "GAIA",
                         "sms": sms_body,
                         "type": "plain",
@@ -722,7 +728,7 @@ async def submit_verification(body: SubmitVerificationBody, authorization: str =
             json={
                 "p_farmer_id": body.farmer_id,
                 "p_full_name": body.full_name,
-                "p_phone": body.phone,
+                "p_phone": phone[1:],
                 "p_state": body.state,
                 "p_lga": body.lga,
                 "p_address": body.address,
@@ -786,6 +792,7 @@ class CreateAgentBody(BaseModel):
     first_name: str
     last_name: str
     phone: str
+    country_code: Optional[str] = None
     agent_zone: Optional[str] = None
     agent_organization: Optional[str] = None
     agent_code: Optional[str] = None
@@ -816,6 +823,7 @@ async def create_agent(body: CreateAgentBody, authorization: str = Header(None))
         raise HTTPException(500, "Service key not configured")
 
     await _get_admin(authorization)
+    phone = normalize_phone(body.phone, body.country_code)
 
     email = body.email.strip().lower()
     if "@" not in email:
@@ -908,7 +916,7 @@ async def create_agent(body: CreateAgentBody, authorization: str = Header(None))
                         "https://api.ng.termii.com/api/sms/send",
                         json={
                             "api_key": termii_key,
-                            "to": normalize_phone(body.phone),
+                            "to": normalize_phone(body.phone, body.country_code).lstrip("+"),
                             "from": "GAIA",
                             "sms": sms,
                             "type": "plain",
@@ -931,6 +939,7 @@ class AgentApplyBody(BaseModel):
     full_name: str
     email: str
     phone: str
+    country_code: Optional[str] = None
     state: Optional[str] = None
     lga: Optional[str] = None
     zone: Optional[str] = None
@@ -944,6 +953,7 @@ async def agent_apply(body: AgentApplyBody):
     """Public — anyone can apply to become an agent. Admin reviews."""
     if not SERVICE_KEY:
         raise HTTPException(500, "Service key not configured")
+    phone = normalize_phone(body.phone, body.country_code)
 
     async with httpx.AsyncClient(timeout=20) as client:
         r = await client.post(
@@ -952,7 +962,9 @@ async def agent_apply(body: AgentApplyBody):
             json={
                 "full_name": body.full_name,
                 "email": body.email.strip().lower(),
-                "phone": normalize_phone(body.phone),
+                "phone": phone[1:],
+                "phone_e164": phone,
+                "phone_country_code": (body.country_code or "NG").upper(),
                 "state": body.state,
                 "lga": body.lga,
                 "zone": body.zone,
@@ -972,7 +984,7 @@ async def agent_apply(body: AgentApplyBody):
                 json={
                     "kind": "agent_application",
                     "title": "New agent application: " + body.full_name,
-                    "body": body.email + " / " + normalize_phone(body.phone) + " / " + (body.state or "?") + " / " + (body.zone or "?"),
+                    "body": body.email + " / " + phone + " / " + (body.state or "?") + " / " + (body.zone or "?"),
                     "meta": {"state": body.state, "zone": body.zone, "organization": body.organization},
                 },
             )
@@ -1027,7 +1039,8 @@ async def review_agent_application(body: ReviewApplicationBody, authorization: s
                     password=body.password,
                     first_name=app["full_name"].split()[0] if app["full_name"] else "",
                     last_name=" ".join(app["full_name"].split()[1:]) if len(app["full_name"].split()) > 1 else "",
-                    phone=app["phone"],
+                    phone=app.get("phone_e164") or app["phone"],
+                    country_code=app.get("phone_country_code") or "NG",
                     agent_zone=body.agent_zone or app.get("zone"),
                     agent_organization=app.get("organization"),
                     agent_code=body.agent_code,
