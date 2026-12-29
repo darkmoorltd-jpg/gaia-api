@@ -1,0 +1,309 @@
+{
+  "schema_version": "gaia.agricultural-dataset-discovery.v1",
+  "registry_version": "1.0.0",
+  "researched_on": "2026-12-29",
+  "scope": [
+    "plant_organs",
+    "visible_lesion_like_regions",
+    "insect_bodies",
+    "weed_plants",
+    "visible_pest_damage"
+  ],
+  "policy": {
+    "dataset_acceptance": "human_review_required",
+    "license_eligibility": "not_adjudicated",
+    "detector_admission": "separate_gate",
+    "deepseek_role": "discovery_and_metadata_extraction_only",
+    "source_rule": "Candidate facts must be checked against publisher records and actual downloaded release; search snippets are leads, not evidence.",
+    "geographic_caveat": "Most candidates are not documented as West African/Nigerian field datasets; none establishes GAIA Nigeria deployment representativeness."
+  },
+  "candidates": [
+    {
+      "candidate_id": "plantseg-zenodo-v5",
+      "name": "PlantSeg",
+      "publisher": "University of Queensland / CSIRO research team",
+      "release": "Zenodo v5, record 14935094",
+      "source_url": "https://zenodo.org/records/14935094",
+      "evidence_urls": [
+        "https://www.nature.com/articles/s41597-025-06513-4",
+        "https://zenodo.org/records/14935094"
+      ],
+      "target_categories": [
+        "visible_lesion_like_regions"
+      ],
+      "task": "semantic/instance lesion-region segmentation; masks and COCO-format annotations reported",
+      "reported_scale": {
+        "images": 11458,
+        "diseased_images_with_masks": 7774,
+        "disease_categories": 115,
+        "host_types": 34
+      },
+      "geography": "multi-source in-the-wild; exact country-level distribution requires metadata audit",
+      "license": {
+        "reported": "CC BY-NC 4.0 in 2025 Scientific Data article; other dataset mirrors report differing terms",
+        "status": "unclear_conflicting_evidence",
+        "commercial_use": "not_cleared",
+        "evidence_note": "Resolve authoritative current Zenodo version license and image-level rights before any commercial use."
+      },
+      "suitability": "Strong lesion-region benchmark candidate; does not make lesion masks disease diagnosis ground truth.",
+      "limitations": [
+        "Image-level source rights need audit",
+        "License metadata differs across secondary records",
+        "No Nigeria-specific representativeness established"
+      ],
+      "acceptance_status": "not_accepted"
+    },
+    {
+      "candidate_id": "ip102-cvpr2019",
+      "name": "IP102",
+      "publisher": "CVPR 2019 authors",
+      "release": "v1.1",
+      "source_url": "https://github.com/xpwu95/IP102",
+      "evidence_urls": [
+        "https://mmcheng.net/ip102/",
+        "https://ieeexplore.ieee.org/document/8954351/"
+      ],
+      "target_categories": [
+        "insect_bodies"
+      ],
+      "task": "insect pest classification; bounding-box subset for object detection",
+      "reported_scale": {
+        "images": 75222,
+        "classes": 102,
+        "bbox_annotated_images": 18976
+      },
+      "geography": "multi-source; geographic distribution requires audit",
+      "license": {
+        "reported": "Free for academic use; commercial use requires contacting rights holder",
+        "status": "restricted_commercial_permission_required",
+        "commercial_use": "not_cleared",
+        "evidence_note": "Publisher project page states academic use and asks commercial users to contact author."
+      },
+      "suitability": "Strong insect-body detection candidate for research/academic evaluation subject to terms.",
+      "limitations": [
+        "Long-tailed class distribution",
+        "Commercial rights not granted by public statement",
+        "Pest identity taxonomy must be mapped and reviewed"
+      ],
+      "acceptance_status": "not_accepted"
+    },
+    {
+      "candidate_id": "leaf-pest-detection-aifarms-2025",
+      "name": "LeAF Pest Detection Dataset",
+      "publisher": "AIFARMS Data Portal",
+      "release": "portal release created 2025-03-10",
+      "source_url": "https://data.aifarms.org/view/leaf_pest_detection",
+      "evidence_urls": [
+        "https://data.aifarms.org/download/leaf_pest_detection"
+      ],
+      "target_categories": [
+        "insect_bodies"
+      ],
+      "task": "object detection and classification; YOLO bounding boxes",
+      "reported_scale": {
+        "images": 35982,
+        "classes": 3580
+      },
+      "geography": "iNaturalist-sourced imagery; exact geographic and crop coverage requires metadata audit",
+      "license": {
+        "reported": "License link is provided by portal but terms not independently captured in this review",
+        "status": "pending_primary_license_review",
+        "commercial_use": "not_cleared",
+        "evidence_note": "Open portal's License link and inspect source image rights/iNaturalist attribution before use."
+      },
+      "suitability": "High-priority candidate due bounding boxes and reported train/validation/test splits.",
+      "limitations": [
+        "3,580 classes require taxonomy harmonization",
+        "iNaturalist source licenses may vary per image",
+        "Need check train/test grouping and duplicate leakage"
+      ],
+      "acceptance_status": "not_accepted"
+    },
+    {
+      "candidate_id": "weedai-cottonweeddet12",
+      "name": "CottonWeedDet12 / WeedDet12",
+      "publisher": "Weed-AI / study authors",
+      "release": "Zenodo record 7535814",
+      "source_url": "https://weed-ai.sydney.edu.au/datasets/2c14915b-0827-4b65-9908-d2a6df0d48f3",
+      "evidence_urls": [
+        "https://zenodo.org/record/7535814",
+        "https://weed-ai.sydney.edu.au/datasets/2c14915b-0827-4b65-9908-d2a6df0d48f3"
+      ],
+      "target_categories": [
+        "weed_plants"
+      ],
+      "task": "weed object detection; bounding boxes in WeedCOCO-derived format",
+      "reported_scale": {
+        "images": 5648,
+        "classes": 12,
+        "bounding_boxes": 9370
+      },
+      "geography": "southern United States cotton fields",
+      "license": {
+        "reported": "CC BY 4.0 on Weed-AI portal",
+        "status": "reported_license_requires_release_file_check",
+        "commercial_use": "not_cleared",
+        "evidence_note": "Verify the exact Zenodo release license and any underlying image restrictions."
+      },
+      "suitability": "Strong field weed-detection benchmark candidate; cotton and US domain only.",
+      "limitations": [
+        "Crop/geography shift to Nigerian maize/cassava/rice",
+        "Seasonal/capture protocol constraints",
+        "Need group split audit"
+      ],
+      "acceptance_status": "not_accepted"
+    },
+    {
+      "candidate_id": "weedai-imageweeds-fieldpeas",
+      "name": "ImageWeeds (field_peas)",
+      "publisher": "Weed-AI / Nitin Rai",
+      "release": "2023 portal record; Mendeley Data version 2 cited",
+      "source_url": "https://weed-ai.sydney.edu.au/datasets/1807b958-5002-4133-aba3-7a757a690a44",
+      "evidence_urls": [
+        "https://data.mendeley.com/datasets/8kjcztbjz2/2"
+      ],
+      "target_categories": [
+        "weed_plants"
+      ],
+      "task": "weed detection; bounding boxes in WeedCOCO-derived format",
+      "reported_scale": {
+        "sample_images": 70,
+        "classes_reported": 5
+      },
+      "geography": "field peas; exact collection geography to verify",
+      "license": {
+        "reported": "CC BY 4.0 on Weed-AI portal",
+        "status": "reported_license_requires_release_file_check",
+        "commercial_use": "not_cleared",
+        "evidence_note": "Confirm exact Mendeley version terms and rights."
+      },
+      "suitability": "Small pilot/format compatibility candidate, not sufficient alone for benchmark.",
+      "limitations": [
+        "Small sample shown by portal",
+        "Need full-release counts and split metadata",
+        "Crop/geography shift"
+      ],
+      "acceptance_status": "not_accepted"
+    },
+    {
+      "candidate_id": "agml-weed-crop-detection-2025",
+      "name": "Weed Crop Detection",
+      "publisher": "Project AgML / dataset authors",
+      "release": "Mendeley Data V2; Hugging Face mirror",
+      "source_url": "https://huggingface.co/datasets/Project-AgML/weed_crop_detection",
+      "evidence_urls": [
+        "https://project-agml.github.io/",
+        "https://data.mendeley.com/datasets/mthv4ppwyw/2"
+      ],
+      "target_categories": [
+        "weed_plants",
+        "plant_organs"
+      ],
+      "task": "crop/weed object detection; bounding boxes",
+      "reported_scale": {
+        "images": 1120,
+        "bounding_boxes": 17693,
+        "categories": 13
+      },
+      "geography": "field dataset; geographic/crop metadata must be audited",
+      "license": {
+        "reported": "CC BY 4.0 on Hugging Face dataset card",
+        "status": "mirror_license_reported_primary_release_check_required",
+        "commercial_use": "not_cleared",
+        "evidence_note": "Check Mendeley record and upstream author terms; Hugging Face is a reformatted mirror."
+      },
+      "suitability": "Useful crop-vs-weed detection candidate with published 2025 dataset paper.",
+      "limitations": [
+        "Only 1,120 images",
+        "Single train split shown in mirror",
+        "Need recover and verify original split and group leakage"
+      ],
+      "acceptance_status": "not_accepted"
+    },
+    {
+      "candidate_id": "plantdoc-2019",
+      "name": "PlantDoc",
+      "publisher": "Original dataset authors",
+      "release": "2019 dataset / 2020 paper",
+      "source_url": "https://github.com/pratikkayal/PlantDoc-Dataset",
+      "evidence_urls": [
+        "https://doi.org/10.1145/3371158.3371196",
+        "https://github.com/ai-agriculture-circuits-and-systems/plant_doc_detection"
+      ],
+      "target_categories": [
+        "plant_organs",
+        "visible_lesion_like_regions"
+      ],
+      "task": "plant disease image dataset; some derivative object-detection conversions report bounding boxes",
+      "reported_scale": {
+        "images": 2585,
+        "classes": 29,
+        "plant_species": 13,
+        "reported_bounding_boxes": 8600
+      },
+      "geography": "web-sourced images; not a controlled geographic field sample",
+      "license": {
+        "reported": "CC BY 4.0 asserted by a derivative repository; original-source/image-level rights need verification",
+        "status": "unclear_original_rights_review_required",
+        "commercial_use": "not_cleared",
+        "evidence_note": "Do not assume derivative repository license clears third-party images. Inspect original release and image-level rights."
+      },
+      "suitability": "Possible visual challenge set only after original image rights and box semantics are audited.",
+      "limitations": [
+        "Web-sourced imagery",
+        "Derivative annotation format and box semantics require verification",
+        "Not representative of field capture",
+        "Potential copyright/attribution complexity"
+      ],
+      "acceptance_status": "not_accepted"
+    },
+    {
+      "candidate_id": "senckenberg-plant-organ-herbarium",
+      "name": "Plant organ segmentation images and annotations on digitized herbarium scans",
+      "publisher": "Senckenberg data portal",
+      "release": "portal dataset record",
+      "source_url": "https://dataportal.senckenberg.de/dataset/plant-organ-segmentation-images-and-annotations-on-digitized-herbarium-scans",
+      "evidence_urls": [
+        "https://dataportal.senckenberg.de/dataset/plant-organ-segmentation-images-and-annotations-on-digitized-herbarium-scans"
+      ],
+      "target_categories": [
+        "plant_organs"
+      ],
+      "task": "plant organ segmentation; masks and YOLO polygon annotations",
+      "reported_scale": {
+        "organ_classes": 6
+      },
+      "geography": "digitized herbarium scans; not field smartphone imagery",
+      "license": {
+        "reported": "Not captured in discovery review",
+        "status": "license_unverified",
+        "commercial_use": "not_cleared",
+        "evidence_note": "Read dataset metadata and underlying herbarium image reuse terms."
+      },
+      "suitability": "Potential organ taxonomy/segmentation pretraining research source; severe domain mismatch for field video.",
+      "limitations": [
+        "Herbarium scans differ fundamentally from live field images",
+        "Low-resolution scans reported",
+        "License not verified"
+      ],
+      "acceptance_status": "not_accepted"
+    }
+  ],
+  "gaps": [
+    {
+      "category": "visible_pest_damage",
+      "status": "no_qualified_candidate_yet",
+      "note": "No candidate in this register has independently verified bounding boxes specifically for visible pest-caused damage. Lesion masks and insect boxes are not substitutes."
+    },
+    {
+      "category": "west_africa_field_domain",
+      "status": "no_qualified_candidate_yet",
+      "note": "No candidate currently establishes expert-labelled Nigerian/West African coverage across target crops, devices, regions and seasons."
+    }
+  ],
+  "model_artifacts": {
+    "status": "none_verified",
+    "candidates": [],
+    "reason": "No candidate ONNX artifact has yet passed exact release, license, downloadable-byte, file-format and independently recomputed SHA-256 verification. Do not select a detector from this dataset discovery register."
+  }
+}
