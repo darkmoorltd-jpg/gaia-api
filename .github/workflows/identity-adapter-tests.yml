@@ -1,19 +1,19 @@
-name: GAIA identity adapter contract tests
+name: GAIA identity adapter and routing tests
 on:
   push:
     branches: [main]
     paths:
       - "app/identity/**"
       - "app/routers/identity_orchestration.py"
-      - "tests/test_identity_routing.py"
-      - "app/routers/identity.py"
-      - "tests/test_identity_routing.py"
       - "tests/test_identity_adapters.py"
+      - "tests/test_identity_routing.py"
       - ".github/workflows/identity-adapter-tests.yml"
   pull_request:
     paths:
       - "app/identity/**"
+      - "app/routers/identity_orchestration.py"
       - "tests/test_identity_adapters.py"
+      - "tests/test_identity_routing.py"
       - ".github/workflows/identity-adapter-tests.yml"
 jobs:
   unit:
@@ -23,5 +23,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Run identity adapter contract tests
-        run: python -m unittest tests.test_identity_adapters -v
+      - name: Run identity adapter and routing tests
+        run: python -m unittest tests.test_identity_adapters tests.test_identity_routing -v
