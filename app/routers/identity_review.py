@@ -12,7 +12,7 @@ from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, Header, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.services.auth import verify_supabase_token
 
@@ -64,6 +64,31 @@ async def _assignments(actor_id: str, role: str):
 
 def _case_country(case: dict) -> str:
     return str(case.get("operating_country_code") or case.get("residence_country_code") or "").strip()
+
+
+class EvidenceRequestInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    case_id: UUID
+    reason_code: str = Field(min_length=3, max_length=64, pattern=r"^[A-Z0-9_.-]+$")
+    message: str = Field(min_length=3, max_length=2000)
+    requested_document_types: list[str] = Field(min_length=1, max_length=20)
+
+    @field_validator("requested_document_types")
+    @classmethod
+    def validate_document_types(cls, values):
+        cleaned = [v.strip().lower() for v in values]
+        if any(not v or len(v) > 64 or not v.replace("_", "").isalnum() for v in cleaned):
+            raise ValueError("Invalid requested document type")
+        if len(set(cleaned)) != len(cleaned):
+            raise ValueError("Duplicate requested document type")
+        return cleaned
+
+
+class EscalationInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    case_id: UUID
+    reason_code: str = Field(min_length=3, max_length=64, pattern=r"^[A-Z0-9_.-]+$")
+    message: str = Field(min_length=3, max_length=2000)
 
 
 class RecommendationInput(BaseModel):
@@ -130,12 +155,16 @@ async def review_case(case_id: str, role: str = Query("reviewer", pattern=r"^(re
         "select": "id,reviewer_user_id,recommendation,reason_code,notes,evidence_document_ids,created_at",
         "case_id": f"eq.{case_uuid}", "order": "created_at.desc", "limit": "100",
     })
+    review_actions = await _db("GET", "identity_onboarding_review_actions", params={
+        "select": "id,actor_user_id,actor_role,action_type,reason_code,message,requested_document_types,related_document_ids,created_at",
+        "case_id": f"eq.{case_uuid}", "order": "created_at.desc", "limit": "100",
+    })
     audit = await _db("GET", "identity_onboarding_audit", params={
         "select": "actor_user_id,actor_type,action,from_status,to_status,metadata,created_at",
         "case_id": f"eq.{case_uuid}", "order": "created_at.desc", "limit": "100",
     })
     return {"case": case, "documents": documents, "verification_attempts": attempts,
-            "recommendations": recommendations, "audit_history": audit}
+            "recommendations": recommendations, "review_actions": review_actions, "audit_history": audit}
 
 
 @router.post("/recommendations", status_code=201)
@@ -180,6 +209,77 @@ async def create_recommendation(body: RecommendationInput,
                      "reason_code": body.reason_code},
     })
     return {"recommendation": rows[0], "final_decision_authority": "admin"}
+
+
+
+@router.post("/evidence-requests", status_code=201)
+async def request_additional_evidence(body: EvidenceRequestInput,
+                                      authorization: str | None = Header(default=None)):
+    actor_id, _ = _actor(authorization)
+    case_id = str(body.case_id)
+    cases = await _db("GET", "identity_onboarding_cases", params={
+        "select": "id,user_id,status,residence_country_code,operating_country_code",
+        "id": f"eq.{case_id}", "limit": "1",
+    })
+    if not cases:
+        raise HTTPException(404, "Identity case not found")
+    case = cases[0]
+    country = _case_country(case)
+    assignments = await _assignments(actor_id, "reviewer")
+    if not any(str(x["country_code"]).strip() == country and x.get("reviewer_role") in ("reviewer", "ministry") for x in assignments):
+        raise HTTPException(403, "No active reviewer assignment for this country")
+    if case["user_id"] == actor_id:
+        raise HTTPException(403, "Applicants cannot request evidence on their own case")
+    if case["status"] not in ELIGIBLE_CASE_STATES:
+        raise HTTPException(409, "Case is not open for evidence requests")
+    action = await _db("POST", "identity_onboarding_review_actions", body={
+        "case_id": case_id, "actor_user_id": actor_id, "actor_role": "reviewer",
+        "action_type": "evidence_requested", "reason_code": body.reason_code,
+        "message": body.message, "requested_document_types": body.requested_document_types,
+    })
+    await _db("POST", "identity_onboarding_audit", body={
+        "case_id": case_id, "actor_user_id": actor_id, "actor_type": "reviewer",
+        "action": "identity_evidence_requested", "from_status": case["status"],
+        "to_status": case["status"],
+        "metadata": {"review_action_id": action[0]["id"],
+                     "requested_document_types": body.requested_document_types,
+                     "reason_code": body.reason_code},
+    })
+    return {"action": action[0], "case_status_unchanged": True}
+
+
+@router.post("/escalations", status_code=201)
+async def escalate_case_to_admin(body: EscalationInput,
+                                 authorization: str | None = Header(default=None)):
+    actor_id, _ = _actor(authorization)
+    case_id = str(body.case_id)
+    cases = await _db("GET", "identity_onboarding_cases", params={
+        "select": "id,user_id,status,residence_country_code,operating_country_code",
+        "id": f"eq.{case_id}", "limit": "1",
+    })
+    if not cases:
+        raise HTTPException(404, "Identity case not found")
+    case = cases[0]
+    country = _case_country(case)
+    assignments = await _assignments(actor_id, "reviewer")
+    if not any(str(x["country_code"]).strip() == country and x.get("reviewer_role") in ("reviewer", "ministry") for x in assignments):
+        raise HTTPException(403, "No active reviewer assignment for this country")
+    if case["user_id"] == actor_id:
+        raise HTTPException(403, "Applicants cannot escalate their own case")
+    if case["status"] not in ELIGIBLE_CASE_STATES:
+        raise HTTPException(409, "Case is not open for escalation")
+    action = await _db("POST", "identity_onboarding_review_actions", body={
+        "case_id": case_id, "actor_user_id": actor_id, "actor_role": "reviewer",
+        "action_type": "escalated_to_admin", "reason_code": body.reason_code,
+        "message": body.message,
+    })
+    await _db("POST", "identity_onboarding_audit", body={
+        "case_id": case_id, "actor_user_id": actor_id, "actor_type": "reviewer",
+        "action": "identity_case_escalated_to_admin", "from_status": case["status"],
+        "to_status": case["status"], "metadata": {"review_action_id": action[0]["id"],
+                                                   "reason_code": body.reason_code},
+    })
+    return {"action": action[0], "final_decision_authority": "country_admin"}
 
 
 @router.get("/cases/{case_id}/documents/{document_id}/download-url")
