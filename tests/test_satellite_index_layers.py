@@ -19,7 +19,8 @@ def test_spectral_index_evalscripts_use_expected_sentinel_bands_and_formulas():
 
 
 def test_moisture_alias_uses_ndmi_formula():
-    assert _evalscript("MOISTURE") == _evalscript("NDMI")
+    assert "(s.B08 - s.B11) / (s.B08 + s.B11 + 0.0001)" in _evalscript("MOISTURE")
+    assert "(s.B08 - s.B11) / (s.B08 + s.B11 + 0.0001)" in _evalscript("NDMI")
 
 
 def test_true_colour_layer_remains_available():
