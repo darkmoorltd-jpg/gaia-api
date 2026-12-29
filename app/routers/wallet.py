@@ -158,18 +158,26 @@ async def wallet_deposit_verify(req: DepositVerifyReq, authorization: str = Head
     txn = d.get('data') or {}
     if txn.get('status') != 'success':
         raise HTTPException(400, 'Payment not successful')
-    paid_naira = float(txn.get('amount', 0)) / 100.0
+    if txn.get('reference') != req.reference or str(txn.get('currency') or '').upper() != 'NGN':
+        raise HTTPException(400, 'Payment reference or currency mismatch')
+    paid_kobo = int(txn.get('amount') or 0)
+    if paid_kobo <= 0 or not txn.get('id'):
+        raise HTTPException(400, 'Invalid Paystack transaction')
+    paid_naira = paid_kobo / 100.0
     s = svc()
-    existing = s.table('wallet_transactions').select('id,status').eq('reference', req.reference).limit(1).execute()
-    if existing.data and len(existing.data) > 0 and existing.data[0].get('status') == 'success':
-        ww = s.table('farmer_wallets').select('balance').eq('user_id', uid).limit(1).execute()
-        return {'ok': True, 'already_credited': True, 'balance': float((ww.data[0] if ww.data else {}).get('balance') or 0)}
-    # Ensure row exists, then atomic credit
-    s.table('farmer_wallets').upsert({'user_id': uid, 'balance': 0}, on_conflict='user_id').execute()
-    credit_res = s.rpc('wallet_credit', {'p_user_id': uid, 'p_amount': paid_naira}).execute()
-    new_bal = credit_res.data
-    s.table('wallet_transactions').update({'status': 'success', 'balance_after': new_bal, 'provider_ref': str(txn.get('id') or ''), 'updated_at': datetime.utcnow().isoformat()}).eq('reference', req.reference).execute()
-    return {'ok': True, 'amount': paid_naira, 'balance': new_bal}
+    try:
+        settled = s.rpc('wallet_deposit_settle', {
+            'p_user_id': uid,
+            'p_reference': req.reference,
+            'p_amount': paid_naira,
+            'p_provider_ref': str(txn.get('id')),
+            'p_currency': 'NGN',
+        }).execute().data
+    except Exception as e:
+        raise HTTPException(409, 'Deposit could not be settled: ' + str(e)[:180])
+    if not isinstance(settled, dict) or not settled.get('ok'):
+        raise HTTPException(409, 'Deposit settlement failed')
+    return {'ok': True, 'amount': paid_naira, 'balance': settled.get('balance'), 'already_credited': settled.get('already_settled', False)}
 
 
 class SendUserReq(BaseModel):
@@ -322,13 +330,18 @@ async def wallet_webhook_paystack(request: Request):
             ww = s.table('farmer_wallets').select('user_id,balance').eq('provider_customer_code', cust).limit(1).execute()
             if ww.data and len(ww.data) > 0:
                 uid = ww.data[0]['user_id']
-                amt = float(data.get('amount', 0)) / 100.0
-                s.table('farmer_wallets').upsert({'user_id': uid, 'balance': 0}, on_conflict='user_id').execute()
-                credit_res = s.rpc('wallet_credit', {'p_user_id': uid, 'p_amount': amt}).execute()
-                new_bal = credit_res.data
-                ex = s.table('wallet_transactions').select('id').eq('reference', ref).limit(1).execute()
-                if not ex.data or len(ex.data) == 0:
-                    s.table('wallet_transactions').insert({'user_id': uid, 'type': 'deposit', 'direction': 'in', 'amount': amt, 'balance_after': new_bal, 'status': 'success', 'reference': ref, 'provider_ref': str(data.get('id') or ''), 'meta': {'source': 'dva'}}).execute()
+                amt_kobo = int(data.get('amount') or 0)
+                provider_txn_id = str(data.get('id') or '')
+                currency = str(data.get('currency') or '').upper()
+                if amt_kobo > 0 and provider_txn_id and currency == 'NGN':
+                    s.rpc('wallet_dva_deposit_settle', {
+                        'p_user_id': uid,
+                        'p_provider_reference': str(ref),
+                        'p_provider_transaction_id': provider_txn_id,
+                        'p_amount': amt_kobo / 100.0,
+                        'p_currency': currency,
+                        'p_metadata': {'source': 'dva', 'customer_code': cust},
+                    }).execute()
     if et == 'transfer.success':
         ref = data.get('reference') or ''
         s.table('wallet_transactions').update({'status': 'success', 'updated_at': datetime.utcnow().isoformat()}).eq('reference', ref).execute()
