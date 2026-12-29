@@ -78,7 +78,7 @@ def _adapter_is_registered(country_code: str, provider_key: str | None, identity
 @router.get("/requirements")
 async def get_identity_requirements(
     country_code: str = Query(..., min_length=2, max_length=2, pattern="^[A-Z]{2}$"),
-    subject_role: Literal["farmer", "agent", "buyer", "seller", "staff", "other"],
+    subject_role: Literal["farmer", "agent", "buyer", "seller", "staff", "other"] = Query(...),
     authorization: str | None = Header(default=None),
 ):
     """Resolve the current user's reviewed identity requirements for one explicit country."""
