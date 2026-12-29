@@ -82,7 +82,7 @@ async def _storage(method: str, path: str, *, content: bytes | None = None, mime
         headers["Content-Type"] = mime
     async with httpx.AsyncClient(timeout=30) as client:
         response = await client.request(method, url, content=content, headers=headers)
-    if response.status_code not in (200, 201, 204):
+    if response.status_code not in (200, 201, 204) and not (method == "DELETE" and response.status_code == 404):
         raise HTTPException(503, "Private document storage operation failed")
     return response
 
@@ -219,6 +219,10 @@ async def delete_document(document_id: str, authorization: str | None = Header(d
     if doc["status"] != "deletion_pending":
         await _db("PATCH", "identity_onboarding_documents", params={"id": f"eq.{doc_uuid}", "user_id": f"eq.{user_id}"}, body={
             "status": "deletion_pending"
+        })
+        await _db("POST", "identity_onboarding_audit", body={
+            "case_id": doc["case_id"], "actor_user_id": user_id, "actor_type": "applicant",
+            "action": "document_deletion_requested", "metadata": {"document_id": doc_uuid}
         })
     try:
         await _storage("DELETE", doc["storage_path"])
