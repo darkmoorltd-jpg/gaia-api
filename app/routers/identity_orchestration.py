@@ -191,3 +191,70 @@ async def get_identity_requirements(
         "verification_available": available,
         "reason_code": None if available else "NO_VERIFIED_IDENTITY_ADAPTER",
     }
+
+
+READINESS_STATUSES = {
+    "not_configured", "configuration_in_progress", "manual_review_only",
+    "provider_integration_pending", "testing", "operational", "suspended",
+}
+
+
+def _readiness_payload(row: dict) -> dict:
+    """Normalize the database readiness projection without upgrading its claims."""
+    status = row.get("identity_readiness_status") or "not_configured"
+    reason = row.get("readiness_reason_code")
+    provider_count = int(row.get("verified_provider_count") or 0)
+    policy_count = int(row.get("approved_policy_count") or 0)
+    capability_count = int(row.get("verified_personal_identity_count") or 0)
+    # Provider metadata can be verified in the database while the running API
+    # process has no corresponding adapter. In that case it is not operational.
+    if status == "operational" and provider_count > 0 and capability_count > 0:
+        status = "provider_integration_pending"
+        reason = "VERIFIED_PROVIDER_HAS_NO_RUNTIME_ADAPTER"
+    return {
+        "country_code": row.get("country_code"),
+        "country_name": row.get("country_name"),
+        "registration_enabled": bool(row.get("registration_enabled")),
+        "jurisdiction_approved": bool(row.get("jurisdiction_approved")),
+        "jurisdiction_review_status": row.get("jurisdiction_review_status"),
+        "identity_rules_status": row.get("identity_rules_status"),
+        "approved_policy_count": policy_count,
+        "approved_manual_review_policy_count": int(row.get("approved_manual_review_policy_count") or 0),
+        "capability_count": int(row.get("capability_count") or 0),
+        "verified_personal_identity_count": capability_count,
+        "verified_provider_count": provider_count,
+        "identity_readiness_status": status,
+        "readiness_reason_code": reason,
+        "evaluated_at": row.get("evaluated_at"),
+    }
+
+
+@router.get("/countries/readiness")
+async def get_global_identity_readiness(
+    country_code: str | None = Query(default=None, min_length=2, max_length=2, pattern="^[A-Z]{2}$"),
+    authorization: str | None = Header(default=None),
+):
+    """Return evidence-backed readiness for one or all registered jurisdictions."""
+    _verify_bearer(authorization)
+    if not SERVICE_KEY:
+        raise HTTPException(503, "Identity configuration is unavailable")
+    params = {
+        "select": "*",
+        "order": "country_code.asc",
+        "limit": "300",
+    }
+    if country_code:
+        params["country_code"] = "eq." + country_code
+    async with httpx.AsyncClient(timeout=20) as client:
+        rows = await _rest_get(client, "identity_country_readiness", params)
+    countries = [_readiness_payload(row) for row in rows]
+    counts: dict[str, int] = {}
+    for item in countries:
+        state = item["identity_readiness_status"]
+        counts[state] = counts.get(state, 0) + 1
+    return {
+        "total_countries": len(countries),
+        "coverage_complete": len(countries) == 249 if country_code is None else len(countries) == 1,
+        "readiness_counts": counts,
+        "countries": countries,
+    }
