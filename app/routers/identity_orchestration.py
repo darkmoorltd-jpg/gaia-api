@@ -221,6 +221,7 @@ def _readiness_payload(row: dict) -> dict:
         "approved_policy_count": policy_count,
         "approved_manual_review_policy_count": int(row.get("approved_manual_review_policy_count") or 0),
         "capability_count": int(row.get("capability_count") or 0),
+        "configured_capability_count": int(row.get("configured_capability_count") or 0),
         "verified_personal_identity_count": capability_count,
         "verified_provider_count": provider_count,
         "identity_readiness_status": status,
