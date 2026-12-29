@@ -81,6 +81,30 @@ class EvidenceBindingTests(unittest.TestCase):
         with self.assertRaises(EvidenceBindingError):
             require_case_evidence_pair(None, "evidence-1")
 
+    @patch.dict("os.environ", {"SUPABASE_SERVICE_KEY": "service-key"})
+    @patch("app.services.evidence_binding.requests.get")
+    def test_oversized_ledger_object_is_rejected_before_download(self, get):
+        self.ledger.json.return_value[0]["byte_size"] = 15 * 1024 * 1024 + 1
+        get.return_value = self.ledger
+        with self.assertRaises(EvidenceBindingError):
+            load_bound_evidence_bytes(
+                case_id="case-1", evidence_id="evidence-1",
+                user_id="user-1", uploaded_bytes=b"image-bytes",
+            )
+        self.assertEqual(get.call_count, 1)
+
+    @patch.dict("os.environ", {"SUPABASE_SERVICE_KEY": "service-key"})
+    @patch("app.services.evidence_binding.requests.get")
+    def test_malformed_ledger_row_is_rejected(self, get):
+        self.ledger.json.return_value = ["not-an-object"]
+        get.return_value = self.ledger
+        with self.assertRaises(EvidenceBindingError):
+            load_bound_evidence_bytes(
+                case_id="case-1", evidence_id="evidence-1",
+                user_id="user-1", uploaded_bytes=b"image-bytes",
+            )
+        self.assertEqual(get.call_count, 1)
+
 
 if __name__ == "__main__":
     unittest.main()
