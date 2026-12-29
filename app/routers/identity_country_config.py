@@ -84,3 +84,19 @@ async def review_country_configuration(
     if not isinstance(result, dict):
         raise HTTPException(503, "Country configuration review returned an invalid response")
     return {"review": result, "reviewed_by": actor_id}
+
+
+@router.post("/submissions/{configuration_id}/activate")
+async def activate_country_configuration(
+    configuration_id: UUID,
+    authorization: str | None = Header(default=None),
+):
+    actor_id, token = _caller_token(authorization)
+    result = await _caller_rpc(
+        "identity_country_config_activate",
+        {"p_configuration_id": str(configuration_id)},
+        token,
+    )
+    if not isinstance(result, dict):
+        raise HTTPException(503, "Country configuration activation returned an invalid response")
+    return {"activation": result, "activated_by": actor_id}
