@@ -61,7 +61,7 @@ async def _assignments(actor_id: str, role: str):
     })
 
 
-async def _case_country(case: dict) -> str:
+def _case_country(case: dict) -> str:
     return str(case.get("operating_country_code") or case.get("residence_country_code") or "").strip()
 
 
