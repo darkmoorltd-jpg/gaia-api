@@ -326,19 +326,36 @@ async def wallet_webhook_paystack(request: Request):
     data = event.get('data') or {}
     s = svc()
     if et == 'charge.success':
-        ref = data.get('reference') or ''
+        ref = str(data.get('reference') or '')
         cust = (data.get('customer') or {}).get('customer_code') or ''
-        if cust:
+        provider_txn_id = str(data.get('id') or '')
+        amt_kobo = int(data.get('amount') or 0)
+        currency = str(data.get('currency') or '').upper()
+        if cust and ref and provider_txn_id and amt_kobo > 0 and currency == 'NGN':
             ww = s.table('farmer_wallets').select('user_id,balance').eq('provider_customer_code', cust).limit(1).execute()
-            if ww.data and len(ww.data) > 0:
-                uid = ww.data[0]['user_id']
-                amt_kobo = int(data.get('amount') or 0)
-                provider_txn_id = str(data.get('id') or '')
-                currency = str(data.get('currency') or '').upper()
-                if amt_kobo > 0 and provider_txn_id and currency == 'NGN':
+            if ww.data:
+                customer_uid = ww.data[0]['user_id']
+                # A checkout deposit has a server-created pending intent. Settle it
+                # through the same RPC as /deposit/verify, so webhook + verify race
+                # into one row lock and one wallet credit.
+                pending = s.table('wallet_transactions').select('user_id,amount,status').eq('reference', ref).eq('type', 'deposit').limit(1).execute()
+                if pending.data:
+                    intent = pending.data[0]
+                    if intent.get('user_id') != customer_uid:
+                        raise HTTPException(409, 'Deposit customer does not own intent')
+                    s.rpc('wallet_deposit_settle', {
+                        'p_user_id': customer_uid,
+                        'p_reference': ref,
+                        'p_amount': amt_kobo / 100.0,
+                        'p_provider_ref': provider_txn_id,
+                        'p_currency': currency,
+                    }).execute()
+                else:
+                    # Uninitiated dedicated-virtual-account deposits are keyed by
+                    # Paystack transaction ID and deduplicated inside the DB txn.
                     s.rpc('wallet_dva_deposit_settle', {
-                        'p_user_id': uid,
-                        'p_provider_reference': str(ref),
+                        'p_user_id': customer_uid,
+                        'p_provider_reference': ref,
                         'p_provider_transaction_id': provider_txn_id,
                         'p_amount': amt_kobo / 100.0,
                         'p_currency': currency,
