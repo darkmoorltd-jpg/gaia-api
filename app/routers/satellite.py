@@ -49,34 +49,51 @@ async def _get_token() -> str:
 
 
 def _evalscript(layer: str) -> str:
+    """Render Sentinel-2 spectral indices as interpretable RGB heatmaps."""
+    layer = layer.upper()
     if layer == "TRUE_COLOR":
         return """//VERSION=3
         function setup() { return { input: ["B04","B03","B02"], output: { bands: 3 } }; }
         function evaluatePixel(s) {
             return [s.B04/10000*3.5, s.B03/10000*3.5, s.B02/10000*3.5];
         }"""
-    if layer == "NDVI":
-        return """//VERSION=3
-        function setup() { return { input: ["B04","B08"], output: { bands: 3 } }; }
-        function evaluatePixel(s) {
-            let ndvi = (s.B08 - s.B04) / (s.B08 + s.B04 + 0.0001);
-            if (ndvi > 0.6) return [0, 0.8, 0.3];
-            if (ndvi > 0.4) return [0.6, 0.9, 0.2];
-            if (ndvi > 0.2) return [1, 0.8, 0.2];
-            if (ndvi > 0.0) return [1, 0.4, 0.2];
-            return [0.6, 0.2, 0.1];
-        }"""
-    if layer == "MOISTURE":
-        return """//VERSION=3
-        function setup() { return { input: ["B08","B11"], output: { bands: 3 } }; }
-        function evaluatePixel(s) {
-            let ndmi = (s.B08 - s.B11) / (s.B08 + s.B11 + 0.0001);
-            if (ndmi > 0.4) return [0.1, 0.4, 0.9];
-            if (ndmi > 0.2) return [0.2, 0.6, 0.9];
-            if (ndmi > 0.0) return [0.9, 0.7, 0.3];
-            return [0.9, 0.3, 0.1];
-        }"""
-    return _evalscript("TRUE_COLOR")
+    if layer in {"NDVI", "NDMI", "MOISTURE", "NDWI", "SAVI", "EVI"}:
+        if layer == "NDVI":
+            inputs = '["B04","B08"]'
+            formula = '(s.B08 - s.B04) / (s.B08 + s.B04 + 0.0001)'
+            thresholds = [0.6, 0.4, 0.2, 0.0]
+        elif layer in {"NDMI", "MOISTURE"}:
+            inputs = '["B08","B11"]'
+            formula = '(s.B08 - s.B11) / (s.B08 + s.B11 + 0.0001)'
+            thresholds = [0.4, 0.2, 0.0, -0.2]
+        elif layer == "NDWI":
+            # McFeeters NDWI: open-water signal, not vegetation moisture (NDMI).
+            inputs = '["B03","B08"]'
+            formula = '(s.B03 - s.B08) / (s.B03 + s.B08 + 0.0001)'
+            thresholds = [0.3, 0.1, -0.1, -0.3]
+        elif layer == "SAVI":
+            inputs = '["B04","B08"]'
+            formula = '1.5 * (s.B08 - s.B04) / (s.B08 + s.B04 + 0.5)'
+            thresholds = [0.5, 0.3, 0.15, 0.0]
+        else:  # EVI
+            inputs = '["B02","B04","B08"]'
+            formula = '2.5 * (s.B08 - s.B04) / (s.B08 + 6*s.B04 - 7.5*s.B02 + 1)'
+            thresholds = [0.5, 0.3, 0.15, 0.0]
+        t1, t2, t3, t4 = thresholds
+        return f"""//VERSION=3
+        function setup() {{
+            return {{ input: {{ bands: {inputs}, units: "REFLECTANCE" }}, output: {{ bands: 3, sampleType: "AUTO" }} }};
+        }}
+        function evaluatePixel(s) {{
+            let value = {formula};
+            if (!isFinite(value)) return [0.15, 0.15, 0.15];
+            if (value >= {t1}) return [0.05, 0.72, 0.30];
+            if (value >= {t2}) return [0.72, 0.88, 0.18];
+            if (value >= {t3}) return [1.0, 0.68, 0.12];
+            if (value >= {t4}) return [0.95, 0.30, 0.12];
+            return [0.48, 0.12, 0.20];
+        }}"""
+    raise ValueError(f"Unsupported satellite layer: {layer}")
 
 
 @router.get("/satellite/tile")
