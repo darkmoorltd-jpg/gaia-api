@@ -16,6 +16,11 @@ class IdentityAdminAssignmentInputTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             GrantCountryAdmin(admin_user_id="not-a-uuid", country_code="NG", reason_code="GRANT")
 
+    def test_grant_keeps_uuid_target_compatibility(self):
+        body = GrantCountryAdmin(admin_user_id="00000000-0000-0000-0000-000000000001", country_code="NG", reason_code="GRANT")
+        self.assertEqual(str(body.admin_user_id), "00000000-0000-0000-0000-000000000001")
+        self.assertIsNone(body.admin_email)
+
     def test_grant_accepts_normalized_existing_account_email(self):
         body = GrantCountryAdmin(admin_email="  ADMIN@EXAMPLE.COM ", country_code="NG", reason_code="GRANT")
         self.assertEqual(body.admin_email, "admin@example.com")
