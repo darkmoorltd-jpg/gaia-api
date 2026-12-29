@@ -12,6 +12,7 @@ SCHEMA = "gaia.agricultural-dataset-discovery.v1"
 LICENSE_STATES = {
     "unclear_conflicting_evidence",
     "restricted_commercial_permission_required",
+    "restricted_noncommercial_use",
     "pending_primary_license_review",
     "reported_license_requires_release_file_check",
     "mirror_license_reported_primary_release_check_required",
