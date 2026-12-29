@@ -35,35 +35,31 @@ revoke all on public.identity_jurisdiction_platform_registry from public, anon, 
 revoke all on public.identity_jurisdiction_platform_events from public, anon, authenticated;
 
 create or replace function public.identity_platform_readiness_list(p_country_code character default null)
-returns jsonb language plpgsql security definer
-set search_path = pg_catalog, public, auth
+returns jsonb language plpgsql security definer set search_path=pg_catalog,public,auth
 as $function$
-declare v_actor uuid := auth.uid(); v_rows jsonb; v_total bigint; v_ready bigint;
+declare v_actor uuid:=auth.uid(); v_is_super boolean; v_rows jsonb; v_total bigint; v_ready bigint;
 begin
-  if v_actor is null then raise exception 'IDENTITY_PLATFORM_AUTH_REQUIRED' using errcode='42501'; end if;
-  if not public.has_warehouse_role(array['super_admin']::text[]) and
-    (p_country_code is null or not exists (
-      select 1 from public.identity_onboarding_admin_assignments a
-      where a.admin_user_id=v_actor and a.country_code=p_country_code and a.active and a.revoked_at is null
-    )) then
-    raise exception 'IDENTITY_PLATFORM_COUNTRY_SCOPE_REQUIRED' using errcode='42501';
-  end if;
-  select count(*), count(*) filter (where r.platform_status='platform_ready')
-    into v_total,v_ready from public.identity_jurisdiction_platform_registry r
-    where p_country_code is null or r.country_code=p_country_code;
-  select coalesce(jsonb_agg(jsonb_build_object(
-    'country_code',r.country_code,'platform_status',r.platform_status,
-    'platform_ready',r.platform_status='platform_ready',
-    'legal_requirements_status',r.legal_requirements_status,
-    'provider_integration_status',r.provider_integration_status,
-    'enabled_at',r.enabled_at,'updated_at',r.updated_at
-  ) order by r.country_code),'[]'::jsonb) into v_rows
-  from public.identity_jurisdiction_platform_registry r
-  where p_country_code is null or r.country_code=p_country_code;
-  return jsonb_build_object('total_jurisdictions',v_total,
-    'platform_ready_jurisdictions',v_ready,'provider_verification_deferred',true,'jurisdictions',v_rows);
-end;
-$function$;
+ if v_actor is null then raise exception 'IDENTITY_PLATFORM_AUTH_REQUIRED' using errcode='42501'; end if;
+ v_is_super:=public.has_warehouse_role(array['super_admin']::text[]);
+ if not v_is_super and p_country_code is not null and not exists(
+   select 1 from public.identity_onboarding_admin_assignments a where a.admin_user_id=v_actor
+   and a.country_code=p_country_code and a.active and a.revoked_at is null
+ ) then raise exception 'IDENTITY_PLATFORM_COUNTRY_SCOPE_REQUIRED' using errcode='42501'; end if;
+ select count(*),count(*) filter(where r.platform_status='platform_ready') into v_total,v_ready
+ from public.identity_jurisdiction_platform_registry r
+ where (p_country_code is null or r.country_code=p_country_code)
+ and (v_is_super or exists(select 1 from public.identity_onboarding_admin_assignments a
+   where a.admin_user_id=v_actor and a.country_code=r.country_code and a.active and a.revoked_at is null));
+ select coalesce(jsonb_agg(jsonb_build_object('country_code',r.country_code,'platform_status',r.platform_status,
+ 'platform_ready',r.platform_status='platform_ready','legal_requirements_status',r.legal_requirements_status,
+ 'provider_integration_status',r.provider_integration_status,'enabled_at',r.enabled_at,'updated_at',r.updated_at)
+ order by r.country_code),'[]'::jsonb) into v_rows from public.identity_jurisdiction_platform_registry r
+ where (p_country_code is null or r.country_code=p_country_code)
+ and (v_is_super or exists(select 1 from public.identity_onboarding_admin_assignments a
+   where a.admin_user_id=v_actor and a.country_code=r.country_code and a.active and a.revoked_at is null));
+ return jsonb_build_object('total_jurisdictions',v_total,'platform_ready_jurisdictions',v_ready,
+ 'provider_verification_deferred',true,'jurisdictions',v_rows);
+end;$function$;
 
 create or replace function public.identity_platform_set_status(
   p_country_code character,p_platform_status text,p_reason_code text,p_notes text default null
