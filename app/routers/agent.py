@@ -914,7 +914,6 @@ async def create_agent(body: CreateAgentBody, authorization: str = Header(None))
             )
             raise HTTPException(500, "Profile set failed: " + r.text[:200])
 
-        phone_country_code = (body.country_code or ("NG" if not body.phone.strip().startswith("+") else None))
         profile_update = await client.patch(
             SUPABASE_URL + "/rest/v1/user_profiles",
             params={"user_id": "eq." + user_id},
@@ -988,7 +987,7 @@ async def agent_apply(body: AgentApplyBody):
     if not SERVICE_KEY:
         raise HTTPException(500, "Service key not configured")
     phone = normalize_phone(body.phone, body.country_code)
-    phone_country_code = (body.country_code or ("NG" if not body.phone.strip().startswith("+") else None))
+    phone_country_code = await ensure_phone_country_enabled(body.phone, body.country_code)
 
     async with httpx.AsyncClient(timeout=20) as client:
         r = await client.post(
