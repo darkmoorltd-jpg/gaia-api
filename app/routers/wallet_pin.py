@@ -99,7 +99,7 @@ class VerifyPinReq(BaseModel):
 async def wallet_verify_pin(req: VerifyPinReq, authorization: str = Header(None)):
     user = auth_user(authorization)
     uid = user["sub"]
-    _check_pin(uid, (req.pin or "").strip())
+    check_pin(uid, (req.pin or "").strip())
     return {"ok": True}
 
 
@@ -128,8 +128,8 @@ async def wallet_reset_pin(req: ResetPinReq, authorization: str = Header(None)):
         raise HTTPException(400, "Incorrect password")
 
     pin = (req.new_pin or "").strip()
-    if len(pin) < 4 or len(pin) > 8 or not pin.isdigit():
-        raise HTTPException(400, "PIN must be 4-8 digits")
+    if len(pin) != 4 or not pin.isdigit():
+        raise HTTPException(400, "PIN must contain exactly 4 digits")
 
     h = hash_pin(uid, pin)
     s = svc()
