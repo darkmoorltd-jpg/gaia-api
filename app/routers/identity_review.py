@@ -206,7 +206,7 @@ async def reviewer_document_url(case_id: str, document_id: str,
         "select": "storage_path,status", "id": f"eq.{doc_uuid}",
         "case_id": f"eq.{case_uuid}", "limit": "1",
     })
-    if not docs or docs[0]["status"] not in {"scan_clean", "under_review", "accepted", "rejected"}:
+    if not docs or docs[0]["status"] not in {"scan_clean", "accepted"}:
         raise HTTPException(423, "Document is unavailable pending security scanning")
     async with httpx.AsyncClient(timeout=15) as client:
         response = await client.post(
