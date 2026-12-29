@@ -6,7 +6,7 @@ from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 from typing import Optional
 from app.routers.nin import NINRequest, verify_nin
-from app.phone_numbers import normalize_phone_e164
+from app.phone_numbers import normalize_phone_e164, phone_region_code
 
 router = APIRouter()
 
@@ -55,6 +55,24 @@ def normalize_phone(p: str, country_code: Optional[str] = None) -> str:
         return normalize_phone_e164(p, country_code or (None if p.strip().startswith("+") else "NG"))
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
+
+async def ensure_phone_country_enabled(phone: str, country_code: Optional[str] = None) -> str:
+    """Resolve the phone region and require it to exist in GAIA's enabled country registry."""
+    try:
+        region = phone_region_code(phone, country_code or (None if phone.strip().startswith("+") else "NG"))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    async with httpx.AsyncClient(timeout=12) as client:
+        response = await client.get(
+            SUPABASE_URL + "/rest/v1/countries",
+            params={"select": "code", "code": "eq." + region, "enabled": "eq.true", "limit": "1"},
+            headers={"apikey": SERVICE_KEY, "Authorization": "Bearer " + SERVICE_KEY},
+        )
+    if response.status_code != 200:
+        raise HTTPException(503, "Could not validate the phone country against GAIA's country registry")
+    if not response.json():
+        raise HTTPException(400, "Phone country is not enabled in GAIA")
+    return region
 
 
 async def _get_agent(authorization: str):
@@ -244,8 +262,8 @@ async def register_farmer(body: RegisterFarmerBody, authorization: str = Header(
         if proof.status_code not in (200, 201, 204):
             raise HTTPException(503, 'Could not persist NIN verification proof; registration is blocked')
     phone = normalize_phone(body.phone, body.country_code)
+    phone_country_code = await ensure_phone_country_enabled(body.phone, body.country_code)
     phone_digits = phone[1:]
-    phone_country_code = (body.country_code or ("NG" if not body.phone.strip().startswith("+") else None))
 
     # Use provided email if present, else phone-based synthetic email
     farmer_email = (body.email or '').strip().lower() if body.email else (phone[1:] + "@farmer.gaia")
@@ -823,7 +841,7 @@ async def create_agent(body: CreateAgentBody, authorization: str = Header(None))
 
     await _get_admin(authorization)
     phone = normalize_phone(body.phone, body.country_code)
-    phone_country_code = (body.country_code or ("NG" if not body.phone.strip().startswith("+") else None))
+    phone_country_code = await ensure_phone_country_enabled(body.phone, body.country_code)
 
     email = body.email.strip().lower()
     if "@" not in email:
