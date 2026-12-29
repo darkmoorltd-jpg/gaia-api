@@ -1,7 +1,7 @@
 import unittest
 from pydantic import ValidationError
 
-from app.routers.identity_review import RecommendationInput, _case_country
+from app.routers.identity_review import (\n    RecommendationInput, _case_country, SECURITY_CLEARED_DOCUMENT_STATES,\n)
 
 
 class IdentityReviewQueueTests(unittest.TestCase):
@@ -36,6 +36,12 @@ class IdentityReviewQueueTests(unittest.TestCase):
                 reason_code="DOCS_OK",
                 status="approved",
             )
+
+    def test_only_scan_clean_or_accepted_documents_are_security_cleared(self):
+        self.assertEqual(SECURITY_CLEARED_DOCUMENT_STATES, {"scan_clean", "accepted"})
+        self.assertNotIn("under_review", SECURITY_CLEARED_DOCUMENT_STATES)
+        self.assertNotIn("rejected", SECURITY_CLEARED_DOCUMENT_STATES)
+        self.assertNotIn("quarantined", SECURITY_CLEARED_DOCUMENT_STATES)
 
     def test_recommendation_notes_are_bounded(self):
         with self.assertRaises(ValidationError):
