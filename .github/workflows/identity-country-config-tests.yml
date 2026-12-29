@@ -1,0 +1,31 @@
+name: GAIA identity country configuration tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/routers/identity_country_config.py"
+      - "app/routers/identity_admin.py"
+      - "app/services/auth.py"
+      - "tests/test_identity_country_config.py"
+      - ".github/workflows/identity-country-config-tests.yml"
+  pull_request:
+    paths:
+      - "app/routers/identity_country_config.py"
+      - "app/routers/identity_admin.py"
+      - "app/services/auth.py"
+      - "tests/test_identity_country_config.py"
+      - ".github/workflows/identity-country-config-tests.yml"
+
+jobs:
+  identity-country-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install test dependencies
+        run: python -m pip install --upgrade pip fastapi==0.115.0 pydantic==2.9.2 pyjwt[crypto]==2.10.0
+      - name: Run country configuration control-plane tests
+        run: python -m unittest tests.test_identity_country_config -v
