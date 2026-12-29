@@ -444,7 +444,7 @@ async def register_farmer(body: RegisterFarmerBody, authorization: str = Header(
     # Send credentials to farmer via SMS
     try:
         termii_key = os.environ.get("TERMII_API_KEY", "")
-        if termii_key:
+        if termii_key and phone_country_code == "NG":
             sms_body = (
                 "GAIA Account Created\n"
                 + "Login: " + (body.email if body.email else phone) + "\n"
@@ -883,7 +883,7 @@ async def create_agent(body: CreateAgentBody, authorization: str = Header(None))
                 "p_user_id": user_id,
                 "p_first_name": body.first_name,
                 "p_last_name": body.last_name,
-                "p_phone": body.phone,
+                "p_phone": phone[1:],
                 "p_agent_code": agent_code,
                 "p_agent_zone": body.agent_zone,
                 "p_agent_organization": body.agent_organization,
@@ -926,7 +926,7 @@ async def create_agent(body: CreateAgentBody, authorization: str = Header(None))
         if body.send_welcome_sms:
             try:
                 termii_key = os.environ.get("TERMII_API_KEY", "")
-                if termii_key:
+                if termii_key and phone_country_code == "NG":
                     sms = "GAIA Agent account ready. Login: " + email + " / Password: " + body.password + " / Agent code: " + agent_code + " / Open GAIA app > Agent tab."
                     await client.post(
                         "https://api.ng.termii.com/api/sms/send",
