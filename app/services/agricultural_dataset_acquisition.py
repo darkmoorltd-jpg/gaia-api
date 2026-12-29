@@ -110,8 +110,11 @@ def verify_staged_dataset(root: str | Path, staging: dict[str, Any]) -> dict[str
         if rel_path.is_absolute() or ".." in rel_path.parts:
             raise DatasetAcquisitionError(f"{sample_id}: path must be relative and cannot traverse directories")
         path = base / rel_path
-        if path.is_symlink():
-            raise DatasetAcquisitionError(f"{sample_id}: symlinked image paths are not allowed")
+        cursor = base
+        for component in rel_path.parts:
+            cursor = cursor / component
+            if cursor.is_symlink():
+                raise DatasetAcquisitionError(f"{sample_id}: symlinked image paths are not allowed")
         try:
             resolved = path.resolve(strict=True)
         except FileNotFoundError as exc:
@@ -125,6 +128,8 @@ def verify_staged_dataset(root: str | Path, staging: dict[str, Any]) -> dict[str
             with Image.open(resolved) as image:
                 image_format = image.format
                 width, height = image.size
+                if width * height > 50_000_000:
+                    raise DatasetAcquisitionError(f"{sample_id}: image exceeds 50 megapixel safety limit")
                 image.verify()
             if image_format not in IMAGE_FORMATS or width < 2 or height < 2:
                 raise DatasetAcquisitionError(f"{sample_id}: unsupported image format or dimensions")
