@@ -64,7 +64,18 @@ class CountryConfigControlPlaneTests(unittest.TestCase):
         self.assertEqual(rpc.await_args.args[2], "user-jwt")
         self.assertEqual(rpc.await_args.args[1]["p_country_code"], "NG")
 
-    def test_review_calls_separate_platform_review_rpc(self):
+
+    def test_activation_uses_distinct_database_rpc(self):
+        config_id = uuid4()
+        result = {"configuration_id": str(config_id), "activated": True}
+        from app.routers.identity_country_config import activate_country_configuration
+        with patch("app.routers.identity_country_config._caller_token", return_value=("activator-id", "user-jwt")), \\
+             patch("app.routers.identity_country_config._caller_rpc", new=AsyncMock(return_value=result)) as rpc:
+            response = asyncio.run(activate_country_configuration(config_id, authorization="Bearer user-jwt"))
+        self.assertTrue(response["activation"]["activated"])
+        self.assertEqual(rpc.await_args.args[0], "identity_country_config_activate")
+        self.assertEqual(rpc.await_args.args[2], "user-jwt")
+\n    def test_review_calls_separate_platform_review_rpc(self):
         config_id = uuid4()
         body = CountryConfigReview(decision="approved", reason_code="LEGAL_APPROVED")
         result = {"id": str(config_id), "status": "approved"}
