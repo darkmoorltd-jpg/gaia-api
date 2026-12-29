@@ -195,7 +195,7 @@ async def review_case(case_id: str, role: str = Query("reviewer", pattern=r"^(re
 @router.post("/recommendations", status_code=201)
 async def create_recommendation(body: RecommendationInput,
                                 authorization: str | None = Header(default=None)):
-    actor_id, _ = _actor(authorization)
+    actor_id, token = _actor(authorization)
     case_id = str(body.case_id)
     cases = await _db("GET", "identity_onboarding_cases", params={
         "select": "id,status,residence_country_code,operating_country_code,user_id",
@@ -234,7 +234,7 @@ async def create_recommendation(body: RecommendationInput,
 @router.post("/evidence-requests", status_code=201)
 async def request_additional_evidence(body: EvidenceRequestInput,
                                       authorization: str | None = Header(default=None)):
-    actor_id, _ = _actor(authorization)
+    actor_id, token = _actor(authorization)
     case_id = str(body.case_id)
     cases = await _db("GET", "identity_onboarding_cases", params={
         "select": "id,user_id,status,residence_country_code,operating_country_code",
@@ -264,7 +264,7 @@ async def request_additional_evidence(body: EvidenceRequestInput,
 @router.post("/escalations", status_code=201)
 async def escalate_case_to_admin(body: EscalationInput,
                                  authorization: str | None = Header(default=None)):
-    actor_id, _ = _actor(authorization)
+    actor_id, token = _actor(authorization)
     case_id = str(body.case_id)
     cases = await _db("GET", "identity_onboarding_cases", params={
         "select": "id,user_id,status,residence_country_code,operating_country_code",
