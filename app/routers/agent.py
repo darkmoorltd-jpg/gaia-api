@@ -248,7 +248,7 @@ async def register_farmer(body: RegisterFarmerBody, authorization: str = Header(
     phone_country_code = (body.country_code or ("NG" if not body.phone.strip().startswith("+") else None))
 
     # Use provided email if present, else phone-based synthetic email
-    farmer_email = (body.email or '').strip().lower() if body.email else (phone + "@farmer.gaia")
+    farmer_email = (body.email or '').strip().lower() if body.email else (phone[1:] + "@farmer.gaia")
     if farmer_email and '@' not in farmer_email:
         raise HTTPException(400, "Invalid email format")
     # Agent-supplied password (agent tells the farmer). Fallback to random 8-char.
