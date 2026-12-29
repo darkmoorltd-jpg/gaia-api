@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import asyncio
-import asyncio
 import hashlib
 from datetime import datetime, timezone
 import os
@@ -12,7 +11,7 @@ from urllib.parse import quote
 from uuid import UUID, uuid4
 
 import httpx
-from fastapi import APIRouter, File, Header, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.services.auth import verify_supabase_token
@@ -92,41 +91,6 @@ async def _storage(method: str, path: str, *, content: bytes | None = None, mime
 
 
 async def _clamav_scan(content: bytes) -> tuple[str, str | None]:
-    """Scan bytes through clamd INSTREAM; no scanner means quarantine stays closed."""
-    host = os.environ.get("CLAMD_HOST")
-    if not host:
-        return "unavailable", "SCANNER_NOT_CONFIGURED"
-    writer = None
-    try:
-        reader, writer = await asyncio.wait_for(
-            asyncio.open_connection(host, int(os.environ.get("CLAMD_PORT", "3310"))),
-            timeout=5,
-        )
-        writer.write(b"zINSTREAM\\0")
-        for offset in range(0, len(content), 64 * 1024):
-            chunk = content[offset:offset + 64 * 1024]
-            writer.write(len(chunk).to_bytes(4, "big") + chunk)
-        writer.write(b"\\0\\0\\0\\0")
-        await writer.drain()
-        raw = await asyncio.wait_for(reader.read(4096), timeout=30)
-        result = raw.decode("utf-8", "replace").strip().strip("\\0")
-        if result.endswith(": OK"):
-            return "clean", None
-        if " FOUND" in result:
-            return "infected", "MALWARE_DETECTED"
-        return "error", "SCANNER_INVALID_RESPONSE"
-    except Exception:
-        return "unavailable", "SCANNER_UNAVAILABLE"
-    finally:
-        if writer is not None:
-            writer.close()
-            try:
-                await writer.wait_closed()
-            except Exception:
-                pass
-
-
-async def _clamav_scan(content: bytes) -> tuple[str, str | None]:
     """Scan through clamd INSTREAM. Missing/unhealthy scanner never clears a file."""
     host = os.environ.get("CLAMD_HOST")
     if not host:
@@ -164,7 +128,7 @@ async def _clamav_scan(content: bytes) -> tuple[str, str | None]:
 @router.post("/cases/{case_id}/documents", status_code=201)
 async def upload_document(
     case_id: str,
-    document_type: str,
+    document_type: str = Form(...),
     file: UploadFile = File(...),
     authorization: str | None = Header(default=None),
 ):
