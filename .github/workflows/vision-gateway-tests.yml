@@ -5,7 +5,9 @@ on:
     branches: ["main"]
     paths:
       - "app/services/plant_identification_benchmark.py"
+      - "app/services/plant_reference_preparation.py"
       - "tests/test_plant_identification_benchmark.py"
+      - "tests/test_plant_reference_preparation.py"
       - "docs/GAIA_V352_PLANT_IDENTIFICATION_BENCHMARK.md"
       - "app/services/vision_benchmark_contract.py"
       - "tests/test_vision_benchmark_contract.py"
@@ -82,4 +84,4 @@ jobs:
       - name: Install test dependencies
         run: python -m pip install --upgrade pip pytest requests httpx pillow fastapi==0.115.0 pydantic==2.9.2 python-multipart pyjwt[crypto]==2.10.0
       - name: Run Vision Gateway tests
-        run: python -m pytest tests/test_vision_benchmark_contract.py tests/test_plant_identification_benchmark.py tests/test_visual_evidence.py tests/test_temporal_evidence.py tests/test_visual_grounding.py tests/test_detection_model_contract.py tests/test_agricultural_dataset_manifest.py tests/test_agricultural_dataset_discovery.py tests/test_agricultural_dataset_acquisition.py tests/test_agricultural_dataset_admission.py tests/test_agricultural_detector_benchmark.py tests/test_research_candidate_intake.py tests/test_deepseek_research_worker.py tests/test_domain_vision.py -q
+        run: python -m pytest tests/test_vision_benchmark_contract.py tests/test_plant_identification_benchmark.py tests/test_plant_reference_preparation.py tests/test_visual_evidence.py tests/test_temporal_evidence.py tests/test_visual_grounding.py tests/test_detection_model_contract.py tests/test_agricultural_dataset_manifest.py tests/test_agricultural_dataset_discovery.py tests/test_agricultural_dataset_acquisition.py tests/test_agricultural_dataset_admission.py tests/test_agricultural_detector_benchmark.py tests/test_research_candidate_intake.py tests/test_deepseek_research_worker.py tests/test_domain_vision.py -q
