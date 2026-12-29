@@ -37,6 +37,7 @@ def hash_pin(user_id, pin):
 
 class SetPinReq(BaseModel):
     pin: str
+    current_pin: str = ""
 
 
 @router.post("/wallet/set-pin")
@@ -45,30 +46,37 @@ async def wallet_set_pin(req: SetPinReq, authorization: str = Header(None)):
     uid = user["sub"]
 
     pin = (req.pin or "").strip()
-    if len(pin) < 4 or len(pin) > 8:
-        raise HTTPException(400, "PIN must be 4-8 digits")
-    if not pin.isdigit():
-        raise HTTPException(400, "PIN must contain only digits")
+    if not pin.isdigit() or len(pin) != 4:
+        raise HTTPException(400, "PIN must contain exactly 4 digits")
 
     h = hash_pin(uid, pin)
     s = svc()
 
-    # Insert-only if missing. NEVER overwrite balance.
-    existing = s.table("farmer_wallets").select("user_id").eq("user_id", uid).limit(1).execute()
-    if not existing.data:
+    # The UI is not an authorization boundary. Existing PINs may only be
+    # changed after the API independently verifies the current PIN.
+    existing = s.table("farmer_wallets").select("user_id,pin_hash").eq("user_id", uid).limit(1).execute()
+    if existing.data:
+        stored_hash = existing.data[0].get("pin_hash")
+        if stored_hash:
+            current_pin = (req.current_pin or "").strip()
+            if not current_pin or len(current_pin) != 4 or not current_pin.isdigit():
+                raise HTTPException(403, "Current wallet PIN is required to change an existing PIN")
+            check_pin(uid, current_pin)
+        result = s.table("farmer_wallets").update({
+            "pin_hash": h,
+            "failed_pin_attempts": 0,
+            "pin_locked_until": None,
+            "updated_at": datetime.utcnow().isoformat(),
+        }).eq("user_id", uid).execute()
+        if not result.data:
+            raise HTTPException(500, "Wallet PIN could not be updated")
+    else:
         s.table("farmer_wallets").insert({
             "user_id": uid,
             "balance": 0,
             "pin_hash": h,
             "updated_at": datetime.utcnow().isoformat(),
         }).execute()
-    else:
-        s.table("farmer_wallets").update({
-            "pin_hash": h,
-            "failed_pin_attempts": 0,
-            "pin_locked_until": None,
-            "updated_at": datetime.utcnow().isoformat(),
-        }).eq("user_id", uid).execute()
 
     return {"ok": True}
 
