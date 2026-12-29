@@ -258,7 +258,7 @@ async def list_documents(case_id: str, authorization: str | None = Header(defaul
     if not cases:
         raise HTTPException(404, "Onboarding case not found")
     rows = await _db("GET", "identity_onboarding_documents", params={
-        "select": "id,document_type,original_filename,mime_type,byte_size,status,created_at,updated_at",
+        "select": "id,document_type,original_filename,mime_type,byte_size,status,scan_engine,scanned_at,scan_error_code,created_at,updated_at",
         "case_id": f"eq.{case_uuid}", "user_id": f"eq.{user_id}",
         "status": "neq.deleted", "order": "created_at.desc", "limit": "50",
     })
