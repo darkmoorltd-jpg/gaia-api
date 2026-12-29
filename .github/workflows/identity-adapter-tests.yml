@@ -7,6 +7,7 @@ on:
       - "app/routers/identity_orchestration.py"
       - "app/routers/identity_onboarding.py"
       - "app/routers/identity_documents.py"
+      - "app/routers/identity_admin.py"
       - "app/identity/state_machine.py"
       - "tests/test_identity_state_machine.py"
       - "app/main.py"
