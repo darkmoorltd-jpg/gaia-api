@@ -36,3 +36,6 @@ opencv-python-headless==4.10.0.84
 mediapipe==0.10.35
 
 cryptography>=42.0.0,<47.0.0
+
+# Pinned international phone-number metadata
+phonenumbers==9.0.46
