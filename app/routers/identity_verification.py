@@ -190,6 +190,10 @@ async def start_case_verification(
                 "result_code": result.result_code, "evidence_digest": result.evidence_digest,
                 "completed_at": completed_at,
             })
+        # Provider output routes the case to human review; it never approves/rejects it.
+        if status in {"verified", "rejected", "manual_review"}:
+            await _db("PATCH", "identity_onboarding_cases",
+                params={"id": f"eq.{case_id}"}, body={"status": "manual_review"})
         await _db("POST", "identity_onboarding_audit", body={
             "case_id": str(case_id), "actor_user_id": None, "actor_type": "system",
             "action": "identity_verification_result_recorded",
