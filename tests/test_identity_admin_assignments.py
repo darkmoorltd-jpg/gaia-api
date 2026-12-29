@@ -49,6 +49,7 @@ class _FakeResponse:
 
 
 class _FakeClient:
+    def __init__(self, *args, **kwargs): pass
     last_headers = None
     last_url = None
     next_response = _FakeResponse(200, {"assignment_id": "x"})
