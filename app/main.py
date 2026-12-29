@@ -23,6 +23,7 @@ from app.services.release_manifest import build_release_manifest
 from app.services.evidence_binding import load_bound_evidence_bytes, EvidenceBindingError, require_case_evidence_pair
 from app.routers.uaia_receipts import router as uaia_receipts_router
 from app.routers.identity_orchestration import router as identity_orchestration_router
+from app.routers.identity_onboarding import router as identity_onboarding_router
 
 # ---- routers (unchanged) ----
 from app.routers.voice import router as voice_router
@@ -129,6 +130,7 @@ app.include_router(driver_verification_router)
 app.include_router(driver_due_diligence_router)
 app.include_router(uaia_receipts_router)
 app.include_router(identity_orchestration_router)
+app.include_router(identity_onboarding_router)
 
 app.add_middleware(
     CORSMiddleware,
