@@ -96,6 +96,7 @@ class CaseVerificationTests(unittest.IsolatedAsyncioTestCase):
             [{"provider_key": "nigeria_nin_stub", "identity_type": "nin", "status": "verified"}],
             [{"id": "attempt-id"}],
             [{"id": "attempt-id", "status": "verified"}],
+            [{"id": CASE, "status": "manual_review"}],
             [{"id": 1}],
         ]
         with patch.object(verification.IDENTITY_ADAPTERS, "resolve", return_value=adapter):
@@ -107,7 +108,10 @@ class CaseVerificationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(insert["subject_user_id"], ACTOR)
         self.assertNotIn("12345678901", repr([call.kwargs.get("body") for call in db.await_args_list]))
         self.assertEqual(adapter.last_request.identifier, "12345678901")
-        audit = db.await_args_list[9].kwargs["body"]
+        case_transition = db.await_args_list[9]
+        self.assertEqual(case_transition.args[0], "PATCH")
+        self.assertEqual(case_transition.kwargs["body"]["status"], "manual_review")
+        audit = db.await_args_list[10].kwargs["body"]
         self.assertEqual(audit["action"], "identity_verification_result_recorded")
         self.assertEqual(audit["metadata"]["result_code"], "MATCH")
 
