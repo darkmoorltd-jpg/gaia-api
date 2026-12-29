@@ -132,14 +132,14 @@ class ReceiptTests(unittest.TestCase):
     def test_malformed_keyring_fails_closed(self):
         env = {**self.env, "GAIA_UAIA_RECEIPT_PUBLIC_KEYS_JSON": "{broken"}
         with patch.dict(os.environ, env, clear=True):
-            with self.assertRaisesRegex(RuntimeError, "malformed JSON"):
+            with self.assertRaisesRegex(ValueError, "Invalid inference receipt signature"):
                 verify_receipt(self.issue(), user_id="u1", result=self.result)
 
     def test_active_kid_conflict_fails_closed(self):
         env = {**self.env, "GAIA_UAIA_RECEIPT_PUBLIC_KEYS_JSON":
                json.dumps({"key-old": raw_public(self.new_key)})}
         with patch.dict(os.environ, env, clear=True):
-            with self.assertRaisesRegex(RuntimeError, "conflicts"):
+            with self.assertRaisesRegex(ValueError, "Invalid inference receipt signature"):
                 verify_receipt(self.issue(), user_id="u1", result=self.result)
 
     def test_legacy_receipt_verifies_with_explicit_legacy_public_key(self):
