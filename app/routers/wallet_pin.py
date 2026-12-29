@@ -2,7 +2,6 @@
 # Wallet PIN operations are delegated to atomic PostgreSQL RPCs.
 import os
 import hashlib
-from datetime import datetime, timezone
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 from app.services.auth import verify_supabase_token
@@ -96,10 +95,17 @@ async def wallet_set_pin(req: SetPinReq, authorization: str = Header(None)):
 async def wallet_has_pin(authorization: str = Header(None)):
     user = auth_user(authorization)
     try:
-        r = svc().table("farmer_wallets").select("pin_hash").eq("user_id", user["sub"]).limit(1).execute()
+        client = svc()
+        wallet = client.table("farmer_wallets").select("pin_hash").eq("user_id", user["sub"]).limit(1).execute()
+        # Older accounts may still have only user_profiles.wallet_pin_hash.
+        # Keep them on the existing-PIN path so set-pin requires current PIN
+        # and the atomic verifier can migrate the legacy hash to bcrypt.
+        profile = client.table("user_profiles").select("wallet_pin_hash").eq("user_id", user["sub"]).limit(1).execute()
     except Exception:
         raise HTTPException(503, "Wallet PIN status is unavailable")
-    return {"has_pin": bool(r.data and r.data[0].get("pin_hash"))}
+    wallet_has_pin = bool(wallet.data and wallet.data[0].get("pin_hash"))
+    profile_has_pin = bool(profile.data and profile.data[0].get("wallet_pin_hash"))
+    return {"has_pin": wallet_has_pin or profile_has_pin}
 
 
 class VerifyPinReq(BaseModel):
