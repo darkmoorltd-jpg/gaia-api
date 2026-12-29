@@ -1,6 +1,7 @@
 """Controlled, country-scoped identity review queue.
 
 Reviewers can inspect cleared evidence and submit immutable recommendations.
+Reviewer writes use caller-JWT database RPCs for atomic assignment checks.
 Only country-assigned Admins can issue final decisions via identity_admin.
 """
 from __future__ import annotations
