@@ -26,6 +26,7 @@ CREATE INDEX IF NOT EXISTS idx_identity_review_actions_type_created
 
 ALTER TABLE public.identity_onboarding_review_actions ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.identity_onboarding_review_actions FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON public.identity_onboarding_review_actions FROM service_role;
 GRANT SELECT, INSERT ON public.identity_onboarding_review_actions TO service_role;
 
 CREATE OR REPLACE FUNCTION public.reject_identity_review_action_mutation()
