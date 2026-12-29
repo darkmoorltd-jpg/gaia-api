@@ -61,6 +61,15 @@ class IdentityReviewQueueTests(unittest.TestCase):
                 requested_document_types=["proof_of_address", "proof_of_address"],
             )
 
+
+    def test_evidence_request_only_accepts_uploadable_document_types(self):
+        with self.assertRaises(ValidationError):
+            review.EvidenceRequestInput(
+                case_id=CASE, reason_code="MISSING_DOC",
+                message="Please provide the missing document.",
+                requested_document_types=["national_identity_card"],
+            )
+
     def test_recommendation_notes_are_bounded(self):
         with self.assertRaises(ValidationError):
             review.RecommendationInput(
