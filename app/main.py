@@ -131,6 +131,7 @@ app.include_router(driver_due_diligence_router)
 app.include_router(uaia_receipts_router)
 app.include_router(identity_orchestration_router)
 app.include_router(identity_onboarding_router)
+app.include_router(identity_documents_router)
 
 app.add_middleware(
     CORSMiddleware,
