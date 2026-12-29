@@ -168,10 +168,10 @@ def difference_hash(path: str | Path) -> str:
 
 def hamming_distance(left: str, right: str) -> int:
     try:
-        if len(left) != 16 or len(right) != 16:
+        if not isinstance(left, str) or not isinstance(right, str) or len(left) != 16 or len(right) != 16:
             raise ValueError()
         return (int(left, 16) ^ int(right, 16)).bit_count()
-    except ValueError as exc:
+    except (TypeError, ValueError) as exc:
         raise DatasetAdmissionError("Perceptual hashes must be 16-character hexadecimal strings") from exc
 
 
