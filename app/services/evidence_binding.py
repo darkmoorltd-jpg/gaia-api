@@ -34,7 +34,7 @@ def load_bound_evidence_bytes(
                 "id": "eq." + evidence_id,
                 "case_id": "eq." + case_id,
                 "owner_user_id": "eq." + user_id,
-                "select": "bucket_id,object_path,byte_size",
+                "select": "bucket_id,object_path,byte_size,sha256_hex",
                 "limit": "1",
             },
             timeout=8,
@@ -54,6 +54,11 @@ def load_bound_evidence_bytes(
     object_path = row.get("object_path")
     if bucket != "gaia-field-evidence" or not isinstance(object_path, str) or not object_path:
         raise EvidenceBindingError("Evidence ledger object reference is invalid")
+    expected_prefix = f"{user_id}/{case_id}/{evidence_id}."
+    if not object_path.startswith(expected_prefix) or object_path[len(expected_prefix):] not in {"jpg", "png", "webp"}:
+        raise EvidenceBindingError("Evidence object path does not match its owner, case and evidence identifiers")
+    if not isinstance(uploaded_bytes, bytes) or not uploaded_bytes:
+        raise EvidenceBindingError("Inference upload is empty")
     try:
         object_url = (
             base_url + "/storage/v1/object/" + quote(bucket, safe="")
@@ -65,8 +70,6 @@ def load_bound_evidence_bytes(
     if stored.status_code != 200:
         raise EvidenceBindingError("Could not download the private evidence object")
     stored_bytes = stored.content
-    if not isinstance(uploaded_bytes, bytes) or not uploaded_bytes:
-        raise EvidenceBindingError("Inference upload is empty")
     if stored_bytes != uploaded_bytes:
         raise EvidenceBindingError("Inference upload does not match the selected private field evidence")
     expected_size = row.get("byte_size")
@@ -77,4 +80,19 @@ def load_bound_evidence_bytes(
             size_matches = False
         if not size_matches:
             raise EvidenceBindingError("Private evidence byte size does not match its ledger record")
+    recorded_digest = row.get("sha256_hex")
+    if recorded_digest is not None:
+        actual_digest = hashlib.sha256(stored_bytes).hexdigest()
+        if (not isinstance(recorded_digest, str)
+                or len(recorded_digest) != 64
+                or any(ch not in "0123456789abcdef" for ch in recorded_digest)
+                or recorded_digest != actual_digest):
+            raise EvidenceBindingError("Private evidence SHA-256 does not match its ledger record")
     return stored_bytes
+
+
+def require_case_evidence_pair(case_id: str | None, evidence_id: str | None) -> bool:
+    """Reject partial case bindings; return whether this is a case-bound request."""
+    if bool(case_id) != bool(evidence_id):
+        raise EvidenceBindingError("case_id and evidence_id must be supplied together")
+    return bool(case_id and evidence_id)
