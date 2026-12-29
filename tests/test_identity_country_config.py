@@ -19,6 +19,9 @@ def valid_config():
         "verification_methods": ["document_review"],
         "manual_review_allowed": True,
         "data_residency_required": False,
+        "jurisdiction_class": "sovereign_state",
+        "privacy_regime": "example-privacy-law",
+        "policy_requirements": [{"subject_type": "person", "identity_type": "passport", "requirement": "required", "effective_from": "2026-01-01"}],
     }
 
 
