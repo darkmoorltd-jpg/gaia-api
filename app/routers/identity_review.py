@@ -21,6 +21,7 @@ SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://pxvtvuwlpzwlkdoxjrep.supa
 SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
 BUCKET = "identity-onboarding-documents"
 ELIGIBLE_CASE_STATES = {"manual_review", "ministry_review", "verification_pending"}
+SECURITY_CLEARED_DOCUMENT_STATES = {"scan_clean", "accepted"}
 
 
 def _actor(authorization: str | None) -> tuple[str, str]:
@@ -164,7 +165,7 @@ async def create_recommendation(body: RecommendationInput,
             "select": "id,status", "case_id": f"eq.{case_id}",
             "id": "in.(" + ",".join(doc_ids) + ")",
         })
-        if len(docs) != len(set(doc_ids)) or any(x["status"] not in {"scan_clean", "under_review", "accepted", "rejected"} for x in docs):
+        if len(docs) != len(set(doc_ids)) or any(x["status"] not in SECURITY_CLEARED_DOCUMENT_STATES for x in docs):
             raise HTTPException(422, "Evidence references must belong to this case and be security-cleared")
     rows = await _db("POST", "identity_onboarding_recommendations", body={
         "case_id": case_id, "reviewer_user_id": actor_id, "country_code": country,
