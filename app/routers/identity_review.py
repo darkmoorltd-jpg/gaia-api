@@ -63,6 +63,30 @@ async def _assignments(actor_id: str, role: str):
     })
 
 
+
+async def _caller_rpc(function_name: str, payload: dict, token: str):
+    """Run reviewer writes with auth.uid() bound to the caller JWT."""
+    if not SERVICE_KEY:
+        raise HTTPException(503, "Identity review service is unavailable")
+    async with httpx.AsyncClient(timeout=15) as client:
+        response = await client.post(
+            f"{SUPABASE_URL}/rest/v1/rpc/{function_name}",
+            headers={"apikey": SERVICE_KEY, "Authorization": f"Bearer {token}",
+                     "Content-Type": "application/json"},
+            json=payload,
+        )
+    if response.status_code in (401, 403):
+        raise HTTPException(403, "Active country reviewer assignment required")
+    if response.status_code == 404:
+        raise HTTPException(404, "Identity review resource not found")
+    if response.status_code >= 400:
+        raise HTTPException(409, "Identity review operation was rejected by policy")
+    try:
+        return response.json()
+    except ValueError:
+        raise HTTPException(503, "Identity review service returned an invalid response")
+
+
 def _case_country(case: dict) -> str:
     return str(case.get("operating_country_code") or case.get("residence_country_code") or "").strip()
 
@@ -107,7 +131,7 @@ async def review_queue(
     country_code: str | None = Query(default=None, pattern=r"^[A-Z]{2}$"),
     authorization: str | None = Header(default=None),
 ):
-    actor_id, _ = _actor(authorization)
+    actor_id, token = _actor(authorization)
     assignments = await _assignments(actor_id, role)
     allowed = sorted({str(x["country_code"]).strip() for x in assignments
                       if role == "admin" or x.get("reviewer_role") == role})
@@ -198,19 +222,12 @@ async def create_recommendation(body: RecommendationInput,
         })
         if len(docs) != len(set(doc_ids)) or any(x["status"] not in SECURITY_CLEARED_DOCUMENT_STATES for x in docs):
             raise HTTPException(422, "Evidence references must belong to this case and be security-cleared")
-    rows = await _db("POST", "identity_onboarding_recommendations", body={
-        "case_id": case_id, "reviewer_user_id": actor_id, "country_code": country,
-        "recommendation": body.recommendation, "reason_code": body.reason_code,
-        "notes": body.notes, "evidence_document_ids": doc_ids,
-    })
-    await _db("POST", "identity_onboarding_audit", body={
-        "case_id": case_id, "actor_user_id": actor_id, "actor_type": actor_role,
-        "action": "reviewer_recommendation_submitted",
-        "from_status": case["status"], "to_status": case["status"],
-        "metadata": {"recommendation_id": rows[0]["id"], "recommendation": body.recommendation,
-                     "reason_code": body.reason_code},
-    })
-    return {"recommendation": rows[0], "final_decision_authority": "admin"}
+    recommendation = await _caller_rpc("identity_reviewer_submit_recommendation", {
+        "p_case_id": case_id, "p_recommendation": body.recommendation,
+        "p_reason_code": body.reason_code, "p_notes": body.notes,
+        "p_evidence_document_ids": doc_ids,
+    }, token)
+    return {"recommendation": recommendation, "final_decision_authority": "country_admin"}
 
 
 
@@ -236,20 +253,12 @@ async def request_additional_evidence(body: EvidenceRequestInput,
         raise HTTPException(403, "Applicants cannot request evidence on their own case")
     if case["status"] not in ELIGIBLE_CASE_STATES:
         raise HTTPException(409, "Case is not open for evidence requests")
-    action = await _db("POST", "identity_onboarding_review_actions", body={
-        "case_id": case_id, "actor_user_id": actor_id, "actor_role": actor_role,
-        "action_type": "evidence_requested", "reason_code": body.reason_code,
-        "message": body.message, "requested_document_types": body.requested_document_types,
-    })
-    await _db("POST", "identity_onboarding_audit", body={
-        "case_id": case_id, "actor_user_id": actor_id, "actor_type": actor_role,
-        "action": "identity_evidence_requested", "from_status": case["status"],
-        "to_status": case["status"],
-        "metadata": {"review_action_id": action[0]["id"],
-                     "requested_document_types": body.requested_document_types,
-                     "reason_code": body.reason_code},
-    })
-    return {"action": action[0], "case_status_unchanged": True}
+    action = await _caller_rpc("identity_reviewer_record_workflow_action", {
+        "p_case_id": case_id, "p_action_type": "evidence_requested",
+        "p_reason_code": body.reason_code, "p_message": body.message,
+        "p_requested_document_types": body.requested_document_types,
+    }, token)
+    return {"action": action, "case_status_unchanged": True}
 
 
 @router.post("/escalations", status_code=201)
@@ -274,18 +283,12 @@ async def escalate_case_to_admin(body: EscalationInput,
         raise HTTPException(403, "Applicants cannot escalate their own case")
     if case["status"] not in ELIGIBLE_CASE_STATES:
         raise HTTPException(409, "Case is not open for escalation")
-    action = await _db("POST", "identity_onboarding_review_actions", body={
-        "case_id": case_id, "actor_user_id": actor_id, "actor_role": actor_role,
-        "action_type": "escalated_to_admin", "reason_code": body.reason_code,
-        "message": body.message,
-    })
-    await _db("POST", "identity_onboarding_audit", body={
-        "case_id": case_id, "actor_user_id": actor_id, "actor_type": actor_role,
-        "action": "identity_case_escalated_to_admin", "from_status": case["status"],
-        "to_status": case["status"], "metadata": {"review_action_id": action[0]["id"],
-                                                   "reason_code": body.reason_code},
-    })
-    return {"action": action[0], "final_decision_authority": "country_admin"}
+    action = await _caller_rpc("identity_reviewer_record_workflow_action", {
+        "p_case_id": case_id, "p_action_type": "escalated_to_admin",
+        "p_reason_code": body.reason_code, "p_message": body.message,
+        "p_requested_document_types": [],
+    }, token)
+    return {"action": action, "final_decision_authority": "country_admin"}
 
 
 @router.get("/cases/{case_id}/documents/{document_id}/download-url")
