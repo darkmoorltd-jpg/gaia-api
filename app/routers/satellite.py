@@ -5,7 +5,7 @@ import time
 import base64
 import logging
 import httpx
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Header
 from fastapi.responses import Response
 
 log = logging.getLogger('gaia.satellite')
@@ -283,7 +283,7 @@ async def satellite_wmts(
 
 
 @router.post("/satellite/plot-statistics")
-async def satellite_plot_statistics(payload: dict, authorization: str = None):
+async def satellite_plot_statistics(payload: dict, authorization: str = Header(None)):
     """Authenticated polygon statistics proxy used by GAIA Supabase Edge Functions."""
     from app.services.auth import verify_supabase_token
 
