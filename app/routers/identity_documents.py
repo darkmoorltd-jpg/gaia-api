@@ -144,8 +144,16 @@ async def upload_document(
     })
     if not cases:
         raise HTTPException(404, "Onboarding case not found")
-    if cases[0]["status"] not in {"draft", "submitted", "documents_pending"}:
+    if cases[0]["status"] not in {"draft", "submitted", "documents_pending", "manual_review", "ministry_review"}:
         raise HTTPException(409, "Documents cannot be added at this case stage")
+    if cases[0]["status"] in {"manual_review", "ministry_review"}:
+        requests = await _db("GET", "identity_onboarding_review_actions", params={
+            "select": "id,requested_document_types", "case_id": f"eq.{case_uuid}",
+            "action_type": "eq.evidence_requested", "limit": "50",
+        })
+        requested = {item for request in requests for item in (request.get("requested_document_types") or [])}
+        if document_type not in requested:
+            raise HTTPException(409, "This document type was not requested by the reviewer")
 
     content = await file.read(MAX_BYTES + 1)
     await file.close()
@@ -218,6 +226,21 @@ async def upload_document(
             "from_status": "quarantined", "to_status": "quarantined",
             "metadata": {"document_id": rows[0]["id"], "scanner": "clamav",
                          "error_code": scan_error or "SCANNER_UNAVAILABLE"},
+        })
+    if cases[0]["status"] in {"manual_review", "ministry_review"} and document_type in requested:
+        await _db("POST", "identity_onboarding_review_actions", body={
+            "case_id": case_uuid, "actor_user_id": user_id, "actor_role": "applicant",
+            "action_type": "evidence_response_submitted", "reason_code": "REQUESTED_DOCUMENT_UPLOADED",
+            "message": "Applicant uploaded a requested document.",
+            "requested_document_types": [document_type],
+            "related_document_ids": [rows[0]["id"]],
+        })
+        await _db("POST", "identity_onboarding_audit", body={
+            "case_id": case_uuid, "actor_user_id": user_id, "actor_type": "applicant",
+            "action": "identity_requested_evidence_submitted",
+            "from_status": cases[0]["status"], "to_status": cases[0]["status"],
+            "metadata": {"document_id": rows[0]["id"], "document_type": document_type,
+                         "scan_status": status},
         })
     return {"document": {**rows[0], "status": status,
                          "scan_engine": "clamav" if scan_result in {"clean", "infected"} else None,
