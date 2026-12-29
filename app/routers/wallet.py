@@ -4,6 +4,7 @@ import uuid
 import hmac
 import hashlib
 import json
+import math
 from datetime import datetime
 import httpx
 from fastapi import APIRouter, Header, HTTPException, Request
@@ -135,12 +136,13 @@ class DepositInitReq(BaseModel):
 async def wallet_deposit_init(req: DepositInitReq, authorization: str = Header(None)):
     user = auth_user(authorization)
     uid = user['sub']
-    if req.amount_naira < 100:
-        raise HTTPException(400, 'Minimum deposit is N100')
+    if not math.isfinite(req.amount_naira) or req.amount_naira < 100 or req.amount_naira > 1000000:
+        raise HTTPException(400, 'Deposit must be between N100 and N1,000,000')
+    amount_naira = round(req.amount_naira, 2)
     ref = 'GAIA_TOPUP_' + uid[:8] + '_' + uuid.uuid4().hex[:10]
     s = svc()
-    s.table('wallet_transactions').insert({'user_id': uid, 'type': 'deposit', 'direction': 'in', 'amount': req.amount_naira, 'status': 'pending', 'reference': ref}).execute()
-    return {'reference': ref, 'amount_kobo': int(round(req.amount_naira * 100)), 'email': user.get('email') or ''}
+    s.table('wallet_transactions').insert({'user_id': uid, 'type': 'deposit', 'direction': 'in', 'amount': amount_naira, 'status': 'pending', 'reference': ref, 'meta': {'currency': 'NGN', 'source': 'paystack_checkout'}}).execute()
+    return {'reference': ref, 'amount_kobo': int(round(amount_naira * 100)), 'email': user.get('email') or ''}
 
 
 class DepositVerifyReq(BaseModel):
