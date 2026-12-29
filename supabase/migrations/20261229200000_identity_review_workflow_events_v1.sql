@@ -27,7 +27,6 @@ CREATE INDEX IF NOT EXISTS idx_identity_review_actions_type_created
 ALTER TABLE public.identity_onboarding_review_actions ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.identity_onboarding_review_actions FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT ON public.identity_onboarding_review_actions TO service_role;
-GRANT USAGE, SELECT ON SEQUENCE public.identity_onboarding_review_actions_id_seq TO service_role;
 
 CREATE OR REPLACE FUNCTION public.reject_identity_review_action_mutation()
 RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, public
