@@ -188,15 +188,15 @@ class IdentityDocumentTests(unittest.IsolatedAsyncioTestCase):
             def close(self):
                 pass
 
-        reader = type("FakeReader", (), {"read": AsyncMock(return_value=b"stream: OK\\0")})()
+        reader = type("FakeReader", (), {"read": AsyncMock(return_value=b"stream: OK\0")})()
         writer = FakeWriter()
         open_connection.return_value = (reader, writer)
         with patch.dict(os.environ, {"CLAMD_HOST": "clamav.internal", "CLAMD_PORT": "3310"}):
             result = await docs._clamav_scan(b"hello")
         self.assertEqual(result, ("clean", None))
-        self.assertEqual(writer.writes[0], b"zINSTREAM\\0")
+        self.assertEqual(writer.writes[0], b"zINSTREAM\0")
         self.assertEqual(writer.writes[1], (5).to_bytes(4, "big") + b"hello")
-        self.assertEqual(writer.writes[2], b"\\0\\0\\0\\0")
+        self.assertEqual(writer.writes[2], b"\0\0\0\0")
 
 
 if __name__ == "__main__":
