@@ -15,6 +15,7 @@ from fastapi import APIRouter, Header, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.services.auth import verify_supabase_token
+from app.routers.identity_documents import ALLOWED_DOCUMENT_TYPES
 
 router = APIRouter(prefix="/identity/review", tags=["identity-review"])
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://pxvtvuwlpzwlkdoxjrep.supabase.co").rstrip("/")
@@ -77,8 +78,8 @@ class EvidenceRequestInput(BaseModel):
     @classmethod
     def validate_document_types(cls, values):
         cleaned = [v.strip().lower() for v in values]
-        if any(not v or len(v) > 64 or not v.replace("_", "").isalnum() for v in cleaned):
-            raise ValueError("Invalid requested document type")
+        if any(v not in ALLOWED_DOCUMENT_TYPES for v in cleaned):
+            raise ValueError("Requested document type is not supported by the secure upload workflow")
         if len(set(cleaned)) != len(cleaned):
             raise ValueError("Duplicate requested document type")
         return cleaned
@@ -181,9 +182,10 @@ async def create_recommendation(body: RecommendationInput,
     case = cases[0]
     country = _case_country(case)
     assignments = await _assignments(actor_id, "reviewer")
-    if not any(str(x["country_code"]).strip() == country and x.get("reviewer_role") in ("reviewer", "ministry")
-               for x in assignments):
+    matching = [x for x in assignments if str(x["country_code"]).strip() == country and x.get("reviewer_role") in ("reviewer", "ministry")]
+    if not matching:
         raise HTTPException(403, "No active reviewer assignment for this country")
+    actor_role = "ministry" if any(x.get("reviewer_role") == "ministry" for x in matching) else "reviewer"
     if case["user_id"] == actor_id:
         raise HTTPException(403, "Applicants cannot review their own identity case")
     if case["status"] not in ELIGIBLE_CASE_STATES:
@@ -202,7 +204,7 @@ async def create_recommendation(body: RecommendationInput,
         "notes": body.notes, "evidence_document_ids": doc_ids,
     })
     await _db("POST", "identity_onboarding_audit", body={
-        "case_id": case_id, "actor_user_id": actor_id, "actor_type": "reviewer",
+        "case_id": case_id, "actor_user_id": actor_id, "actor_type": actor_role,
         "action": "reviewer_recommendation_submitted",
         "from_status": case["status"], "to_status": case["status"],
         "metadata": {"recommendation_id": rows[0]["id"], "recommendation": body.recommendation,
