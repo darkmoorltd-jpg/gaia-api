@@ -176,7 +176,7 @@ async def satellite_imagery_tile(
             "bounds": {"bbox": bbox, "properties": {"crs": "http://www.opengis.net/def/crs/EPSG/0/4326"}},
             "data": [{"type": "sentinel-2-l2a", "dataFilter": {
                 "timeRange": {"from": start + "T00:00:00Z", "to": end + "T23:59:59Z"},
-                "maxCloudCoverage": max_cloud, "mosaickingOrder": "leastCC"
+                "maxCloudCoverage": max_cloud, "mosaickingOrder": "mostRecent"
             }}]
         },
         "output": {"width": 256, "height": 256, "responses": [{"identifier": "default", "format": {"type": "image/png"}}]},
