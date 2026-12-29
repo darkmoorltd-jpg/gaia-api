@@ -226,19 +226,21 @@ async def request_additional_evidence(body: EvidenceRequestInput,
     case = cases[0]
     country = _case_country(case)
     assignments = await _assignments(actor_id, "reviewer")
-    if not any(str(x["country_code"]).strip() == country and x.get("reviewer_role") in ("reviewer", "ministry") for x in assignments):
+    matching = [x for x in assignments if str(x["country_code"]).strip() == country and x.get("reviewer_role") in ("reviewer", "ministry")]
+    if not matching:
         raise HTTPException(403, "No active reviewer assignment for this country")
+    actor_role = "ministry" if any(x.get("reviewer_role") == "ministry" for x in matching) else "reviewer"
     if case["user_id"] == actor_id:
         raise HTTPException(403, "Applicants cannot request evidence on their own case")
     if case["status"] not in ELIGIBLE_CASE_STATES:
         raise HTTPException(409, "Case is not open for evidence requests")
     action = await _db("POST", "identity_onboarding_review_actions", body={
-        "case_id": case_id, "actor_user_id": actor_id, "actor_role": "reviewer",
+        "case_id": case_id, "actor_user_id": actor_id, "actor_role": actor_role,
         "action_type": "evidence_requested", "reason_code": body.reason_code,
         "message": body.message, "requested_document_types": body.requested_document_types,
     })
     await _db("POST", "identity_onboarding_audit", body={
-        "case_id": case_id, "actor_user_id": actor_id, "actor_type": "reviewer",
+        "case_id": case_id, "actor_user_id": actor_id, "actor_type": actor_role,
         "action": "identity_evidence_requested", "from_status": case["status"],
         "to_status": case["status"],
         "metadata": {"review_action_id": action[0]["id"],
@@ -262,19 +264,21 @@ async def escalate_case_to_admin(body: EscalationInput,
     case = cases[0]
     country = _case_country(case)
     assignments = await _assignments(actor_id, "reviewer")
-    if not any(str(x["country_code"]).strip() == country and x.get("reviewer_role") in ("reviewer", "ministry") for x in assignments):
+    matching = [x for x in assignments if str(x["country_code"]).strip() == country and x.get("reviewer_role") in ("reviewer", "ministry")]
+    if not matching:
         raise HTTPException(403, "No active reviewer assignment for this country")
+    actor_role = "ministry" if any(x.get("reviewer_role") == "ministry" for x in matching) else "reviewer"
     if case["user_id"] == actor_id:
         raise HTTPException(403, "Applicants cannot escalate their own case")
     if case["status"] not in ELIGIBLE_CASE_STATES:
         raise HTTPException(409, "Case is not open for escalation")
     action = await _db("POST", "identity_onboarding_review_actions", body={
-        "case_id": case_id, "actor_user_id": actor_id, "actor_role": "reviewer",
+        "case_id": case_id, "actor_user_id": actor_id, "actor_role": actor_role,
         "action_type": "escalated_to_admin", "reason_code": body.reason_code,
         "message": body.message,
     })
     await _db("POST", "identity_onboarding_audit", body={
-        "case_id": case_id, "actor_user_id": actor_id, "actor_type": "reviewer",
+        "case_id": case_id, "actor_user_id": actor_id, "actor_type": actor_role,
         "action": "identity_case_escalated_to_admin", "from_status": case["status"],
         "to_status": case["status"], "metadata": {"review_action_id": action[0]["id"],
                                                    "reason_code": body.reason_code},
