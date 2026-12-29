@@ -111,8 +111,8 @@ def prepare_plant_identification_records(
     """Join independent labels to recorded provider outputs using sample ID + SHA-256."""
     if not isinstance(reference_labels, list) or not reference_labels:
         raise PlantReferencePreparationError("reference_labels must be non-empty")
-    if not isinstance(provider_runs, list) or not provider_runs:
-        raise PlantReferencePreparationError("provider_runs must be non-empty")
+    if not isinstance(provider_runs, list):
+        raise PlantReferencePreparationError("provider_runs must be a list")
     if not isinstance(split_assignments, dict):
         raise PlantReferencePreparationError("split_assignments must be an object")
     labels = [validate_plant_reference_label(item) for item in reference_labels]
