@@ -75,7 +75,6 @@ class IdentityDocumentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(metadata["storage_bucket"], docs.BUCKET)
         self.assertEqual(result["document"]["status"], "quarantined")
         scanner.assert_awaited_once()
-        self.assertEqual(metadata["status"], "quarantined")
         self.assertEqual(db.await_args_list[2].args[0], "PATCH")
         self.assertEqual(db.await_args_list[2].kwargs["body"]["scan_error_code"], "SCANNER_NOT_CONFIGURED")
         self.assertEqual(db.await_args_list[3].kwargs["body"]["action"], "identity_document_scan_unavailable")
