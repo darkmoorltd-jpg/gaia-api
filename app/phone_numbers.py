@@ -29,3 +29,15 @@ def normalize_phone_e164(value: str, country_code: Optional[str] = None) -> str:
         if actual and actual != "001" and actual != expected:
             raise ValueError("Phone number does not match the selected country")
     return phonenumbers.format_number(parsed, PhoneNumberFormat.E164)
+
+def phone_region_code(value: str, country_code: Optional[str] = None) -> str:
+    """Return the ISO region resolved by libphonenumber for a valid number."""
+    region = None if value.strip().startswith("+") else (country_code or "").strip().upper()
+    try:
+        parsed = phonenumbers.parse(value.strip(), region)
+    except NumberParseException as exc:
+        raise ValueError("Phone number is not valid for the selected country") from exc
+    resolved = phonenumbers.region_code_for_number(parsed)
+    if not resolved or resolved == "001":
+        raise ValueError("A supported country region is required for this phone number")
+    return resolved
