@@ -87,11 +87,13 @@ class IdentityReviewWorkflowTests(unittest.IsolatedAsyncioTestCase):
         self.assignment = [{"country_code": "NG", "reviewer_role": "reviewer"}]
 
     @patch.object(review, "_actor", return_value=(ACTOR, "token"))
+    @patch.object(review, "_caller_rpc", new_callable=AsyncMock)
     @patch.object(review, "_assignments", new_callable=AsyncMock)
     @patch.object(review, "_db", new_callable=AsyncMock)
-    async def test_reviewer_requests_evidence_and_writes_audit(self, db, assignments, actor):
+    async def test_reviewer_requests_evidence_and_writes_audit(self, db, assignments, caller_rpc, actor):
         assignments.return_value = self.assignment
-        db.side_effect = [[self.case], [{"id": "action-1"}], [{"id": 1}]]
+        db.return_value = [self.case]
+        caller_rpc.return_value = {"id": "action-1", "action_type": "evidence_requested"}
         body = review.EvidenceRequestInput(
             case_id=CASE, reason_code="MISSING_DOC",
             message="Please upload proof of address.",
@@ -100,25 +102,32 @@ class IdentityReviewWorkflowTests(unittest.IsolatedAsyncioTestCase):
         result = await review.request_additional_evidence(body, "Bearer token")
         self.assertEqual(result["action"]["id"], "action-1")
         self.assertTrue(result["case_status_unchanged"])
-        action = db.await_args_list[1].kwargs["body"]
-        self.assertEqual(action["action_type"], "evidence_requested")
-        self.assertEqual(action["requested_document_types"], ["proof_of_address"])
-        self.assertEqual(db.await_args_list[2].kwargs["body"]["action"], "identity_evidence_requested")
+        caller_rpc.assert_awaited_once_with("identity_reviewer_record_workflow_action", {
+            "p_case_id": CASE, "p_action_type": "evidence_requested",
+            "p_reason_code": "MISSING_DOC", "p_message": "Please upload proof of address.",
+            "p_requested_document_types": ["proof_of_address"],
+        }, "token")
 
     @patch.object(review, "_actor", return_value=(ACTOR, "token"))
+    @patch.object(review, "_caller_rpc", new_callable=AsyncMock)
     @patch.object(review, "_assignments", new_callable=AsyncMock)
     @patch.object(review, "_db", new_callable=AsyncMock)
-    async def test_reviewer_escalates_case_to_admin_without_approving(self, db, assignments, actor):
+    async def test_reviewer_escalates_case_to_admin_without_approving(self, db, assignments, caller_rpc, actor):
         assignments.return_value = self.assignment
-        db.side_effect = [[self.case], [{"id": "action-2"}], [{"id": 1}]]
+        db.return_value = [self.case]
+        caller_rpc.return_value = {"id": "action-2", "action_type": "escalated_to_admin"}
         body = review.EscalationInput(
             case_id=CASE, reason_code="COMPLEX_CASE",
             message="Conflicting evidence requires Country Admin attention.",
         )
         result = await review.escalate_case_to_admin(body, "Bearer token")
         self.assertEqual(result["final_decision_authority"], "country_admin")
-        self.assertEqual(db.await_args_list[1].kwargs["body"]["action_type"], "escalated_to_admin")
-        self.assertEqual(db.await_args_list[2].kwargs["body"]["action"], "identity_case_escalated_to_admin")
+        caller_rpc.assert_awaited_once_with("identity_reviewer_record_workflow_action", {
+            "p_case_id": CASE, "p_action_type": "escalated_to_admin",
+            "p_reason_code": "COMPLEX_CASE",
+            "p_message": "Conflicting evidence requires Country Admin attention.",
+            "p_requested_document_types": [],
+        }, "token")
 
     @patch.object(review, "_actor", return_value=(APPLICANT, "token"))
     @patch.object(review, "_assignments", new_callable=AsyncMock)
