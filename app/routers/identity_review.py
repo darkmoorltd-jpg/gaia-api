@@ -123,7 +123,7 @@ async def review_case(case_id: str, role: str = Query("reviewer", pattern=r"^(re
     })
     attempts = await _db("GET", "identity_verification_attempts", params={
         "select": "id,identity_type,provider_key,status,result_code,evidence_digest,requested_at,completed_at",
-        "case_id": f"eq.{case_uuid}", "order": "requested_at.desc", "limit": "50",
+        "case_id": f"eq.{case_uuid}", "order": "created_at.desc", "limit": "50",
     })
     recommendations = await _db("GET", "identity_onboarding_recommendations", params={
         "select": "id,reviewer_user_id,recommendation,reason_code,notes,evidence_document_ids,created_at",
