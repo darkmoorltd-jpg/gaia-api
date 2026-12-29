@@ -903,7 +903,7 @@ async def weed_diagnose(
         try:
             response_payload["inference_receipt"] = issue_receipt(user_id=user_id, case_id=case_id,
                 evidence_id=evidence_id, specialist_id="WeedID", result={k: v for k, v in response_payload.items() if k != "inference_result_canonical"})
-        except RuntimeError as exc:
+        except Exception as exc:
             response_payload.pop("inference_result_canonical", None)
             raise HTTPException(503, "Trusted receipt signing is unavailable; the case-bound inference was not accepted.") from exc
     return response_payload
