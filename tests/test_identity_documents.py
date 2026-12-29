@@ -37,8 +37,9 @@ class IdentityDocumentTests(unittest.IsolatedAsyncioTestCase):
             [{"id": "doc-1", "case_id": self.case_id,
               "storage_path": "user/case/file.pdf", "status": "quarantined"}],
             [{"id": "doc-1", "status": "deletion_pending"}],
+            [{"id": "audit-request-1"}],
             [{"id": "doc-1", "status": "deleted"}],
-            [{"id": "audit-1"}],
+            [{"id": "audit-complete-1"}],
         ]
         result = await docs.delete_document(
             "00000000-0000-0000-0000-000000000020", "Bearer valid"
@@ -46,7 +47,9 @@ class IdentityDocumentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["status"], "deleted")
         self.assertEqual(storage.await_args.args[0], "DELETE")
         self.assertEqual(db.await_args_list[1].kwargs["body"]["status"], "deletion_pending")
-        self.assertEqual(db.await_args_list[2].kwargs["body"]["status"], "deleted")
+        self.assertEqual(db.await_args_list[2].kwargs["body"]["action"], "document_deletion_requested")
+        self.assertEqual(db.await_args_list[3].kwargs["body"]["status"], "deleted")
+        self.assertEqual(db.await_args_list[4].kwargs["body"]["action"], "document_deleted")
 
     @patch.object(docs, "_user_id", return_value="00000000-0000-0000-0000-000000000001")
     @patch.object(docs, "_storage", new_callable=AsyncMock)
