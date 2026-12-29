@@ -6,6 +6,9 @@ from urllib.parse import quote
 import requests
 
 
+MAX_EVIDENCE_BYTES = 15 * 1024 * 1024
+
+
 class EvidenceBindingError(ValueError):
     """The uploaded inference bytes cannot be bound to the ledger evidence."""
 
@@ -50,6 +53,15 @@ def load_bound_evidence_bytes(
     if not isinstance(rows, list) or len(rows) != 1:
         raise EvidenceBindingError("Evidence does not belong to this user and field case")
     row = rows[0]
+    if not isinstance(row, dict):
+        raise EvidenceBindingError("Private evidence ledger record is malformed")
+    expected_size = row.get("byte_size")
+    try:
+        expected_size = int(expected_size)
+    except (TypeError, ValueError):
+        raise EvidenceBindingError("Private evidence ledger byte size is invalid")
+    if expected_size <= 0 or expected_size > MAX_EVIDENCE_BYTES:
+        raise EvidenceBindingError("Private evidence ledger byte size is outside the accepted limit")
     bucket = row.get("bucket_id")
     object_path = row.get("object_path")
     if bucket != "gaia-field-evidence" or not isinstance(object_path, str) or not object_path:
@@ -70,16 +82,10 @@ def load_bound_evidence_bytes(
     if stored.status_code != 200:
         raise EvidenceBindingError("Could not download the private evidence object")
     stored_bytes = stored.content
+    if len(stored_bytes) != expected_size:
+        raise EvidenceBindingError("Private evidence byte size does not match its ledger record")
     if stored_bytes != uploaded_bytes:
         raise EvidenceBindingError("Inference upload does not match the selected private field evidence")
-    expected_size = row.get("byte_size")
-    if expected_size is not None:
-        try:
-            size_matches = int(expected_size) == len(stored_bytes)
-        except (TypeError, ValueError):
-            size_matches = False
-        if not size_matches:
-            raise EvidenceBindingError("Private evidence byte size does not match its ledger record")
     recorded_digest = row.get("sha256_hex")
     if recorded_digest is not None:
         actual_digest = hashlib.sha256(stored_bytes).hexdigest()
