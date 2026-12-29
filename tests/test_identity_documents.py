@@ -1,0 +1,83 @@
+import io
+import unittest
+from unittest.mock import AsyncMock, patch
+from fastapi import HTTPException
+from starlette.datastructures import UploadFile as StarletteUploadFile
+
+from app.routers import identity_documents as docs
+
+
+class IdentityDocumentTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.case_id = "00000000-0000-0000-0000-000000000010"
+        self.user_id = "00000000-0000-0000-0000-000000000001"
+
+    def upload(self, data=b"%PDF-1.7\nexample", content_type="application/pdf"):
+        return StarletteUploadFile(
+            filename="../../identity-proof.pdf",
+            file=io.BytesIO(data),
+            headers={"content-type": content_type},
+        )
+
+    @patch.object(docs, "_user_id", return_value="00000000-0000-0000-0000-000000000001")
+    @patch.object(docs, "_storage", new_callable=AsyncMock)
+    @patch.object(docs, "_db", new_callable=AsyncMock)
+    async def test_upload_is_case_owned_and_private(self, db, storage, user):
+        db.side_effect = [
+            [{"id": self.case_id, "user_id": self.user_id, "status": "draft"}],
+            [{"id": "doc-1", "document_type": "government_id_front"}],
+        ]
+        result = await docs.upload_document(
+            self.case_id, "government_id_front", self.upload(), "Bearer valid"
+        )
+        self.assertEqual(result["document"]["id"], "doc-1")
+        storage.assert_awaited_once()
+        self.assertEqual(storage.await_args.args[0], "POST")
+        metadata = db.await_args_list[1].kwargs["body"]
+        self.assertEqual(metadata["user_id"], self.user_id)
+        self.assertEqual(metadata["case_id"], self.case_id)
+        self.assertEqual(metadata["storage_bucket"], docs.BUCKET)
+
+    @patch.object(docs, "_user_id", return_value="00000000-0000-0000-0000-000000000001")
+    @patch.object(docs, "_storage", new_callable=AsyncMock)
+    @patch.object(docs, "_db", new_callable=AsyncMock)
+    async def test_rejects_fake_pdf_before_storage(self, db, storage, user):
+        db.return_value = [{"id": self.case_id, "user_id": self.user_id, "status": "draft"}]
+        with self.assertRaises(HTTPException) as caught:
+            await docs.upload_document(
+                self.case_id, "government_id_front",
+                self.upload(data=b"not a pdf"), "Bearer valid"
+            )
+        self.assertEqual(caught.exception.status_code, 415)
+        storage.assert_not_awaited()
+
+    @patch.object(docs, "_user_id", return_value="00000000-0000-0000-0000-000000000001")
+    @patch.object(docs, "_storage", new_callable=AsyncMock)
+    @patch.object(docs, "_db", new_callable=AsyncMock)
+    async def test_rejects_upload_to_non_owned_case(self, db, storage, user):
+        db.return_value = []
+        with self.assertRaises(HTTPException) as caught:
+            await docs.upload_document(
+                self.case_id, "government_id_front", self.upload(), "Bearer valid"
+            )
+        self.assertEqual(caught.exception.status_code, 404)
+        storage.assert_not_awaited()
+
+    @patch.object(docs, "_user_id", return_value="00000000-0000-0000-0000-000000000001")
+    @patch.object(docs, "_storage", new_callable=AsyncMock)
+    @patch.object(docs, "_db", new_callable=AsyncMock)
+    async def test_rolls_back_storage_when_metadata_insert_fails(self, db, storage, user):
+        db.side_effect = [
+            [{"id": self.case_id, "user_id": self.user_id, "status": "draft"}],
+            HTTPException(503, "metadata unavailable"),
+        ]
+        with self.assertRaises(HTTPException):
+            await docs.upload_document(
+                self.case_id, "government_id_front", self.upload(), "Bearer valid"
+            )
+        self.assertEqual(storage.await_count, 2)
+        self.assertEqual(storage.await_args_list[1].args[0], "DELETE")
+
+
+if __name__ == "__main__":
+    unittest.main()
