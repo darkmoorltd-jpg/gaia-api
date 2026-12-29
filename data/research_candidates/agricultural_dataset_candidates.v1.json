@@ -287,6 +287,46 @@
         "License not verified"
       ],
       "acceptance_status": "not_accepted"
+    },
+    {
+      "candidate_id": "ndsu-weed-crop-mendeley-v2",
+      "name": "Weed-crop dataset in precision agriculture: Resource for AI-based robotic weed control systems",
+      "publisher": "North Dakota State University / dataset contributors",
+      "release": "Mendeley Data Version 2, DOI 10.17632/mthv4ppwyw.2",
+      "source_url": "https://data.mendeley.com/datasets/mthv4ppwyw/2",
+      "evidence_urls": [
+        "https://data.mendeley.com/datasets/mthv4ppwyw/2",
+        "https://data.mendeley.com/datasets/compare/mthv4ppwyw",
+        "https://huggingface.co/datasets/Project-AgML/weed_crop_detection"
+      ],
+      "target_categories": [
+        "weed_plants",
+        "crop_plants"
+      ],
+      "task": "field crop/weed object detection; RGB images with YOLO-format labels",
+      "reported_scale": {
+        "images": 1120,
+        "bounding_boxes": 17693,
+        "categories": 13,
+        "note": "Counts are reported by the Project-AgML Hugging Face reformatting card, not independently recounted from the original Mendeley archive."
+      },
+      "geography": "North Dakota State University field research; exact capture locations, crop season and group structure require archive metadata audit.",
+      "license": {
+        "reported": "Creative Commons Attribution 4.0 International on the primary Mendeley Data Version 2 record and version comparison page",
+        "status": "record_level_cc_by_4.0_verified_content_provenance_audit_required",
+        "commercial_use": "permitted_under_cc_by_4.0_subject_to_attribution_and_underlying_content_rights_verification",
+        "evidence_note": "Primary Mendeley record states CC BY 4.0. Before commercial training/admission, inspect archive contents, attribution requirements, contributor rights warranties, any third-party image/source restrictions, and whether the CC grant applies to every included image and annotation."
+      },
+      "suitability": "Best current first-stage weed/crop detection candidate in the register because the primary release specifies YOLO annotations and record-level CC BY 4.0.",
+      "limitations": [
+        "Only 1,120 images according to the derivative AgML card; not sufficient as GAIA's sole detector benchmark.",
+        "North American crop/weed domain shift; no Nigerian representativeness established.",
+        "Original archive must be downloaded and exact release files, checksums, annotation mappings and split structure audited.",
+        "The derivative Hugging Face card shows one train split; do not assume a valid held-out test split exists.",
+        "Record-level license does not substitute for reviewing third-party content rights and attribution obligations."
+      ],
+      "acceptance_status": "not_accepted",
+      "acquisition_priority": "priority_1_for_rights_and_archive_audit"
     }
   ],
   "gaps": [
