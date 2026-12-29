@@ -38,6 +38,14 @@ def _name(value: Any, field: str) -> str:
     return result
 
 
+def _submitted_name(value: Any, field: str) -> str:
+    """Accept a documented submitted label/synonym; accepted names remain scientific binomials."""
+    result = _required(value, field)
+    if len(result) > 100 or not re.fullmatch(r"[A-Za-z][A-Za-z -]*[A-Za-z]", result):
+        raise PlantTaxonomyGovernanceError(f"{field} must be a normalized submitted taxon label")
+    return result
+
+
 def _https(value: Any, field: str) -> str:
     result = _required(value, field)
     parsed = urlparse(result)
@@ -49,7 +57,7 @@ def _https(value: Any, field: str) -> str:
 def validate_taxonomy_resolution(record: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(record, dict) or record.get("schema_version") != SCHEMA:
         raise PlantTaxonomyGovernanceError("Unsupported taxonomy-resolution schema")
-    submitted = _name(record.get("submitted_name"), "submitted_name")
+    submitted = _submitted_name(record.get("submitted_name"), "submitted_name")
     relationship = record.get("relationship")
     if relationship not in RELATIONSHIPS:
         raise PlantTaxonomyGovernanceError("Unsupported taxonomy relationship")
@@ -100,7 +108,7 @@ def normalize_reference_taxa(
         raise PlantTaxonomyGovernanceError("Duplicate submitted-name resolutions")
     output, unresolved = [], []
     for raw in submitted_names:
-        name = _name(raw, "submitted_names item")
+        name = _submitted_name(raw, "submitted_names item")
         resolution = by_name.get(name)
         if resolution is None or resolution["relationship"] == "unresolved":
             unresolved.append(name)
