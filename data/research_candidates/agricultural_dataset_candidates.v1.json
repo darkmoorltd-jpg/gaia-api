@@ -106,10 +106,10 @@
       },
       "geography": "iNaturalist-sourced imagery; exact geographic and crop coverage requires metadata audit",
       "license": {
-        "reported": "License link is provided by portal but terms not independently captured in this review",
-        "status": "pending_primary_license_review",
+        "reported": "CC BY-NC 4.0 explicitly stated on the AIFARMS download/license page",
+        "status": "restricted_noncommercial_use",
         "commercial_use": "not_cleared",
-        "evidence_note": "Open portal's License link and inspect source image rights/iNaturalist attribution before use."
+        "evidence_note": "Primary download page explicitly states NonCommercial; not cleared for commercial GAIA product use without separate permission."
       },
       "suitability": "High-priority candidate due bounding boxes and reported train/validation/test splits.",
       "limitations": [
@@ -140,10 +140,10 @@
       },
       "geography": "southern United States cotton fields",
       "license": {
-        "reported": "CC BY 4.0 on Weed-AI portal",
-        "status": "reported_license_requires_release_file_check",
+        "reported": "Zenodo Rights section identifies CC BY-NC 4.0; Weed-AI portal links CC BY 4.0",
+        "status": "unclear_conflicting_evidence",
         "commercial_use": "not_cleared",
-        "evidence_note": "Verify the exact Zenodo release license and any underlying image restrictions."
+        "evidence_note": "Zenodo v1 Rights section identifies CC BY-NC 4.0 while Weed-AI portal links CC BY 4.0. Treat as not cleared pending publisher clarification and source-image rights review."
       },
       "suitability": "Strong field weed-detection benchmark candidate; cotton and US domain only.",
       "limitations": [
