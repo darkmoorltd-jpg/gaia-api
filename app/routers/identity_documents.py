@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+from datetime import datetime, timezone
 import os
 import re
 from pathlib import PurePath
@@ -196,3 +197,40 @@ async def create_download_url(document_id: str, authorization: str | None = Head
     if signed.startswith("/"):
         signed = SUPABASE_URL + "/storage/v1" + signed
     return {"url": signed, "expires_in_seconds": 300}
+
+
+@router.delete("/documents/{document_id}")
+async def delete_document(document_id: str, authorization: str | None = Header(default=None)):
+    """Applicant-initiated deletion with retryable physical object cleanup."""
+    user_id = _user_id(authorization)
+    try:
+        doc_uuid = str(UUID(document_id))
+    except ValueError:
+        raise HTTPException(404, "Document not found")
+    rows = await _db("GET", "identity_onboarding_documents", params={
+        "select": "id,case_id,storage_path,status", "id": f"eq.{doc_uuid}",
+        "user_id": f"eq.{user_id}", "limit": "1",
+    })
+    if not rows:
+        raise HTTPException(404, "Document not found")
+    doc = rows[0]
+    if doc["status"] == "deleted":
+        return {"document_id": doc_uuid, "status": "deleted", "idempotent_replay": True}
+    if doc["status"] != "deletion_pending":
+        await _db("PATCH", "identity_onboarding_documents", params={"id": f"eq.{doc_uuid}", "user_id": f"eq.{user_id}"}, body={
+            "status": "deletion_pending"
+        })
+    try:
+        await _storage("DELETE", doc["storage_path"])
+    except HTTPException:
+        return {"document_id": doc_uuid, "status": "deletion_pending",
+                "message": "Deletion was recorded; secure storage cleanup will need retry"}
+    deleted_at = datetime.now(timezone.utc).isoformat()
+    await _db("PATCH", "identity_onboarding_documents",
+              params={"id": f"eq.{doc_uuid}", "user_id": f"eq.{user_id}"},
+              body={"status": "deleted", "deleted_at": deleted_at})
+    await _db("POST", "identity_onboarding_audit", body={
+        "case_id": doc["case_id"], "actor_user_id": user_id, "actor_type": "applicant",
+        "action": "document_deleted", "metadata": {"document_id": doc_uuid}
+    })
+    return {"document_id": doc_uuid, "status": "deleted", "idempotent_replay": False}
