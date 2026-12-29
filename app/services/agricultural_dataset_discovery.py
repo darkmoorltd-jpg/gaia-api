@@ -18,6 +18,7 @@ LICENSE_STATES = {
     "mirror_license_reported_primary_release_check_required",
     "unclear_original_rights_review_required",
     "license_unverified",
+    "record_level_license_reported_underlying_rights_pending",
 }
 
 
