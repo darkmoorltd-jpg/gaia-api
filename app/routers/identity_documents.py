@@ -204,6 +204,21 @@ async def upload_document(
             "metadata": {"document_id": rows[0]["id"], "scanner": "clamav",
                          "result": status, "error_code": scan_error},
         })
+    else:
+        # Record scanner outage/error while keeping the file quarantined.
+        await _db("PATCH", "identity_onboarding_documents",
+                  params={"id": f"eq.{rows[0]['id']}"}, body={
+            "status": "quarantined",
+            "scan_engine": "clamav" if os.environ.get("CLAMD_HOST") else None,
+            "scan_error_code": scan_error or "SCANNER_UNAVAILABLE",
+        })
+        await _db("POST", "identity_onboarding_audit", body={
+            "case_id": case_uuid, "actor_user_id": None, "actor_type": "system",
+            "action": "identity_document_scan_unavailable",
+            "from_status": "quarantined", "to_status": "quarantined",
+            "metadata": {"document_id": rows[0]["id"], "scanner": "clamav",
+                         "error_code": scan_error or "SCANNER_UNAVAILABLE"},
+        })
     return {"document": {**rows[0], "status": status,
                          "scan_engine": "clamav" if scan_result in {"clean", "infected"} else None,
                          "scan_error_code": scan_error}}
