@@ -1,4 +1,6 @@
 import unittest
+import re
+from pathlib import Path
 
 from app.routers import diagnostic_cases
 from app.services.capture_quality import CAPTURE_QUALITY_REQUIREMENTS
@@ -69,6 +71,15 @@ class MZ191YamCaptureTests(unittest.TestCase):
         self.assertTrue(any("nematode" in " ".join(x["recommended_tests"]).lower()
                             for x in result["laboratory_escalations"]))
         self.assertEqual(result["diagnostic_authority"], "none_provisional_differential_only")
+
+
+    def test_migration_contains_all_yam_view_tags(self):
+        path = Path("supabase/migrations/202612310013_mz19_1_yam_capture_view_tags.sql")
+        sql = path.read_text(encoding="utf-8")
+        matches = re.findall(r"check\\s*\\(\\s*view_tag\\s+in\\s*\\((.*?)\\)\\s*\\)", sql, re.S)
+        self.assertEqual(len(matches), 1)
+        migration_tags = set(re.findall(r"'([a-z_]+)'", matches[0]))
+        self.assertTrue(set(YAM_VIEW_ORGAN).issubset(migration_tags))
 
     def test_yam_can_never_open_definitive_diagnostic_gate(self):
         packs = [{"diagnostic_release_gate":{"diagnostic_claims_allowed":True}}]
