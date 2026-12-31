@@ -78,7 +78,7 @@ class MultiImageDiagnosticCaseTests(unittest.TestCase):
             {"view_tag": "ear_husk_opened", "organ": "ear"},
             {"view_tag": "whole_plant", "organ": "whole_plant"},
         ]
-        self.assertEqual(_required_views([], images), ["ear_kernel_closeup"])
+        self.assertEqual(_required_views([], images), ["ear_husk_intact", "ear_kernel_closeup"])
 
     def test_no_cross_organ_requirements_when_case_has_leaf_views(self):
         images = [
