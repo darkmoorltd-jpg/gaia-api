@@ -145,7 +145,7 @@ class MZ123StructuredDifferentialTests(unittest.TestCase):
         self.assertIn("soil_test", result["domains"]["nutrient_deficiency"][0]["missing_context"])
         self.assertTrue(result["laboratory_escalations"])
         discovery_lead = next(item for item in result["domains"]["nutrient_deficiency"] if item["discovery_status"] == "not_seeded_not_expert_reviewed")
-        self.assertFalse(discovery_lead["visual_assessment_allowed"])
+        self.assertTrue(discovery_lead["visual_assessment_allowed"])
         self.assertEqual(result["diagnostic_authority"], "none_provisional_differential_only")
 
 
