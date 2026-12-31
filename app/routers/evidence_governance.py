@@ -4,6 +4,8 @@ All authorization derives from verified Supabase JWT claims. Reviewer identity i
 bound to auth.users.id; clients never receive the service-role key.
 """
 import os
+import hashlib
+import json
 from datetime import datetime, timezone
 from typing import Any, Optional
 from uuid import UUID
@@ -45,15 +47,12 @@ class ClaimInput(BaseModel):
     claim_text: str = Field(min_length=10)
     claim_type: str
     evidence_class: Optional[str] = None
-    evidence_status: str = "discovered"
-    curator_disposition: str = "pending"
     study_context: dict[str, Any] = Field(default_factory=dict)
     geographic_scope: str = Field(min_length=3)
     temporal_scope: Optional[str] = None
     limitations: list[str] = Field(default_factory=list)
     contradictions: list[str] = Field(default_factory=list)
     curator_rationale: Optional[str] = None
-    content_hash: str = Field(min_length=16, max_length=256)
 
 
 class ClaimSourceInput(BaseModel):
@@ -83,7 +82,7 @@ class ReviewInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     claim_id: str
     claim_version: int = Field(ge=1)
-    decision: str
+    decision: str = Field(pattern=r"^(accept|accept_with_restriction|revise|reject|unresolved)$")
     rationale: str = Field(min_length=10)
     independence_declared: bool
     conflict_declaration: Optional[str] = None
@@ -167,7 +166,13 @@ def create_source(body: SourceInput, authorization: Optional[str] = Header(defau
 def create_claim(body: ClaimInput, authorization: Optional[str] = Header(default=None)):
     identity = _identity(authorization)
     _require(identity, {"gaia_evidence_curator", "gaia_evidence_admin"})
-    return _rpc("mz09_create_claim", {"p_actor": _actor(identity), "p_payload": body.model_dump(mode="json")})
+    payload = body.model_dump(mode="json")
+    # Canonical server-side hash prevents clients from choosing a misleading review fingerprint.
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    payload["content_hash"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    payload["evidence_status"] = "discovered"
+    payload["curator_disposition"] = "pending"
+    return _rpc("mz09_create_claim", {"p_actor": _actor(identity), "p_payload": payload})
 
 
 @router.post("/claim-sources", status_code=201)
