@@ -54,7 +54,7 @@ class MZ221EggplantCaptureTests(unittest.TestCase):
 
     def test_migration_preserves_existing_and_adds_eggplant_tags(self):
         sql = Path("supabase/migrations/202612310023_mz22_1_eggplant_capture_view_tags.sql").read_text()
-        match = re.search(r"check\\s*\\(\\s*view_tag\\s+in\\s*\\((.*?)\\)\\s*\\)", sql, re.S)
+        match = re.search(r"check\s*\(\s*view_tag\s+in\s*\((.*?)\)\s*\)", sql, re.S)
         self.assertIsNotNone(match)
         tags = set(re.findall(r"'([a-z_]+)'", match.group(1)))
         self.assertTrue(set(EGGPLANT_VIEW_ORGAN).issubset(tags))
