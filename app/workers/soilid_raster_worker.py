@@ -40,7 +40,7 @@ def discover_manifest(session=requests):
     for prop in UNITS:
         url=f"{BASE}/{prop}/"
         r=session.get(url, timeout=45); r.raise_for_status()
-        found[prop]=sorted(set(re.findall(r'href=["\\']([^"\\']+\\.vrt)["\\']',r.text)))
+        found[prop]=sorted(set(re.findall(r"href=['\\"]([^'\\"]+\\.vrt)['\\"]",r.text)))
     return {"source":"ISRIC SoilGrids WebDAV","base_url":BASE,
             "discovered_at":datetime.now(timezone.utc).isoformat(),"vrt_files":found}
 
@@ -174,7 +174,7 @@ def run(manifest_path):
                  "native_crs":meta["crs"],"pixel_size_x":meta["pixel_x"],
                  "pixel_size_y":meta["pixel_y"],"raster_width":meta["width"],
                  "raster_height":meta["height"],"nodata_value":meta["nodata"],
-                 "scale_factor":1.0/divisor,"offset_value":0.0,"unit":unit,
+                 "scale_factor":meta["band_scale"]/divisor,"offset_value":meta["band_offset"]/divisor,"unit":unit,
                  "source_uri":source_url,"object_uri":f"supabase://{bucket}/{object_key}",
                  "sha256":digest,"byte_size":size,"media_type":"image/tiff",
                  "coverage_geojson":{"type":"Polygon","coordinates":[[
