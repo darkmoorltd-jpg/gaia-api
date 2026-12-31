@@ -144,7 +144,8 @@ class MZ123CaptureMatrixTests(unittest.TestCase):
         from app.services.sweetpotato_diagnostics import SWEETPOTATO_VIEW_ORGAN
         from app.services.soybean_diagnostics import SOYBEAN_VIEW_ORGAN
         from app.services.groundnut_diagnostics import GROUNDNUT_VIEW_ORGAN
-        expected = {**diagnostic_cases.VIEW_ORGAN, **diagnostic_cases.RICE_VIEW_ORGAN, **CASSAVA_VIEW_ORGAN, **POTATO_VIEW_ORGAN, **SWEETPOTATO_VIEW_ORGAN, **SOYBEAN_VIEW_ORGAN, **GROUNDNUT_VIEW_ORGAN}
+        from app.services.yam_diagnostics import YAM_VIEW_ORGAN
+        expected = {**diagnostic_cases.VIEW_ORGAN, **diagnostic_cases.RICE_VIEW_ORGAN, **CASSAVA_VIEW_ORGAN, **POTATO_VIEW_ORGAN, **SWEETPOTATO_VIEW_ORGAN, **SOYBEAN_VIEW_ORGAN, **GROUNDNUT_VIEW_ORGAN, **YAM_VIEW_ORGAN}
         self.assertEqual(set(CAPTURE_QUALITY_REQUIREMENTS), set(expected))
         for view, profile in CAPTURE_QUALITY_REQUIREMENTS.items():
             self.assertEqual(profile["organ"], expected[view])
