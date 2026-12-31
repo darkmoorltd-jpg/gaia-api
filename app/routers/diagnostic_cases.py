@@ -28,7 +28,7 @@ from app.services.potato_diagnostics import POTATO_VIEW_ORGAN, POTATO_REQUIRED_V
 from app.services.sweetpotato_diagnostics import SWEETPOTATO_VIEW_ORGAN, SWEETPOTATO_REQUIRED_VIEWS
 from app.services.soybean_diagnostics import SOYBEAN_VIEW_ORGAN, SOYBEAN_REQUIRED_VIEWS
 from app.services.groundnut_diagnostics import GROUNDNUT_VIEW_ORGAN, GROUNDNUT_REQUIRED_VIEWS
-from app.services.yam_diagnostics import YAM_VIEW_ORGAN, YAM_REQUIRED_VIEWS
+from app.services.yam_diagnostics import YAM_SPECIES, YAM_VIEW_ORGAN, YAM_REQUIRED_VIEWS
 
 router = APIRouter(prefix="/diagnostic-cases", tags=["diagnostic-cases"])
 BUCKET = "gaia-diagnostic-evidence"
@@ -221,6 +221,7 @@ def create_case(
     crop_key: str = Form(...),
     growth_stage: Optional[str] = Form(None),
     region_code: Optional[str] = Form(None),
+    yam_species: Optional[str] = Form(None),
     authorization: Optional[str] = Header(default=None),
 ):
     _assert_engine_enabled()
@@ -228,12 +229,20 @@ def create_case(
     crop = crop_key.strip().lower()
     if not crop or len(crop) > 80:
         raise HTTPException(422, "Invalid crop_key")
+    selected_yam_species = None
+    if crop == "yam":
+        if yam_species not in YAM_SPECIES:
+            raise HTTPException(422, {"code": "yam_species_required", "message": "Select the declared yam species before creating a yam diagnostic case.", "allowed_species": list(YAM_SPECIES)})
+        selected_yam_species = yam_species
+    elif yam_species is not None:
+        raise HTTPException(422, "yam_species is only valid for yam cases")
     row = _db_post("gaia_diagnostic_cases", {
         "owner_user_id": user_id, "crop_key": crop,
+        "yam_species": selected_yam_species,
         "growth_stage": growth_stage, "region_code": region_code,
         "status": "open", "analysis_version": ANALYSIS_VERSION,
     })
-    return {"case_id": row["id"], "status": row["status"], "crop_key": row["crop_key"], "created_at": row.get("created_at")}
+    return {"case_id": row["id"], "status": row["status"], "crop_key": row["crop_key"], "yam_species": row.get("yam_species"), "created_at": row.get("created_at")}
 
 
 @router.post("/{case_id}/images", status_code=201)
@@ -484,6 +493,7 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
         if missing_views:
             result = {
                 "case_id": case_id, "status": "needs_more_evidence",
+                "crop_key": case.get("crop_key"), "yam_species": case.get("yam_species"),
                 "diagnostic_status": "provisional_triage",
                 "message": "Required diagnostic views are missing. No definitive conclusion was attempted.",
                 "required_views": missing_views, "available_views": distinct_views,
@@ -517,6 +527,7 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
                 image_bytes=raw, crop_key=case["crop_key"],
                 growth_stage=case.get("growth_stage"), view_tag=record["view_tag"],
                 region_code=case.get("region_code"), candidates=visual_candidates,
+                yam_species=case.get("yam_species") if case.get("crop_key") == "yam" else None,
             )
 
         draft_differential_leads_present = case["crop_key"].lower() in {"maize", "rice", "cassava", "potato", "sweet_potato", "soybean", "groundnut", "yam"}
@@ -556,6 +567,8 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
         status = "needs_more_evidence" if retake_views else ("completed" if any_observations else "abstained")
         result = {
             "case_id": case_id,
+            "crop_key": case.get("crop_key"),
+            "yam_species": case.get("yam_species"),
             "status": status,
             "diagnostic_status": "provisional_triage",
             "message": ("Some submitted views did not yield usable observations. Retake: " + ", ".join(retake_views) + ". Other observations remain provisional and are not a diagnosis.") if retake_views else ("Per-view visual observations were aggregated into one evidence case. GAIA has not issued a diagnosis; case-level diagnostic adjudication remains disabled pending independent review and multi-view benchmark approval." if any_observations else "GAIA abstained: visual evidence extraction was unavailable. Retrieved records remain leads, not diagnoses; no scan was charged where the observation service returned no usable evidence."),
