@@ -426,11 +426,16 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
         )
         retake_views = sorted({
             item["view_tag"] for item in per_view
-            if not (item.get("analysis") or {}).get("observations")
-            or all(
-                observation.get("insufficient", False)
-                for observation in item["analysis"].get("observations", [])
+            if item.get("analysis") and (
+                not item["analysis"].get("observations")
+                or all(
+                    observation.get("insufficient", False)
+                    for observation in item["analysis"].get("observations", [])
+                )
             )
+        })
+        analysis_unavailable_views = sorted({
+            item["view_tag"] for item in per_view if item.get("analysis") is None
         })
         if not any_observations and charged:
             try:
@@ -447,6 +452,7 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
             "crop_key": case["crop_key"], "growth_stage": case.get("growth_stage"),
             "available_views": distinct_views, "image_count": len(images),
             "required_views": sorted(set(retake_views)), "retake_views": retake_views,
+            "analysis_unavailable_views": analysis_unavailable_views,
             "candidate_count": len(candidates), "candidates": candidates,
             "visual_evidence": visual_evidence, "per_view_analysis": per_view,
             "release_gate": {
