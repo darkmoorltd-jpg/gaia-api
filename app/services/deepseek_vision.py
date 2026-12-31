@@ -379,11 +379,13 @@ def run_l5_visual_evidence(
         for item in parsed.get("observations") or []:
             if not isinstance(item, dict) or item.get("card_id") not in candidate_ids:
                 continue
+            evidence_for = [str(x)[:500] for x in item.get("evidence_for", [])[:8]]
+            evidence_against = [str(x)[:500] for x in item.get("evidence_against", [])[:8]]
             valid.append({
                 "card_id": item["card_id"],
-                "evidence_for": [str(x)[:500] for x in item.get("evidence_for", [])[:8]],
-                "evidence_against": [str(x)[:500] for x in item.get("evidence_against", [])[:8]],
-                "insufficient": bool(item.get("insufficient", False)),
+                "evidence_for": evidence_for,
+                "evidence_against": evidence_against,
+                "insufficient": bool(item.get("insufficient", False)) or not (evidence_for or evidence_against),
                 "reason": str(item.get("reason") or "")[:1000],
             })
         return {
