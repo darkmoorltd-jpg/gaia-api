@@ -13,7 +13,8 @@ from uuid import UUID, uuid4
 from urllib.parse import quote
 
 import requests
-from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
+from fastapi import APIRouter, Body, File, Form, Header, HTTPException, UploadFile
+from pydantic import BaseModel, Field
 from PIL import Image
 
 from app.services.auth import verify_supabase_token
@@ -21,12 +22,26 @@ from app.services.capture_quality import compute_quality
 from app.services.l4_graphrag import build_candidate_pack
 from app.services.deepseek_vision import run_l5_visual_evidence
 from app.services.scan_service import deduct_scan
+from app.services.diagnostic_differentials import build_structured_differentials
 
 router = APIRouter(prefix="/diagnostic-cases", tags=["diagnostic-cases"])
 BUCKET = "gaia-diagnostic-evidence"
 MAX_IMAGE_BYTES = 15 * 1024 * 1024
 MAX_IMAGES_PER_CASE = 8
-ANALYSIS_VERSION = "mz12.2-multiview-v1"
+ANALYSIS_VERSION = "mz12.3-multiview-differential-v1"
+
+
+class FieldContextPayload(BaseModel):
+    field_pattern: Optional[str] = Field(default=None, max_length=2000)
+    soil_test: Optional[str] = Field(default=None, max_length=4000)
+    tissue_test: Optional[str] = Field(default=None, max_length=4000)
+    soil_ph: Optional[str] = Field(default=None, max_length=100)
+    weather_history: Optional[str] = Field(default=None, max_length=2000)
+    irrigation_or_waterlogging_history: Optional[str] = Field(default=None, max_length=2000)
+    fertilizer_history: Optional[str] = Field(default=None, max_length=2000)
+    herbicide_or_spray_history: Optional[str] = Field(default=None, max_length=2000)
+    management_notes: Optional[str] = Field(default=None, max_length=3000)
+
 
 
 def _assert_engine_enabled() -> None:
@@ -46,7 +61,7 @@ VIEW_ORGAN = {
     "root_crown": "root", "root_washed": "root",
 }
 BASE_REQUIRED_VIEWS = {
-    "ear": ["ear_husk_opened", "ear_kernel_closeup"],
+    "ear": ["ear_husk_intact", "ear_husk_opened", "ear_kernel_closeup"],
     "tassel": ["tassel_full", "tassel_closeup"],
     "leaf": ["upper_blade", "underside_shade", "whole_plant"],
     "stalk": ["lower_stalk_external", "stalk_split"],
@@ -329,6 +344,30 @@ def _merge_visual_evidence(per_view: list, candidates: list) -> list:
     return sorted(merged.values(), key=lambda x: (x["support_count"] - x["contradiction_count"], x["support_count"]), reverse=True)
 
 
+@router.patch("/{case_id}/context")
+def update_case_context(
+    case_id: str,
+    payload: FieldContextPayload = Body(...),
+    authorization: Optional[str] = Header(default=None),
+):
+    """Attach farmer/field context used to structure nutrient and abiotic differentials."""
+    _assert_engine_enabled()
+    user_id = _identity(authorization)
+    case = _owned_case(case_id, user_id)
+    if case["status"] in ("analyzing", "completed"):
+        raise HTTPException(409, "Context cannot be changed while analysis is locked or completed")
+    context = {key: value.strip() for key, value in payload.model_dump(exclude_none=True).items() if isinstance(value, str) and value.strip()}
+    updated = _db_patch(
+        "gaia_diagnostic_cases",
+        {"id": "eq." + case_id, "owner_user_id": "eq." + user_id, "status": "in.(open,needs_more_evidence,abstained,failed)"},
+        {"field_context": context, "status": "open", "analysis": None, "analysis_error": None,
+         "updated_at": datetime.now(timezone.utc).isoformat()},
+    )
+    if not updated:
+        raise HTTPException(409, "Case state changed; reload before updating context")
+    return {"case_id": case_id, "field_context": context, "status": "open"}
+
+
 @router.get("/{case_id}")
 def get_case(case_id: str, authorization: Optional[str] = Header(default=None)):
     _assert_engine_enabled()
@@ -429,6 +468,7 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
             )
 
         visual_evidence = _merge_visual_evidence(per_view, candidates)
+        structured_differentials = build_structured_differentials(candidates, case.get("field_context") or {})
         any_observations = any(
             any(
                 not observation.get("insufficient", False)
@@ -468,6 +508,7 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
             "analysis_unavailable_views": analysis_unavailable_views,
             "candidate_count": len(candidates), "candidates": candidates,
             "visual_evidence": visual_evidence, "per_view_analysis": per_view,
+            "structured_differentials": structured_differentials,
             "release_gate": {
                 "all_view_gates_open": all_release_gates_open,
                 "all_candidates_validated": all_cards_validated,
