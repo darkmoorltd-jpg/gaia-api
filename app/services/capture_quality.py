@@ -4,6 +4,7 @@ from typing import Optional
 
 import numpy as np
 from PIL import Image, ImageFilter
+from app.services.cassava_diagnostics import CASSAVA_CAPTURE_QUALITY_REQUIREMENTS
 
 CAPTURE_QUALITY_REQUIREMENTS = {
     "ear_husk_intact": {"organ": "ear", "min_pixels": 400, "min_sharpness": 35, "max_glare_ratio": 0.12},
@@ -35,6 +36,7 @@ CAPTURE_QUALITY_REQUIREMENTS = {
     "rice_panicle_full":{"organ":"panicle","min_pixels":400,"min_sharpness":35,"max_glare_ratio":0.12},
     "rice_panicle_closeup":{"organ":"panicle","min_pixels":400,"min_sharpness":45,"max_glare_ratio":0.08},
     "rice_grain_closeup":{"organ":"grain","min_pixels":400,"min_sharpness":45,"max_glare_ratio":0.08},
+    **CASSAVA_CAPTURE_QUALITY_REQUIREMENTS,
 }
 
 
