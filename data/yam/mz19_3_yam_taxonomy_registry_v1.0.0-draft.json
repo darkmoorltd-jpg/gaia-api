@@ -1,0 +1,200 @@
+{
+  "schema_version": "1.0.0-draft",
+  "milestone": "MZ-19.3",
+  "crop_key": "yam",
+  "status": "draft_taxonomy_registry_not_expert_approved",
+  "policy": {
+    "farmer_input_is": "farmer_declared_name_or_local_crop_label",
+    "taxonomic_resolution": "do_not force a single accepted-name backbone where authoritative sources disagree",
+    "image_identification": "disabled",
+    "unresolved_or_hybrid": "retain unresolved status; never silently coerce to a species",
+    "disease_host_scope": "species-specific disease claims remain quarantined pending independent review"
+  },
+  "records": [
+    {
+      "concept_id": "yam.guinea_yam.rotundata_group",
+      "farmer_labels": [
+        "Dioscorea rotundata",
+        "white yam",
+        "white Guinea yam"
+      ],
+      "accepted_name_by_backbone": {
+        "powo_kew": "Dioscorea cayenensis subsp. rotundata",
+        "eppo": "Dioscorea rotundata"
+      },
+      "name_status": {
+        "powo_kew": "synonym treated under Dioscorea cayenensis subsp. rotundata",
+        "eppo": "preferred name"
+      },
+      "scope_note": "Same cultivated Guinea-yam group represented under competing taxonomic treatments. Preserve original farmer wording and selected backbone; do not treat as two separate biological taxa by default.",
+      "source_refs": [
+        "KEW-POWO-ROTUNDATA",
+        "EPPO-DIURO",
+        "NCBI-TAXON-55577"
+      ]
+    },
+    {
+      "concept_id": "yam.guinea_yam.cayenensis_group",
+      "farmer_labels": [
+        "Dioscorea cayenensis",
+        "yellow yam",
+        "yellow Guinea yam"
+      ],
+      "accepted_name_by_backbone": {
+        "powo_kew": "Dioscorea cayenensis",
+        "eppo": "Dioscorea cayenensis"
+      },
+      "name_status": {
+        "powo_kew": "accepted species; includes accepted subspecies"
+      },
+      "scope_note": "Yellow Guinea-yam group. Do not merge with the rotundata group without recording the taxonomic treatment.",
+      "source_refs": [
+        "KEW-POWO-CAYENENSIS",
+        "KEW-POWO-CAYENENSIS-ROTUNDATA"
+      ]
+    },
+    {
+      "concept_id": "yam.water_yam.alata",
+      "farmer_labels": [
+        "Dioscorea alata",
+        "water yam",
+        "greater yam",
+        "winged yam"
+      ],
+      "accepted_name_by_backbone": {
+        "powo_kew": "Dioscorea alata"
+      },
+      "name_status": {
+        "powo_kew": "accepted species"
+      },
+      "scope_note": "Accepted species; common names are not globally unique and must be treated as aliases rather than identifiers.",
+      "source_refs": [
+        "KEW-POWO-ALATA",
+        "CGIAR-YAM-GENEBANK"
+      ]
+    },
+    {
+      "concept_id": "yam.bitter_yam.dumetorum",
+      "farmer_labels": [
+        "Dioscorea dumetorum",
+        "bitter yam",
+        "trifoliate yam",
+        "three-leaved yam"
+      ],
+      "accepted_name_by_backbone": {
+        "powo_kew": "Dioscorea dumetorum"
+      },
+      "name_status": {
+        "powo_kew": "accepted species"
+      },
+      "scope_note": "Accepted species. Common name 'bitter yam' alone is not sufficient for taxonomic confirmation.",
+      "source_refs": [
+        "KEW-POWO-DUMETORUM",
+        "CGIAR-YAM-GENEBANK"
+      ]
+    },
+    {
+      "concept_id": "yam.aerial_yam.bulbifera",
+      "farmer_labels": [
+        "Dioscorea bulbifera",
+        "aerial yam",
+        "air potato"
+      ],
+      "accepted_name_by_backbone": {
+        "powo_kew": "Dioscorea bulbifera"
+      },
+      "name_status": {
+        "powo_kew": "accepted species"
+      },
+      "scope_note": "Accepted species. Local use and edibility vary; this registry does not provide food-safety advice.",
+      "source_refs": [
+        "KEW-POWO-BULBIFERA",
+        "CGIAR-YAM-GENEBANK"
+      ]
+    },
+    {
+      "concept_id": "yam.unresolved.dioscorea",
+      "farmer_labels": [
+        "unknown",
+        "other yam",
+        "Dioscorea spp.",
+        "yam species not known"
+      ],
+      "accepted_name_by_backbone": {
+        "powo_kew": "Dioscorea spp. (unresolved)"
+      },
+      "name_status": {
+        "powo_kew": "unresolved genus-level declaration"
+      },
+      "scope_note": "Use when the farmer is unsure, a local type is not listed, a hybrid/landrace is suspected, or evidence is insufficient. Never auto-resolve from photographs.",
+      "source_refs": [
+        "CGIAR-YAM-GENEBANK"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "source_id": "KEW-POWO-ROTUNDATA",
+      "title": "Dioscorea rotundata Poir. — synonym of Dioscorea cayenensis subsp. rotundata",
+      "organization": "Royal Botanic Gardens, Kew — Plants of the World Online",
+      "url": "https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:318525-1",
+      "retrieved": "2026-12-31"
+    },
+    {
+      "source_id": "EPPO-DIURO",
+      "title": "Dioscorea rotundata — EPPO Global Database",
+      "organization": "EPPO",
+      "url": "https://gd.eppo.int/taxon/DIURO",
+      "retrieved": "2026-12-31"
+    },
+    {
+      "source_id": "NCBI-TAXON-55577",
+      "title": "Dioscorea cayenensis subsp. rotundata — Taxonomy Browser",
+      "organization": "NCBI",
+      "url": "https://www.ncbi.nlm.nih.gov/Taxonomy/Browser/wwwtax.cgi?id=55577",
+      "retrieved": "2026-12-31"
+    },
+    {
+      "source_id": "KEW-POWO-CAYENENSIS",
+      "title": "Dioscorea cayenensis Lam.",
+      "organization": "Royal Botanic Gardens, Kew — Plants of the World Online",
+      "url": "https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:317788-1",
+      "retrieved": "2026-12-31"
+    },
+    {
+      "source_id": "KEW-POWO-CAYENENSIS-ROTUNDATA",
+      "title": "Dioscorea cayenensis subsp. rotundata",
+      "organization": "Royal Botanic Gardens, Kew — Plants of the World Online",
+      "url": "https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:77189902-1",
+      "retrieved": "2026-12-31"
+    },
+    {
+      "source_id": "KEW-POWO-ALATA",
+      "title": "Dioscorea alata L.",
+      "organization": "Royal Botanic Gardens, Kew — Plants of the World Online",
+      "url": "https://powo.science.kew.org/taxon/317625-1",
+      "retrieved": "2026-12-31"
+    },
+    {
+      "source_id": "KEW-POWO-DUMETORUM",
+      "title": "Dioscorea dumetorum (Kunth) Pax",
+      "organization": "Royal Botanic Gardens, Kew — Plants of the World Online",
+      "url": "https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:317919-1",
+      "retrieved": "2026-12-31"
+    },
+    {
+      "source_id": "KEW-POWO-BULBIFERA",
+      "title": "Dioscorea bulbifera L.",
+      "organization": "Royal Botanic Gardens, Kew — Plants of the World Online",
+      "url": "https://powo.science.kew.org/taxon/323908-2",
+      "retrieved": "2026-12-31"
+    },
+    {
+      "source_id": "CGIAR-YAM-GENEBANK",
+      "title": "Yam genetic resources",
+      "organization": "CGIAR Genebanks",
+      "url": "https://genebanks.cgiar.org/resources/crops/yam/",
+      "retrieved": "2026-12-31"
+    }
+  ]
+}
