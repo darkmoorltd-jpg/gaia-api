@@ -41,6 +41,8 @@ class MultiImageDiagnosticCaseTests(unittest.TestCase):
         self.assertEqual(result["supporting_evidence"][0]["view_tag"], "upper_blade")
         self.assertEqual(result["contradicting_evidence"][0]["view_tag"], "underside_shade")
         self.assertEqual(result["source_refs"], ["SRC-001"])
+        self.assertEqual(result["view_assessments"][0]["view_tag"], "upper_blade")
+        self.assertEqual(result["view_assessments"][1]["view_tag"], "underside_shade")
         self.assertNotIn("confidence", result)
         self.assertNotIn("probability", result)
 
