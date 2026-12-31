@@ -1,0 +1,338 @@
+{
+  "schema_version": "1.0.0",
+  "crop_key": "soybean",
+  "common_name": "Soybean",
+  "scientific_name": "Glycine max",
+  "packet_status": "draft_quarantine",
+  "diagnostic_eligibility": "not_eligible",
+  "release_policy": {
+    "independent_expert_review_required": true,
+    "local_occurrence_requires_evidence": true,
+    "visual_observation_is_not_lab_confirmation": true,
+    "no_disease_ranking_or_probability": true
+  },
+  "source_registry": [
+    {
+      "id": "IITA-SOYBEAN-NIGERIA",
+      "organization": "International Institute of Tropical Agriculture",
+      "title": "Guide to soybean production in northern Nigeria",
+      "url": "https://biblio.iita.org/documents/U20BkOmoiguiSoybeanNothomDev.pdf",
+      "scope": "Nigeria-specific production guide; supports major disease descriptions and local context. It is not current surveillance or laboratory confirmation."
+    },
+    {
+      "id": "NAERLS-SOYBEAN-DISEASES",
+      "organization": "National Agricultural Extension and Research Liaison Services",
+      "title": "Pest and Disease Management — TGx 1951-3F",
+      "url": "https://nfhl.naerls.gov.ng/pdf.php?artlang=en&cat=122&id=53",
+      "scope": "Nigeria extension material on soybean rust, bacterial pustule, Phytophthora blight, frogeye leaf spot and virus symptoms; not a diagnostic assay."
+    },
+    {
+      "id": "NFHL-SOYBEAN-DISORDERS",
+      "organization": "National Farmers' Helpline",
+      "title": "Soybean disease symptom reference",
+      "url": "https://www.nfhl.naerls.gov.ng/index.php?action=overview",
+      "scope": "Extension symptom summaries for brown spot, Cercospora leaf blight and downy mildew; geographic and cultivar limits apply."
+    },
+    {
+      "id": "NACGRAB-SOYBEAN-CATALOGUE",
+      "organization": "National Centre for Genetic Resources and Biotechnology",
+      "title": "National Catalogue of Crop Varieties Released in Nigeria, April 2026",
+      "url": "https://nacgrab.gov.ng/wp-content/uploads/2026/08/Varieties-Released-Catalogue-updated-April-2026.pdf",
+      "scope": "Documents Nigerian soybean cultivar releases and reported resistance traits; cultivar resistance does not diagnose field symptoms."
+    },
+    {
+      "id": "KSTATE-SOYBEAN-NUTRIENTS",
+      "organization": "Kansas State University",
+      "title": "Identifying Nutrient Deficiency Symptoms in Soybeans",
+      "url": "https://www.agronomy.k-state.edu/eupdates/2026/issue-1110-july-2/nutrient-deficiencies-soybeans-2026.html",
+      "scope": "General nutrient mobility and symptom context; not Nigerian soil-specific recommendations."
+    }
+  ],
+  "disease_claim_packets": [
+    {
+      "claim_id": "SOYBEAN-DIS-001",
+      "name": "Asian soybean rust",
+      "category": "fungal",
+      "pathogen": "Phakopsora pachyrhizi",
+      "visual_claim": "Small tan, reddish-brown or dark lesions, often with raised pustules on the lower leaf surface; severe disease can be associated with premature defoliation. Early lesions are not reliably distinguishable from other foliar spots by a phone image.",
+      "views": [
+        "soybean_upper_leaf",
+        "soybean_lower_leaf",
+        "soybean_leaf_underside",
+        "soybean_leaf_pustule_closeup",
+        "soybean_field_pattern"
+      ],
+      "differentials": [
+        "bacterial pustule",
+        "frogeye leaf spot",
+        "brown spot",
+        "chemical injury",
+        "other foliar pathogens"
+      ],
+      "sources": [
+        "IITA-SOYBEAN-NIGERIA",
+        "NAERLS-SOYBEAN-DISEASES"
+      ],
+      "limitations": "Pustule-like structures and rust-coloured lesions support suspicion only. Microscopy or a validated molecular assay is needed for confirmation; do not estimate severity or yield loss from one image."
+    },
+    {
+      "claim_id": "SOYBEAN-DIS-002",
+      "name": "Bacterial pustule",
+      "category": "bacterial",
+      "pathogen": "Xanthomonas citri pv. glycines (historically X. axonopodis pv. glycines)",
+      "visual_claim": "Small angular to irregular leaf lesions may have raised pale pustules, often on the underside; lesions can coalesce and tissue may tear. Symptoms overlap with soybean rust.",
+      "views": [
+        "soybean_upper_leaf",
+        "soybean_leaf_underside",
+        "soybean_leaf_lesion_closeup",
+        "soybean_field_pattern"
+      ],
+      "differentials": [
+        "Asian soybean rust",
+        "bacterial blight",
+        "frogeye leaf spot",
+        "chemical injury"
+      ],
+      "sources": [
+        "IITA-SOYBEAN-NIGERIA",
+        "NAERLS-SOYBEAN-DISEASES"
+      ],
+      "limitations": "Visual overlap with rust is substantial. Do not assign bacterial species or pathovar from photographs; use bacterial isolation and validated identification when consequential."
+    },
+    {
+      "claim_id": "SOYBEAN-DIS-003",
+      "name": "Frogeye leaf spot",
+      "category": "fungal",
+      "pathogen": "Cercospora sojina",
+      "visual_claim": "Circular to angular leaf spots may develop pale grey or ash-coloured centres with darker reddish-brown margins; lesions can also occur on stems or pods and seed coats may be discoloured.",
+      "views": [
+        "soybean_upper_leaf",
+        "soybean_lower_leaf",
+        "soybean_leaf_lesion_closeup",
+        "soybean_pod_cluster",
+        "soybean_pod_closeup",
+        "soybean_seed_closeup"
+      ],
+      "differentials": [
+        "brown spot",
+        "Cercospora leaf blight",
+        "bacterial pustule",
+        "other fungal leaf spots"
+      ],
+      "sources": [
+        "IITA-SOYBEAN-NIGERIA",
+        "NAERLS-SOYBEAN-DISEASES"
+      ],
+      "limitations": "Lesion appearance varies with cultivar and environment. A photograph cannot confirm C. sojina or seed infection; submit tissue or seed to a plant diagnostic laboratory."
+    },
+    {
+      "claim_id": "SOYBEAN-DIS-004",
+      "name": "Phytophthora seedling blight and root/stem rot",
+      "category": "oomycete",
+      "pathogen": "Phytophthora sojae",
+      "visual_claim": "Established seedlings may yellow, wilt and die; basal stem or root tissues can show brown discoloration extending from the soil line. Waterlogged or poorly drained field patterns are useful context but are not diagnostic.",
+      "views": [
+        "soybean_whole_plant",
+        "soybean_seedling",
+        "soybean_stem_base",
+        "soybean_stem_cross_section",
+        "soybean_root_washed",
+        "soybean_field_pattern"
+      ],
+      "differentials": [
+        "waterlogging injury",
+        "Fusarium root rot",
+        "Rhizoctonia seedling disease",
+        "other root/stem pathogens"
+      ],
+      "sources": [
+        "IITA-SOYBEAN-NIGERIA",
+        "NAERLS-SOYBEAN-DISEASES"
+      ],
+      "limitations": "This is an oomycete, not a true fungus. Root/stem symptoms are nonspecific; confirm with appropriate isolation or validated Phytophthora assay. Do not infer pathogen from waterlogging alone."
+    },
+    {
+      "claim_id": "SOYBEAN-DIS-005",
+      "name": "Soybean mosaic / virus-disease complex",
+      "category": "viral",
+      "pathogen": "Soybean mosaic virus and other soybean-infecting viruses; mixed infections possible",
+      "visual_claim": "Mosaic or mottling, puckering, leaf distortion, thickened or brittle older leaves, reduced leaf size and stunting may occur. Symptoms vary with cultivar, virus, vector and mixed infection.",
+      "views": [
+        "soybean_upper_leaf",
+        "soybean_lower_leaf",
+        "soybean_leaf_underside",
+        "soybean_whole_plant",
+        "soybean_seedling"
+      ],
+      "differentials": [
+        "nutrient deficiency",
+        "mite or insect feeding",
+        "herbicide injury",
+        "other viral infections"
+      ],
+      "sources": [
+        "IITA-SOYBEAN-NIGERIA"
+      ],
+      "limitations": "Mosaic is a syndrome, not a virus identification. Multiple viruses and mixed infections occur; confirm with crop- and region-appropriate validated assays. Do not infer which virus or vector is present from images."
+    },
+    {
+      "claim_id": "SOYBEAN-DIS-006",
+      "name": "Pod-sucking bug feeding injury",
+      "category": "pest",
+      "pathogen": "Pod-sucking bug complex; species not assigned",
+      "visual_claim": "Pods or developing seeds may show feeding punctures, shrivelling, discolouration or poor seed fill; insects may be visible but image-only species identification is not authorised.",
+      "views": [
+        "soybean_pod_cluster",
+        "soybean_pod_closeup",
+        "soybean_seed_closeup",
+        "soybean_whole_plant",
+        "soybean_field_pattern"
+      ],
+      "differentials": [
+        "fungal pod disease",
+        "weather-related seed abortion",
+        "mechanical damage",
+        "other pod-feeding insects"
+      ],
+      "sources": [
+        "IITA-SOYBEAN-NIGERIA"
+      ],
+      "limitations": "Do not assign insect species from damaged pods or low-resolution photographs. Collect representative insects for qualified identification; pod damage alone does not establish economic threshold."
+    }
+  ],
+  "nutrient_discovery_leads": [
+    {
+      "code": "N",
+      "name": "Nitrogen",
+      "visual_lead": "Older/lower leaves may become uniformly pale or yellow; poor nodulation, ineffective inoculation, root stress and other causes must be considered.",
+      "views": [
+        "soybean_lower_leaf",
+        "soybean_whole_plant"
+      ]
+    },
+    {
+      "code": "P",
+      "name": "Phosphorus",
+      "visual_lead": "Stunted growth and dark green foliage, sometimes purpling of older leaves; soil temperature, genotype and other stresses can alter expression.",
+      "views": [
+        "soybean_lower_leaf",
+        "soybean_whole_plant"
+      ]
+    },
+    {
+      "code": "K",
+      "name": "Potassium",
+      "visual_lead": "Interveinal or marginal chlorosis and necrosis may begin on older leaves; drought and root damage can mimic symptoms.",
+      "views": [
+        "soybean_lower_leaf",
+        "soybean_whole_plant"
+      ]
+    },
+    {
+      "code": "S",
+      "name": "Sulfur",
+      "visual_lead": "Pale green to yellowing may be more apparent on younger leaves because sulfur is relatively immobile; distinguish from nitrogen deficiency using tissue/soil data.",
+      "views": [
+        "soybean_upper_leaf",
+        "soybean_leaf_closeup",
+        "soybean_whole_plant"
+      ]
+    },
+    {
+      "code": "Fe",
+      "name": "Iron",
+      "visual_lead": "Interveinal chlorosis of young leaves with greener veins may occur; high pH, waterlogging and root dysfunction can limit availability.",
+      "views": [
+        "soybean_upper_leaf",
+        "soybean_leaf_closeup",
+        "soybean_whole_plant"
+      ]
+    },
+    {
+      "code": "Zn",
+      "name": "Zinc",
+      "visual_lead": "Shortened internodes, small leaves or interveinal chlorosis may occur; symptoms overlap with other micronutrient disorders.",
+      "views": [
+        "soybean_upper_leaf",
+        "soybean_leaf_closeup",
+        "soybean_whole_plant"
+      ]
+    },
+    {
+      "code": "Mg",
+      "name": "Magnesium",
+      "visual_lead": "Interveinal chlorosis commonly begins on older leaves; distinguish from potassium and other stresses.",
+      "views": [
+        "soybean_lower_leaf",
+        "soybean_whole_plant"
+      ]
+    },
+    {
+      "code": "B",
+      "name": "Boron",
+      "visual_lead": "Poor growing-point development, abnormal young tissues or reproductive impairment may occur; visual symptoms are inconsistent and excess boron is toxic.",
+      "views": [
+        "soybean_upper_leaf",
+        "soybean_leaf_closeup",
+        "soybean_whole_plant"
+      ]
+    }
+  ],
+  "abiotic_stress_leads": [
+    {
+      "code": "DROUGHT",
+      "name": "Drought stress",
+      "visual_lead": "Wilting, leaf rolling, canopy thinning or premature senescence; compare soil moisture and spatial field pattern.",
+      "views": [
+        "soybean_whole_plant",
+        "soybean_field_pattern",
+        "soybean_upper_leaf"
+      ]
+    },
+    {
+      "code": "WATERLOGGING",
+      "name": "Waterlogging / poor drainage",
+      "visual_lead": "Yellowing, wilting despite wet soil, poor root function and patchy low areas; root disease remains an important differential.",
+      "views": [
+        "soybean_whole_plant",
+        "soybean_field_pattern",
+        "soybean_upper_leaf"
+      ]
+    },
+    {
+      "code": "COMPACTION",
+      "name": "Soil compaction",
+      "visual_lead": "Uneven stunting, shallow or restricted roots and poor nodulation may occur; confirm with soil physical assessment.",
+      "views": [
+        "soybean_whole_plant",
+        "soybean_field_pattern",
+        "soybean_upper_leaf"
+      ]
+    },
+    {
+      "code": "HERBICIDE_INJURY",
+      "name": "Herbicide or spray injury",
+      "visual_lead": "Chlorosis, necrosis, leaf cupping or distortion may follow application; verify product, rate, timing, drift and weather history.",
+      "views": [
+        "soybean_whole_plant",
+        "soybean_field_pattern",
+        "soybean_upper_leaf"
+      ]
+    },
+    {
+      "code": "HEAT",
+      "name": "Heat stress",
+      "visual_lead": "Flower or pod abortion, leaf scorch and accelerated senescence may occur; correlate with measured weather and crop stage.",
+      "views": [
+        "soybean_whole_plant",
+        "soybean_field_pattern",
+        "soybean_upper_leaf"
+      ]
+    }
+  ],
+  "curation_notes": [
+    "Soybean root nodulation is agronomically important. Pink internal nodule tissue can indicate active leghemoglobin but is not proof of adequate biological nitrogen fixation or crop nitrogen sufficiency; record inoculant, field history and tissue/soil test evidence.",
+    "The IITA guide is Nigeria-specific, but its recommendations and disease occurrence descriptions do not establish current local prevalence or the identity of an individual field case.",
+    "No claim in this bundle is expert-reviewed, validated or eligible for diagnostic ranking."
+  ]
+}
