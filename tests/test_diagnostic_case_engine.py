@@ -71,7 +71,7 @@ class MultiImageDiagnosticCaseTests(unittest.TestCase):
             {"view_tag": "upper_blade", "organ": "leaf"},
             {"view_tag": "underside_shade", "organ": "leaf"},
         ]
-        self.assertEqual(_required_views([], images), ["whole_plant"])
+        self.assertEqual(_required_views([], images), ["lower_leaf", "upper_whorl", "whole_plant"])
 
     def test_whole_plant_context_does_not_force_unrelated_organ_capture(self):
         images = [
@@ -84,6 +84,8 @@ class MultiImageDiagnosticCaseTests(unittest.TestCase):
         images = [
             {"view_tag": "upper_blade", "organ": "leaf"},
             {"view_tag": "underside_shade", "organ": "leaf"},
+            {"view_tag": "lower_leaf", "organ": "leaf"},
+            {"view_tag": "upper_whorl", "organ": "leaf"},
             {"view_tag": "whole_plant", "organ": "whole_plant"},
         ]
         self.assertEqual(_required_views([], images), [])
