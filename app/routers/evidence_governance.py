@@ -21,6 +21,8 @@ router = APIRouter(prefix="/evidence-governance", tags=["evidence-governance"])
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://pxvtvuwlpzwlkdoxjrep.supabase.co").rstrip("/")
 SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
 GOVERNANCE_ENABLED = os.environ.get("EVIDENCE_GOVERNANCE_ENABLED", "false").lower() == "true"
+GOVERNANCE_ALLOWED_PROJECT_REF = os.environ.get("EVIDENCE_GOVERNANCE_ALLOWED_PROJECT_REF", "ceyngigjjkdpejvqeuzq")
+SUPABASE_PROJECT_REF = SUPABASE_URL.split("://")[-1].split(".", 1)[0]
 
 
 class SourceInput(BaseModel):
@@ -93,8 +95,8 @@ class ReviewInput(BaseModel):
 
 
 def _identity(authorization: Optional[str]) -> dict:
-    if not GOVERNANCE_ENABLED:
-        raise HTTPException(status_code=404, detail="Evidence governance is not enabled in this environment")
+    if not GOVERNANCE_ENABLED or SUPABASE_PROJECT_REF != GOVERNANCE_ALLOWED_PROJECT_REF:
+        raise HTTPException(status_code=404, detail="Evidence governance is not enabled for this environment")
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Bearer token required")
     try:
