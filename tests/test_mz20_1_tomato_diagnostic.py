@@ -30,7 +30,7 @@ class MZ201TomatoCaptureTests(unittest.TestCase):
 
     def test_required_views_are_organ_scoped(self):
         expected={
-            "leaf":{"tomato_upper_leaf","tomato_lower_leaf","tomato_leaf_underside"},
+            "leaf":{"tomato_lower_leaf","tomato_leaf_underside"},
             "fruit":{"tomato_green_fruit_cluster","tomato_ripe_fruit","tomato_fruit_lesion_closeup"},
             "stem":{"tomato_stem_base_external","tomato_stem_cross_section"},
             "root":{"tomato_root_washed","tomato_stem_base_external"},
