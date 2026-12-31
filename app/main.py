@@ -36,6 +36,7 @@ from app.routers.identity_country_config import router as identity_country_confi
 from app.routers.identity_global_admin import router as identity_global_admin_router
 from app.routers.identity_review import router as identity_review_router
 from app.routers.environmental_intelligence import router as environmental_intelligence_router
+from app.routers.climate_ingestion import router as climate_ingestion_router
 
 # ---- routers (unchanged) ----
 from app.routers.voice import router as voice_router
@@ -153,6 +154,7 @@ app.include_router(identity_country_config_router)
 app.include_router(identity_global_admin_router)
 app.include_router(identity_review_router)
 app.include_router(environmental_intelligence_router)
+app.include_router(climate_ingestion_router)
 app.include_router(identity_document_router)
 
 app.add_middleware(
