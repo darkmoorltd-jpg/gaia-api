@@ -10,6 +10,7 @@ from app.services.capture_quality import CAPTURE_QUALITY_REQUIREMENTS
 from app.services.diagnostic_differentials import build_structured_differentials, crop_discovery_leads_for_view
 from app.services.deepseek_vision import run_l5_visual_evidence
 from app.services.yam_taxonomy import load_yam_taxonomy_registry, resolve_yam_declaration
+from app.services.yam_morphology import load_yam_morphology_reference
 from app.services.yam_diagnostics import (
     YAM_SPECIES, YAM_VIEW_ORGAN, YAM_REQUIRED_VIEWS, yam_discovery_leads_for_view,
 )
@@ -81,12 +82,49 @@ class MZ191YamCaptureTests(unittest.TestCase):
     def test_migration_contains_all_yam_view_tags(self):
         path = Path("supabase/migrations/202612310013_mz19_1_yam_capture_view_tags.sql")
         sql = path.read_text(encoding="utf-8")
-        matches = re.findall(r"check\\s*\\(\\s*view_tag\\s+in\\s*\\((.*?)\\)\\s*\\)", sql, re.S)
+        matches = re.findall(r"check\s*\(\s*view_tag\s+in\s*\((.*?)\)\s*\)", sql, re.S)
         self.assertEqual(len(matches), 1)
         migration_tags = set(re.findall(r"'([a-z_]+)'", matches[0]))
         self.assertTrue(set(YAM_VIEW_ORGAN).issubset(migration_tags))
 
 
+
+
+    def test_morphology_reference_covers_all_required_organs_and_stages(self):
+        reference = load_yam_morphology_reference()
+        self.assertEqual(reference["milestone"], "MZ-19.4")
+        self.assertEqual(reference["status"], "draft_reference_not_taxonomic_identification_or_diagnostic_authority")
+        self.assertEqual(
+            {x["organ_id"] for x in reference["organs"]},
+            {"leaf", "vine_stem", "tuber", "tuber_flesh", "aerial_bulbil", "root_system"},
+        )
+        self.assertGreaterEqual(len(reference["stages"]), 4)
+        for organ in reference["organs"]:
+            self.assertGreaterEqual(len(organ["fields"]), 4)
+            self.assertGreaterEqual(len(organ["capture"]), 2)
+        self.assertIn("single morphological trait", reference["quality_and_interpretation"]["single_trait_rule"])
+
+    def test_morphology_reference_never_claims_species_or_diagnosis(self):
+        reference = load_yam_morphology_reference()
+        self.assertIn("automatic species identification", reference["policy"]["not_for"])
+        self.assertIn("disease diagnosis", reference["policy"]["not_for"])
+        self.assertEqual(reference["quality_and_interpretation"]["allowed_output"],
+                         "structured observations, missing-view prompts, and curator review queue")
+        self.assertEqual(reference["quality_and_interpretation"]["disallowed_output"],
+                         "species prediction, disease prediction, or treatment recommendation")
+        self.assertTrue(reference["capture_protocol"]["metadata_required"])
+
+    def test_morphology_reference_source_integrity(self):
+        reference = load_yam_morphology_reference()
+        source_ids = {source["source_id"] for source in reference["sources"]}
+        for item in reference["comparative_notes"]:
+            self.assertTrue(set(item["source_refs"]).issubset(source_ids))
+        self.assertTrue(all(source["url"].startswith("https://") for source in reference["sources"]))
+
+    def test_morphology_reference_endpoint_is_registered(self):
+        from app.routers.yam_morphology import router
+        routes = {route.path for route in router.routes}
+        self.assertIn("/yam/morphology/reference", routes)
 
     def test_taxonomy_registry_captures_competing_rotundata_treatments(self):
         resolved = resolve_yam_declaration("Dioscorea rotundata")
