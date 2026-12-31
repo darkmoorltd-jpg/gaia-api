@@ -52,11 +52,13 @@ class MZ123StructuredDifferentialTests(unittest.TestCase):
             {"card_id": "maize:drought", "category": "abiotic", "common_name": "Drought stress", "evidence_status": "unreviewed"},
             {"card_id": "maize:gls", "category": "fungal", "common_name": "Gray leaf spot", "evidence_status": "unreviewed"},
         ]
-        result = build_structured_differentials(candidates, {"field_pattern": "patchy"})
-        self.assertEqual(len(result["domains"]["nutrient_deficiency"]), 1)
-        self.assertEqual(len(result["domains"]["abiotic_stress"]), 1)
+        result = build_structured_differentials(candidates, {"field_pattern": "patchy"}, "maize")
+        self.assertEqual(len(result["domains"]["nutrient_deficiency"]), 8)
+        self.assertEqual(len(result["domains"]["abiotic_stress"]), 6)
         self.assertIn("soil_test", result["domains"]["nutrient_deficiency"][0]["missing_context"])
         self.assertTrue(result["laboratory_escalations"])
+        self.assertFalse(result["domains"]["nutrient_deficiency"][0]["visual_assessment_allowed"])
+        self.assertEqual(result["domains"]["nutrient_deficiency"][0]["discovery_status"], "not_seeded_not_expert_reviewed")
         self.assertEqual(result["diagnostic_authority"], "none_provisional_differential_only")
 
 
@@ -99,8 +101,8 @@ class MZ123CaseAnalysisIntegrationTests(unittest.TestCase):
         self.assertEqual(result["image_count"], 3)
         self.assertEqual(vision.call_count, 3)
         self.assertEqual(len(result["visual_evidence"]), 3)
-        self.assertEqual(len(result["structured_differentials"]["domains"]["nutrient_deficiency"]), 1)
-        self.assertEqual(len(result["structured_differentials"]["domains"]["abiotic_stress"]), 1)
+        self.assertEqual(len(result["structured_differentials"]["domains"]["nutrient_deficiency"]), 8)
+        self.assertEqual(len(result["structured_differentials"]["domains"]["abiotic_stress"]), 6)
         self.assertFalse(result["release_gate"]["diagnostic_claims_allowed"])
 
 
