@@ -14,7 +14,8 @@ create table if not exists public.gaia_diagnostic_cases (
   image_count integer not null default 0 check (image_count >= 0),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  analyzed_at timestamptz
+  analyzed_at timestamptz,
+  unique (id, owner_user_id)
 );
 
 create index if not exists gaia_diagnostic_cases_owner_created_idx
