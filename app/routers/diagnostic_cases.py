@@ -50,6 +50,17 @@ class FieldContextPayload(BaseModel):
 
 
 
+def _validate_yam_species(crop_key: str, yam_species: Optional[str]) -> Optional[str]:
+    crop = (crop_key or "").strip().lower()
+    if crop == "yam":
+        if yam_species not in YAM_SPECIES:
+            raise HTTPException(422, {"code": "yam_species_required", "message": "Select the declared yam species before creating a yam diagnostic case.", "allowed_species": list(YAM_SPECIES)})
+        return yam_species
+    if yam_species is not None:
+        raise HTTPException(422, "yam_species is only valid for yam cases")
+    return None
+
+
 def _assert_engine_enabled() -> None:
     enabled = os.environ.get("DIAGNOSTIC_CASE_ENGINE_ENABLED", "false").lower() == "true"
     project_ref = _base_url().split("://")[-1].split(".", 1)[0]
@@ -229,13 +240,7 @@ def create_case(
     crop = crop_key.strip().lower()
     if not crop or len(crop) > 80:
         raise HTTPException(422, "Invalid crop_key")
-    selected_yam_species = None
-    if crop == "yam":
-        if yam_species not in YAM_SPECIES:
-            raise HTTPException(422, {"code": "yam_species_required", "message": "Select the declared yam species before creating a yam diagnostic case.", "allowed_species": list(YAM_SPECIES)})
-        selected_yam_species = yam_species
-    elif yam_species is not None:
-        raise HTTPException(422, "yam_species is only valid for yam cases")
+    selected_yam_species = _validate_yam_species(crop, yam_species)
     row = _db_post("gaia_diagnostic_cases", {
         "owner_user_id": user_id, "crop_key": crop,
         "yam_species": selected_yam_species,
