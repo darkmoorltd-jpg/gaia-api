@@ -352,7 +352,7 @@ def run_l5_visual_evidence(
         "messages": [
             {"role": "system", "content": system},
             {"role": "user", "content": [
-                {"type": "image_url", "image_url": {"url": "data:" + ("image/png" if image_bytes.startswith(b"\\x89PNG\\r\\n\\x1a\\n") else "image/webp" if image_bytes.startswith(b"RIFF") and image_bytes[8:12] == b"WEBP" else "image/jpeg") + ";base64," + base64.b64encode(image_bytes).decode("ascii")}},
+                {"type": "image_url", "image_url": {"url": "data:" + ("image/png" if image_bytes.startswith(b"\x89PNG\r\n\x1a\n") else "image/webp" if image_bytes.startswith(b"RIFF") and image_bytes[8:12] == b"WEBP" else "image/jpeg") + ";base64," + base64.b64encode(image_bytes).decode("ascii")}},
                 {"type": "text", "text": json.dumps(user, ensure_ascii=False)},
             ]},
         ],
