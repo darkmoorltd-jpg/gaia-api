@@ -18,6 +18,7 @@ RUN mkdir -p /opt/darkmoorai/models \
 ENV BIOID_LANDMARK_MODEL_PATH=/opt/darkmoorai/models/face_landmarker.task
 
 COPY app ./app
+COPY data ./data
 
 ENV PORT=8000
 EXPOSE 8000
