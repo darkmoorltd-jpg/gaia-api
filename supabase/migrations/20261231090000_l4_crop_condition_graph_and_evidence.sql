@@ -99,8 +99,8 @@ where a.causal_agent is not null and btrim(a.causal_agent) <> ''
 -- Exact shared visual-discriminator phrases produce reviewable symptom links.
 -- This avoids fuzzy/guessed links; every generated edge remains pending review.
 insert into public.kb_edges(src_card_id,dst_card_id,edge_type,weight,key_differentiator,review_status,relationship_basis)
-select distinct a.card_id,b.card_id,'symptom_similar_to',0.65,
-       'Exact shared visual discriminator: ' || shared.trait,
+select a.card_id,b.card_id,'symptom_similar_to',0.65,
+       'Exact shared visual discriminator: ' || min(shared.trait),
        'pending_review','exact_shared_visual_discriminator'
 from public.kb_cards a
 join public.kb_cards b on a.card_id <> b.card_id
@@ -112,7 +112,8 @@ cross join lateral (
   from jsonb_array_elements_text(coalesce(b.discriminators->'for_traits','[]'::jsonb)) y(value)
 ) shared
 where length(shared.trait) >= 12
-  and not exists (
+group by a.card_id,b.card_id
+having not exists (
     select 1 from public.kb_edges e
     where e.src_card_id=a.card_id and e.dst_card_id=b.card_id
       and e.edge_type='symptom_similar_to'
@@ -139,8 +140,8 @@ where lower(coalesce(disease.discriminators::text,'')) like '%' || lower(pest.co
 -- Diagnostic mimics are proposed only where a disease and universal nutrient/
 -- abiotic card share an exact visible discriminator; no inferred edge is trusted.
 insert into public.kb_edges(src_card_id,dst_card_id,edge_type,weight,key_differentiator,review_status,relationship_basis)
-select distinct disease.card_id,mimic.card_id,'mimics_deficiency',0.6,
-       'Exact shared visual discriminator requiring expert differentiation: ' || shared.trait,
+select disease.card_id,mimic.card_id,'mimics_deficiency',0.6,
+       'Exact shared visual discriminator requiring expert differentiation: ' || min(shared.trait),
        'pending_review','exact_shared_discriminator_with_universal_mimic'
 from public.kb_cards disease
 join public.kb_cards mimic on mimic.crop_key is null
@@ -154,7 +155,8 @@ cross join lateral (
 ) shared
 where disease.crop_key is not null and disease.category not in ('nutrient_def','abiotic')
   and length(shared.trait) >= 8
-  and not exists (
+group by disease.card_id,mimic.card_id
+having not exists (
     select 1 from public.kb_edges e
     where e.src_card_id=disease.card_id and e.dst_card_id=mimic.card_id
       and e.edge_type='mimics_deficiency'
