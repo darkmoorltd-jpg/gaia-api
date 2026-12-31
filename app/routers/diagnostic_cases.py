@@ -1,0 +1,442 @@
+"""Persistent, owner-scoped multi-image diagnostic case engine.
+
+All binary evidence stays in a private Supabase Storage bucket. The API derives
+ownership from a verified Supabase JWT; clients cannot submit owner_user_id.
+"""
+from __future__ import annotations
+
+import hashlib
+import os
+from datetime import datetime, timezone
+from typing import Any, Optional
+from uuid import UUID, uuid4
+from urllib.parse import quote
+
+import requests
+from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
+from PIL import Image
+
+from app.services.auth import verify_supabase_token
+from app.main import compute_quality
+from app.services.l4_graphrag import build_candidate_pack
+from app.services.deepseek_vision import run_l5_differential
+from app.services.scan_service import deduct_scan
+
+router = APIRouter(prefix="/diagnostic-cases", tags=["diagnostic-cases"])
+BUCKET = "gaia-diagnostic-evidence"
+MAX_IMAGE_BYTES = 15 * 1024 * 1024
+MAX_IMAGES_PER_CASE = 8
+ANALYSIS_VERSION = "mz12.2-multiview-v1"
+
+VIEW_ORGAN = {
+    "ear_husk_intact": "ear", "ear_husk_opened": "ear",
+    "ear_kernel_closeup": "ear", "ear_base": "ear", "ear_tip": "ear",
+    "tassel_full": "tassel", "tassel_closeup": "tassel",
+    "upper_blade": "leaf", "underside_shade": "leaf", "whole_plant": "whole_plant",
+    "lower_stalk_external": "stalk", "stalk_split": "stalk",
+    "root_crown": "root", "root_washed": "root",
+}
+BASE_REQUIRED_VIEWS = {
+    "ear": ["ear_husk_opened", "ear_kernel_closeup"],
+    "tassel": ["tassel_full", "tassel_closeup"],
+    "leaf": ["upper_blade", "underside_shade", "whole_plant"],
+    "stalk": ["lower_stalk_external", "stalk_split"],
+    "root": ["root_crown", "root_washed"],
+    "whole_plant": ["whole_plant", "upper_blade"],
+}
+
+
+def _base_url() -> str:
+    return os.environ.get("SUPABASE_URL", "https://pxvtvuwlpzwlkdoxjrep.supabase.co").rstrip("/")
+
+
+def _service_key() -> str:
+    value = os.environ.get("SUPABASE_SERVICE_KEY", "").strip()
+    if not value:
+        raise HTTPException(503, "Diagnostic case storage is not configured")
+    return value
+
+
+def _headers(prefer: Optional[str] = None) -> dict:
+    h = {
+        "apikey": _service_key(),
+        "Authorization": "Bearer " + _service_key(),
+        "Content-Type": "application/json",
+    }
+    if prefer:
+        h["Prefer"] = prefer
+    return h
+
+
+def _identity(authorization: Optional[str]) -> str:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Bearer token required")
+    try:
+        payload = verify_supabase_token(authorization.split(" ", 1)[1])
+        return str(UUID(payload["sub"]))
+    except Exception:
+        raise HTTPException(401, "Invalid or expired Supabase token")
+
+
+def _db_get(path: str, params: dict) -> list:
+    try:
+        r = requests.get(_base_url() + "/rest/v1/" + path, headers=_headers(), params=params, timeout=12)
+        r.raise_for_status()
+        rows = r.json()
+        return rows if isinstance(rows, list) else []
+    except requests.RequestException as exc:
+        raise HTTPException(503, "Diagnostic case database is unavailable") from exc
+
+
+def _db_post(path: str, payload: dict) -> dict:
+    try:
+        r = requests.post(
+            _base_url() + "/rest/v1/" + path,
+            headers=_headers("return=representation"),
+            json=payload,
+            timeout=15,
+        )
+        if r.status_code >= 400:
+            raise HTTPException(409 if r.status_code == 409 else 503, "Could not persist diagnostic case record")
+        rows = r.json()
+        if not isinstance(rows, list) or not rows:
+            raise HTTPException(503, "Database did not return the created diagnostic record")
+        return rows[0]
+    except requests.RequestException as exc:
+        raise HTTPException(503, "Diagnostic case database is unavailable") from exc
+
+
+def _db_patch(path: str, params: dict, payload: dict) -> list:
+    try:
+        r = requests.patch(
+            _base_url() + "/rest/v1/" + path,
+            headers=_headers("return=representation"),
+            params=params,
+            json=payload,
+            timeout=15,
+        )
+        r.raise_for_status()
+        rows = r.json()
+        return rows if isinstance(rows, list) else []
+    except requests.RequestException as exc:
+        raise HTTPException(503, "Could not update diagnostic case") from exc
+
+
+def _owned_case(case_id: str, user_id: str) -> dict:
+    try:
+        UUID(case_id)
+    except ValueError:
+        raise HTTPException(404, "Diagnostic case not found")
+    rows = _db_get("gaia_diagnostic_cases", {
+        "id": "eq." + case_id, "owner_user_id": "eq." + user_id,
+        "select": "*", "limit": "1",
+    })
+    if not rows:
+        raise HTTPException(404, "Diagnostic case not found")
+    return rows[0]
+
+
+def _upload_object(path: str, contents: bytes, mime: str) -> None:
+    url = _base_url() + "/storage/v1/object/" + quote(BUCKET, safe="") + "/" + quote(path, safe="/")
+    try:
+        r = requests.post(url, headers={
+            "apikey": _service_key(),
+            "Authorization": "Bearer " + _service_key(),
+            "Content-Type": mime,
+            "x-upsert": "false",
+        }, data=contents, timeout=30)
+        if r.status_code >= 400:
+            raise HTTPException(503, "Could not store private diagnostic image")
+    except requests.RequestException as exc:
+        raise HTTPException(503, "Private diagnostic image storage is unavailable") from exc
+
+
+def _delete_object(path: str) -> None:
+    url = _base_url() + "/storage/v1/object/" + quote(BUCKET, safe="") + "/" + quote(path, safe="/")
+    try:
+        requests.delete(url, headers=_headers(), timeout=10)
+    except requests.RequestException:
+        pass
+
+
+def _download_object(path: str) -> bytes:
+    url = _base_url() + "/storage/v1/object/" + quote(BUCKET, safe="") + "/" + quote(path, safe="/")
+    try:
+        r = requests.get(url, headers={
+            "apikey": _service_key(), "Authorization": "Bearer " + _service_key(),
+        }, timeout=25)
+        r.raise_for_status()
+        return r.content
+    except requests.RequestException as exc:
+        raise HTTPException(503, "Could not retrieve stored diagnostic evidence") from exc
+
+
+@router.post("", status_code=201)
+def create_case(
+    crop_key: str = Form(...),
+    growth_stage: Optional[str] = Form(None),
+    region_code: Optional[str] = Form(None),
+    authorization: Optional[str] = Header(default=None),
+):
+    user_id = _identity(authorization)
+    crop = crop_key.strip().lower()
+    if not crop or len(crop) > 80:
+        raise HTTPException(422, "Invalid crop_key")
+    row = _db_post("gaia_diagnostic_cases", {
+        "owner_user_id": user_id, "crop_key": crop,
+        "growth_stage": growth_stage, "region_code": region_code,
+        "status": "open", "analysis_version": ANALYSIS_VERSION,
+    })
+    return {"case_id": row["id"], "status": row["status"], "crop_key": row["crop_key"], "created_at": row["created_at"]}
+
+
+@router.post("/{case_id}/images", status_code=201)
+async def add_case_image(
+    case_id: str,
+    image: UploadFile = File(...),
+    view_tag: str = Form(...),
+    authorization: Optional[str] = Header(default=None),
+):
+    user_id = _identity(authorization)
+    case = _owned_case(case_id, user_id)
+    if case["status"] in ("analyzing", "completed"):
+        raise HTTPException(409, "This case is locked for analysis")
+    if view_tag not in VIEW_ORGAN:
+        raise HTTPException(422, "Unsupported diagnostic view")
+    current = _db_get("gaia_diagnostic_case_images", {
+        "case_id": "eq." + case_id, "owner_user_id": "eq." + user_id,
+        "select": "id,view_tag,sha256_hex", "limit": str(MAX_IMAGES_PER_CASE + 1),
+    })
+    if len(current) >= MAX_IMAGES_PER_CASE:
+        raise HTTPException(422, f"A diagnostic case accepts at most {MAX_IMAGES_PER_CASE} images")
+    contents = await image.read()
+    if not contents or len(contents) > MAX_IMAGE_BYTES:
+        raise HTTPException(413 if contents else 400, "Image must be between 1 byte and 15 MB")
+    try:
+        img = Image.open(__import__("io").BytesIO(contents))
+        img.verify()
+        img = Image.open(__import__("io").BytesIO(contents)).convert("RGB")
+    except Exception:
+        raise HTTPException(400, "Unsupported or invalid image")
+    mime = image.content_type or "image/jpeg"
+    if mime not in ("image/jpeg", "image/png", "image/webp"):
+        raise HTTPException(415, "Only JPEG, PNG and WebP images are accepted")
+    fmt_ext = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}[mime]
+    quality = compute_quality(img, view_tag)
+    if not quality["ok"]:
+        raise HTTPException(422, {"stage": "capture_quality_failed", "quality": quality})
+    digest = hashlib.sha256(contents).hexdigest()
+    if any(x.get("sha256_hex") == digest for x in current):
+        raise HTTPException(409, "This exact image is already attached to the diagnostic case")
+    image_id = str(uuid4())
+    path = f"{user_id}/{case_id}/{image_id}.{fmt_ext}"
+    _upload_object(path, contents, mime)
+    try:
+        row = _db_post("gaia_diagnostic_case_images", {
+            "id": image_id, "case_id": case_id, "owner_user_id": user_id,
+            "view_tag": view_tag, "organ": VIEW_ORGAN[view_tag],
+            "bucket_id": BUCKET, "object_path": path, "mime_type": mime,
+            "byte_size": len(contents), "sha256_hex": digest,
+            "width": img.width, "height": img.height, "quality": quality,
+        })
+    except Exception:
+        _delete_object(path)
+        raise
+    count = len(current) + 1
+    _db_patch("gaia_diagnostic_cases", {"id": "eq." + case_id, "owner_user_id": "eq." + user_id}, {
+        "image_count": count, "updated_at": datetime.now(timezone.utc).isoformat(),
+    })
+    return {"image_id": row["id"], "case_id": case_id, "view_tag": view_tag, "organ": VIEW_ORGAN[view_tag], "sha256": digest, "quality": quality}
+
+
+def _required_views(candidates: list, images: list) -> list[str]:
+    views = {item["view_tag"] for item in images}
+    required = set()
+    organs = {item.get("organ") for item in images}
+    for organ in organs:
+        required.update(BASE_REQUIRED_VIEWS.get(organ, []))
+    for candidate in candidates:
+        for view in candidate.get("required_views") or []:
+            if view in VIEW_ORGAN:
+                required.add(view)
+    return sorted(required - views)
+
+
+def _merge_candidates(packs: list) -> list:
+    merged: dict[str, dict] = {}
+    for pack in packs:
+        for card in pack.get("candidates", []):
+            card_id = card.get("card_id")
+            if not card_id:
+                continue
+            if card_id not in merged:
+                merged[card_id] = {**card, "views_retrieved_for": []}
+            view = pack.get("view_tag")
+            if view and view not in merged[card_id]["views_retrieved_for"]:
+                merged[card_id]["views_retrieved_for"].append(view)
+    return list(merged.values())
+
+
+def _merge_visual_evidence(per_view: list, candidates: list) -> list:
+    by_id = {c["card_id"]: c for c in candidates}
+    merged: dict[str, dict] = {}
+    for item in per_view:
+        view = item["view_tag"]
+        analysis = item.get("analysis") or {}
+        for diff in analysis.get("differential") or []:
+            card_id = diff.get("card_id")
+            if card_id not in by_id:
+                continue
+            target = merged.setdefault(card_id, {
+                "card_id": card_id, "common_name": by_id[card_id].get("common_name"),
+                "supporting_evidence": [], "contradicting_evidence": [],
+                "views_assessed": [], "source_refs": by_id[card_id].get("source_refs") or by_id[card_id].get("sources") or [],
+                "evidence_status": by_id[card_id].get("evidence_status", "unreviewed"),
+            })
+            target["views_assessed"].append(view)
+            target["supporting_evidence"].extend(
+                {"view_tag": view, "observation": str(x)} for x in (diff.get("evidence_for") or [])
+            )
+            target["contradicting_evidence"].extend(
+                {"view_tag": view, "observation": str(x)} for x in (diff.get("evidence_against") or [])
+            )
+    for value in merged.values():
+        value["support_count"] = len(value["supporting_evidence"])
+        value["contradiction_count"] = len(value["contradicting_evidence"])
+    return sorted(merged.values(), key=lambda x: (x["support_count"] - x["contradiction_count"], x["support_count"]), reverse=True)
+
+
+@router.get("/{case_id}")
+def get_case(case_id: str, authorization: Optional[str] = Header(default=None)):
+    user_id = _identity(authorization)
+    case = _owned_case(case_id, user_id)
+    images = _db_get("gaia_diagnostic_case_images", {
+        "case_id": "eq." + case_id, "owner_user_id": "eq." + user_id,
+        "select": "id,view_tag,organ,byte_size,sha256_hex,width,height,quality,created_at",
+        "order": "created_at.asc", "limit": str(MAX_IMAGES_PER_CASE),
+    })
+    return {"case": case, "images": images}
+
+
+@router.post("/{case_id}/analyze")
+def analyze_case(case_id: str, authorization: Optional[str] = Header(default=None)):
+    user_id = _identity(authorization)
+    case = _owned_case(case_id, user_id)
+    if case["status"] == "completed" and case.get("analysis"):
+        return case["analysis"]
+    if case["status"] == "analyzing":
+        raise HTTPException(409, "This diagnostic case is already being analyzed")
+    images = _db_get("gaia_diagnostic_case_images", {
+        "case_id": "eq." + case_id, "owner_user_id": "eq." + user_id,
+        "select": "*", "order": "created_at.asc", "limit": str(MAX_IMAGES_PER_CASE),
+    })
+    distinct_views = sorted({x["view_tag"] for x in images})
+    if len(distinct_views) < 2:
+        raise HTTPException(422, {"status": "needs_more_evidence", "message": "At least two distinct organ views are required.", "required_views": ["upper_blade", "underside_shade"] if "upper_blade" in distinct_views else ["upper_blade", "whole_plant"]})
+    if len(images) > MAX_IMAGES_PER_CASE:
+        raise HTTPException(422, "Too many images in case")
+
+    # Lock case before charging or making expensive model calls.
+    locked = _db_patch("gaia_diagnostic_cases", {
+        "id": "eq." + case_id, "owner_user_id": "eq." + user_id, "status": "in.(open,needs_more_evidence,abstained,failed)",
+    }, {"status": "analyzing", "analysis_error": None, "updated_at": datetime.now(timezone.utc).isoformat()})
+    if not locked:
+        raise HTTPException(409, "Diagnostic case state changed; reload the case")
+    charged = False
+    try:
+        remaining = deduct_scan(user_id, cost=1)
+        charged = True
+        packs = []
+        per_view = []
+        for record in images:
+            raw = _download_object(record["object_path"])
+            if len(raw) != int(record["byte_size"]) or hashlib.sha256(raw).hexdigest() != record["sha256_hex"]:
+                raise HTTPException(409, "Stored image failed byte-integrity verification")
+            try:
+                pil = Image.open(__import__("io").BytesIO(raw)).convert("RGB")
+            except Exception:
+                raise HTTPException(422, "Stored image is no longer a valid image")
+            quality = compute_quality(pil, record["view_tag"])
+            if not quality["ok"]:
+                raise HTTPException(422, {"status": "needs_retake", "image_id": record["id"], "view_tag": record["view_tag"], "quality": quality})
+            pack = build_candidate_pack(
+                crop_key=case["crop_key"], growth_stage=case.get("growth_stage"),
+                view_tag=record["view_tag"], region_code=case.get("region_code"), limit=8,
+            )
+            pack["view_tag"] = record["view_tag"]
+            packs.append(pack)
+            per_view.append({"image_id": record["id"], "view_tag": record["view_tag"], "analysis": None, "l4_candidate_count": pack.get("candidate_count", 0)})
+
+        candidates = _merge_candidates(packs)
+        missing_views = _required_views(candidates, images)
+        if missing_views:
+            result = {
+                "case_id": case_id, "status": "needs_more_evidence",
+                "diagnostic_status": "provisional_triage",
+                "message": "Required diagnostic views are missing. No definitive conclusion was attempted.",
+                "required_views": missing_views, "available_views": distinct_views,
+                "candidate_count": len(candidates), "score_semantics": "retrieval relevance only; not diagnostic probability",
+                "scans_remaining": remaining, "analysis_version": ANALYSIS_VERSION,
+            }
+            _db_patch("gaia_diagnostic_cases", {"id": "eq." + case_id, "owner_user_id": "eq." + user_id}, {
+                "status": "needs_more_evidence", "analysis": result, "image_count": len(images),
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            })
+            return result
+
+        all_release_gates_open = bool(packs) and all(
+            (p.get("diagnostic_release_gate") or {}).get("diagnostic_claims_allowed") is True
+            for p in packs
+        )
+        all_cards_validated = bool(candidates) and all(c.get("evidence_status") == "validated" for c in candidates)
+        definitive_allowed = all_release_gates_open and all_cards_validated
+
+        if definitive_allowed:
+            for index, record in enumerate(images):
+                raw = _download_object(record["object_path"])
+                analysis = run_l5_differential(
+                    image_bytes=raw, crop_key=case["crop_key"],
+                    growth_stage=case.get("growth_stage"), view_tag=record["view_tag"],
+                    region_code=case.get("region_code"), candidates=candidates,
+                )
+                per_view[index]["analysis"] = analysis
+
+        visual_evidence = _merge_visual_evidence(per_view, candidates)
+        any_l5 = any(item.get("analysis") for item in per_view)
+        status = "completed" if definitive_allowed and any_l5 else "abstained"
+        result = {
+            "case_id": case_id,
+            "status": status,
+            "diagnostic_status": "diagnostic_allowed" if status == "completed" else "provisional_triage",
+            "message": "Multi-view evidence was aggregated across the submitted images." if any_l5 else "GAIA abstained: the scientific release gate is closed or one or more candidate records are not validated. These are retrieval leads, not diagnoses.",
+            "crop_key": case["crop_key"], "growth_stage": case.get("growth_stage"),
+            "available_views": distinct_views, "image_count": len(images),
+            "candidate_count": len(candidates), "candidates": candidates,
+            "visual_evidence": visual_evidence, "per_view_analysis": per_view,
+            "release_gate": {
+                "all_view_gates_open": all_release_gates_open,
+                "all_candidates_validated": all_cards_validated,
+                "diagnostic_claims_allowed": definitive_allowed,
+            },
+            "score_semantics": "Evidence counts describe model-reported observations across views; they are not probabilities or validated accuracy metrics.",
+            "scans_remaining": remaining, "analysis_version": ANALYSIS_VERSION,
+        }
+        _db_patch("gaia_diagnostic_cases", {"id": "eq." + case_id, "owner_user_id": "eq." + user_id}, {
+            "status": status, "analysis": result, "analysis_version": ANALYSIS_VERSION,
+            "image_count": len(images), "analyzed_at": datetime.now(timezone.utc).isoformat(),
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        })
+        return result
+    except Exception as exc:
+        if charged:
+            try:
+                deduct_scan(user_id, cost=-1)
+            except Exception:
+                pass
+        _db_patch("gaia_diagnostic_cases", {"id": "eq." + case_id, "owner_user_id": "eq." + user_id}, {
+            "status": "failed", "analysis_error": str(exc)[:500],
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        })
+        if isinstance(exc, HTTPException):
+            raise exc
+        raise HTTPException(500, "Multi-image diagnostic analysis failed")
