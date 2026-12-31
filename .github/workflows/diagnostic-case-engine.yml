@@ -13,6 +13,10 @@ on:
       - "data/rice/mz13_1_rice_claim_packet_bundle_v1.0.0-draft.json"
       - "data/cassava/mz14_1_cassava_claim_packet_bundle_v1.0.0-draft.json"
       - "app/services/cassava_diagnostics.py"
+      - "app/services/potato_diagnostics.py"
+      - "data/potato/mz15_1_potato_claim_packet_bundle_v1.0.0-draft.json"
+      - "tests/test_mz15_1_potato_diagnostic.py"
+      - "supabase/migrations/202612310009_mz15_1_potato_capture_view_tags.sql"
       - "tests/test_mz14_1_cassava_diagnostic.py"
       - "supabase/migrations/202612310008_mz14_1_cassava_capture_view_tags.sql"
       - "app/services/deepseek_vision.py"
@@ -54,4 +58,4 @@ jobs:
       - name: Compile all application modules
         run: python -m compileall -q app
       - name: Run multi-image diagnostic case and HTTP E2E tests
-        run: python -m unittest tests.test_diagnostic_case_engine tests.test_mz12_3_diagnostic_workflow tests.test_mz14_1_cassava_diagnostic -v
+        run: python -m unittest tests.test_diagnostic_case_engine tests.test_mz12_3_diagnostic_workflow tests.test_mz14_1_cassava_diagnostic tests.test_mz15_1_potato_diagnostic -v
