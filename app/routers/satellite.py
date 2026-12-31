@@ -82,7 +82,7 @@ def _evalscript(layer: str) -> str:
         t1, t2, t3, t4 = thresholds
         return f"""//VERSION=3
         function setup() {{
-            return {{ input: {{ bands: {inputs}, units: "REFLECTANCE" }}, output: {{ bands: 3, sampleType: "AUTO" }} }};
+            return {{ input: [{{ bands: {inputs}, units: "REFLECTANCE" }}], output: {{ bands: 3, sampleType: "AUTO" }} }};
         }}
         function evaluatePixel(s) {{
             let value = {formula};
