@@ -31,6 +31,7 @@ from app.services.groundnut_diagnostics import GROUNDNUT_VIEW_ORGAN, GROUNDNUT_R
 from app.services.yam_diagnostics import YAM_SPECIES, YAM_VIEW_ORGAN, YAM_REQUIRED_VIEWS
 from app.services.yam_taxonomy import resolve_yam_declaration
 from app.services.tomato_diagnostics import TOMATO_VIEW_ORGAN, TOMATO_REQUIRED_VIEWS
+from app.services.pepper_diagnostics import PEPPER_VIEW_ORGAN, PEPPER_REQUIRED_VIEWS
 
 router = APIRouter(prefix="/diagnostic-cases", tags=["diagnostic-cases"])
 BUCKET = "gaia-diagnostic-evidence"
@@ -100,7 +101,7 @@ RICE_REQUIRED_VIEWS = {
  "root":["rice_whole_plant","rice_root_washed"],"panicle":["rice_panicle_full","rice_panicle_closeup"],
  "grain":["rice_panicle_closeup","rice_grain_closeup"],
 }
-CROP_VIEW_ORGAN = {"maize":VIEW_ORGAN,"rice":RICE_VIEW_ORGAN,"cassava":CASSAVA_VIEW_ORGAN,"potato":POTATO_VIEW_ORGAN,"sweet_potato":SWEETPOTATO_VIEW_ORGAN,"soybean":SOYBEAN_VIEW_ORGAN,"groundnut":GROUNDNUT_VIEW_ORGAN,"yam":YAM_VIEW_ORGAN,"tomato":TOMATO_VIEW_ORGAN}
+CROP_VIEW_ORGAN = {"maize":VIEW_ORGAN,"rice":RICE_VIEW_ORGAN,"cassava":CASSAVA_VIEW_ORGAN,"potato":POTATO_VIEW_ORGAN,"sweet_potato":SWEETPOTATO_VIEW_ORGAN,"soybean":SOYBEAN_VIEW_ORGAN,"groundnut":GROUNDNUT_VIEW_ORGAN,"yam":YAM_VIEW_ORGAN,"tomato":TOMATO_VIEW_ORGAN,"pepper":PEPPER_VIEW_ORGAN}
 
 
 
@@ -334,7 +335,7 @@ def _required_views(candidates: list, images: list, crop_key: str = "maize") -> 
     views = {item["view_tag"] for item in images}
     crop = (crop_key or "maize").lower()
     crop_views = CROP_VIEW_ORGAN.get(crop, VIEW_ORGAN)
-    base_required = RICE_REQUIRED_VIEWS if crop == "rice" else (CASSAVA_REQUIRED_VIEWS if crop == "cassava" else (POTATO_REQUIRED_VIEWS if crop == "potato" else (SWEETPOTATO_REQUIRED_VIEWS if crop == "sweet_potato" else (SOYBEAN_REQUIRED_VIEWS if crop == "soybean" else (GROUNDNUT_REQUIRED_VIEWS if crop == "groundnut" else (YAM_REQUIRED_VIEWS if crop == "yam" else (TOMATO_REQUIRED_VIEWS if crop == "tomato" else BASE_REQUIRED_VIEWS)))))))
+    base_required = RICE_REQUIRED_VIEWS if crop == "rice" else (CASSAVA_REQUIRED_VIEWS if crop == "cassava" else (POTATO_REQUIRED_VIEWS if crop == "potato" else (SWEETPOTATO_REQUIRED_VIEWS if crop == "sweet_potato" else (SOYBEAN_REQUIRED_VIEWS if crop == "soybean" else (GROUNDNUT_REQUIRED_VIEWS if crop == "groundnut" else (YAM_REQUIRED_VIEWS if crop == "yam" else (PEPPER_REQUIRED_VIEWS if crop == "pepper" else (TOMATO_REQUIRED_VIEWS if crop == "tomato" else BASE_REQUIRED_VIEWS))))))))
     organs = {item.get("organ") for item in images if item.get("organ") != "whole_plant"} or {"whole_plant"}
     required = set()
     for organ in organs:
@@ -347,7 +348,7 @@ def _required_views(candidates: list, images: list, crop_key: str = "maize") -> 
 def _diagnostic_release_allowed(crop_key: str, packs: list, visual_candidates: dict) -> bool:
     """Fail closed for any crop with draft discovery leads or unvalidated claims."""
     crop = (crop_key or "").lower()
-    draft_leads_present = crop in {"maize", "rice", "cassava", "potato", "sweet_potato", "soybean", "groundnut", "yam", "tomato"}
+    draft_leads_present = crop in {"maize", "rice", "cassava", "potato", "sweet_potato", "soybean", "groundnut", "yam", "tomato", "pepper"}
     all_view_gates_open = bool(packs) and all(
         (pack.get("diagnostic_release_gate") or {}).get("diagnostic_claims_allowed") is True
         for pack in packs
