@@ -73,6 +73,34 @@ def validate_texture(arrays, nodata=None, tolerance=3.0):
             "max_abs_closure_error_pp":float(np.nanmax(err[valid])) if n else None,
             "cells_over_tolerance":int(bad.sum())}
 
+
+def validate_grouped_qa(layers):
+    """Run QA across matching property/depth groups.
+
+    layers maps (property_code, depth_label, statistic_code) to arrays already
+    converted to conventional units. Incomplete groups remain partial.
+    """
+    report={}
+    groups={}
+    for (prop,depth,stat),arr in layers.items():
+        groups.setdefault((prop,depth),{})[stat]=arr
+    for (prop,depth),stats in groups.items():
+        if all(s in stats for s in ("Q05","Q50","Q95")):
+            report[f"{prop}/{depth}/quantiles"]=validate_quantile_order(
+                {s:stats[s] for s in ("Q05","Q50","Q95")})
+        else:
+            report[f"{prop}/{depth}/quantiles"]={"status":"partial","reason":"quantile_triplet_incomplete"}
+    for depth in sorted({d for _,d,_ in layers}):
+        stats_by_property={}
+        for (prop,d,stat),arr in layers.items():
+            if d==depth and stat=="Q50": stats_by_property[prop]=arr
+        if all(p in stats_by_property for p in ("sand","silt","clay")):
+            report[f"texture/{depth}"]=validate_texture(
+                {p:stats_by_property[p] for p in ("sand","silt","clay")})
+        else:
+            report[f"texture/{depth}"]={"status":"partial","reason":"sand_silt_clay_triplet_incomplete"}
+    return report
+
 def inspect_and_clip(url, output, aoi, expected_resolution_m=250):
     """Extract Nigeria bounds while retaining source CRS/grid; no reprojection/resampling."""
     vsi="/vsicurl/"+url
@@ -198,6 +226,7 @@ def run(manifest_path):
     manifest=json.loads(Path(manifest_path).read_text())
     session=requests.Session()
     results=[]
+    grouped_arrays={}
     for item in manifest["layers"]:
         prop=item["property"]; depth=item["depth"]; stat=STATS[item["statistic"]]
         if prop not in UNITS or depth not in DEPTHS: raise ValueError(f"unsupported layer {item}")
@@ -209,6 +238,10 @@ def run(manifest_path):
             meta=inspect_and_clip(source_url,tif,manifest.get("aoi_wgs84",[-0.5,4.0,15.0,14.0]))
             digest=sha256_file(tif); size=tif.stat().st_size
             unit,divisor=UNITS[prop]
+            with rasterio.open(tif) as clipped:
+                values=clipped.read(1).astype("float64")
+                if clipped.nodata is not None: values[values==clipped.nodata]=np.nan
+                grouped_arrays[(prop,depth,stat)]=values*(meta["band_scale"]/divisor)+(meta["band_offset"]/divisor)
             object_key=f"soilid/derived/nigeria/soilgrids-2/{prop}/{depth}/{stat}/{digest}.tif"
             uploaded=upload_private(base,key,bucket,object_key,tif)
             readback=verify_object(base,key,bucket,object_key,digest,size)
@@ -248,7 +281,11 @@ def run(manifest_path):
             row["metadata"]["stac_sha256"]=stac_sha
             row["qa_report"]["stac_readback"]=stac_readback
             registered=register_asset(base,key,row)
-            results.append({"asset":row["asset_key"],"registration":registered,"sha256":digest,"object_readback":readback,"stac_readback":stac_readback})
+            results.append({"asset":row["asset_key"],"registration":registered,"sha256":digest,"object_readback":readback,"stac_readback":stac_readback,
+                            "property":prop,"depth":depth,"statistic":stat})
+    grouped_qa=validate_grouped_qa(grouped_arrays)
+    for result in results:
+        result["grouped_qa"]=grouped_qa
     return results
 
 if __name__=="__main__":
