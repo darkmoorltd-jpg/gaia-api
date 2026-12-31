@@ -28,6 +28,15 @@ MAX_IMAGE_BYTES = 15 * 1024 * 1024
 MAX_IMAGES_PER_CASE = 8
 ANALYSIS_VERSION = "mz12.2-multiview-v1"
 
+
+def _assert_engine_enabled() -> None:
+    enabled = os.environ.get("DIAGNOSTIC_CASE_ENGINE_ENABLED", "false").lower() == "true"
+    project_ref = _base_url().split("://")[-1].split(".", 1)[0]
+    allowed_ref = os.environ.get("DIAGNOSTIC_CASE_ENGINE_ALLOWED_PROJECT_REF", "ceyngigjjkdpejvqeuzq")
+    if not enabled or project_ref != allowed_ref:
+        raise HTTPException(404, "Multi-image diagnostic cases are not enabled in this environment")
+
+
 VIEW_ORGAN = {
     "ear_husk_intact": "ear", "ear_husk_opened": "ear",
     "ear_kernel_closeup": "ear", "ear_base": "ear", "ear_tip": "ear",
@@ -178,6 +187,7 @@ def create_case(
     region_code: Optional[str] = Form(None),
     authorization: Optional[str] = Header(default=None),
 ):
+    _assert_engine_enabled()
     user_id = _identity(authorization)
     crop = crop_key.strip().lower()
     if not crop or len(crop) > 80:
@@ -197,6 +207,7 @@ async def add_case_image(
     view_tag: str = Form(...),
     authorization: Optional[str] = Header(default=None),
 ):
+    _assert_engine_enabled()
     user_id = _identity(authorization)
     case = _owned_case(case_id, user_id)
     if case["status"] in ("analyzing", "completed"):
@@ -320,6 +331,7 @@ def _merge_visual_evidence(per_view: list, candidates: list) -> list:
 
 @router.get("/{case_id}")
 def get_case(case_id: str, authorization: Optional[str] = Header(default=None)):
+    _assert_engine_enabled()
     user_id = _identity(authorization)
     case = _owned_case(case_id, user_id)
     images = _db_get("gaia_diagnostic_case_images", {
@@ -332,6 +344,7 @@ def get_case(case_id: str, authorization: Optional[str] = Header(default=None)):
 
 @router.post("/{case_id}/analyze")
 def analyze_case(case_id: str, authorization: Optional[str] = Header(default=None)):
+    _assert_engine_enabled()
     user_id = _identity(authorization)
     case = _owned_case(case_id, user_id)
     if case["status"] in ("completed", "abstained", "needs_more_evidence") and case.get("analysis"):
