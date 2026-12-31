@@ -101,7 +101,7 @@ class MZ123CaptureMatrixTests(unittest.TestCase):
     def test_case_image_database_constraint_covers_every_supported_capture_view(self):
         from pathlib import Path
         import re
-        migration = Path("supabase/migrations/202612310004_mz12_2_diagnostic_case_engine.sql").read_text()
+        migration = Path("supabase/migrations/202612310006_mz12_3_capture_view_constraint_alignment.sql").read_text()
         match = re.search(r"view_tag\\s+text\\s+not\\s+null\\s+check\\s*\\(view_tag\\s+in\\s*\\((.*?)\\)\\)", migration, re.S)
         self.assertIsNotNone(match, "Could not locate the migration view_tag constraint")
         database_views = set(re.findall(r"'([a-z_]+)'", match.group(1)))
