@@ -3,7 +3,7 @@ name: GAIA diagnostic case engine tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/mz20-1-tomato-diagnostic-engine]
     paths:
       - "app/main.py"
       - "app/routers/logistics.py"
@@ -19,6 +19,11 @@ on:
       - "app/services/soybean_diagnostics.py"
       - "app/services/groundnut_diagnostics.py"
       - "app/services/yam_diagnostics.py"
+      - "app/services/tomato_diagnostics.py"
+      - "data/tomato/mz20_1_tomato_claim_packet_bundle_v1.0.0-draft.json"
+      - "tests/test_mz20_1_tomato_diagnostic.py"
+      - "supabase/migrations/202612310016_mz20_1_tomato_capture_view_tags.sql"
+      - "docs/TOMATO_MZ20_1_MULTI_IMAGE_CASE_ENGINE.md"
       - "app/services/yam_taxonomy.py"
       - "app/services/yam_morphology.py"
       - "app/routers/yam_morphology.py"
@@ -106,4 +111,4 @@ jobs:
       - name: Compile all application modules
         run: python -m compileall -q app
       - name: Run multi-image diagnostic case and HTTP E2E tests
-        run: python -m unittest tests.test_diagnostic_case_engine tests.test_mz12_3_diagnostic_workflow tests.test_mz14_1_cassava_diagnostic tests.test_mz15_1_potato_diagnostic tests.test_mz16_1_sweetpotato_diagnostic tests.test_mz17_1_soybean_diagnostic tests.test_mz18_1_groundnut_diagnostic tests.test_mz19_1_yam_diagnostic -v
+        run: python -m unittest tests.test_diagnostic_case_engine tests.test_mz12_3_diagnostic_workflow tests.test_mz14_1_cassava_diagnostic tests.test_mz15_1_potato_diagnostic tests.test_mz16_1_sweetpotato_diagnostic tests.test_mz17_1_soybean_diagnostic tests.test_mz18_1_groundnut_diagnostic tests.test_mz19_1_yam_diagnostic tests.test_mz20_1_tomato_diagnostic -v
