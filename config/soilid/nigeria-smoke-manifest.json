@@ -1,0 +1,7 @@
+{
+  "dataset_version": "soilgrids-2.0",
+  "aoi_wgs84": [-0.5, 4.0, 15.0, 14.0],
+  "layers": [
+    {"property": "phh2o", "depth": "0-5cm", "statistic": "Q0.5"}
+  ]
+}
