@@ -1,4 +1,5 @@
 name: GAIA diagnostic case engine tests
+# MZ-18.1 groundnut regression suite included
 
 on:
   push:
