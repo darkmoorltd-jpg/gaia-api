@@ -89,6 +89,8 @@ Migrations:
 
 Both migrations have been applied to staging project `ceyngigjjkdpejvqeuzq`. The tables, private bucket, RLS flags and role privileges were queried after migration and verified. Production Supabase was not modified.
 
+The API feature gate `DIAGNOSTIC_CASE_ENGINE_ENABLED` defaults to `false`. The allowed Supabase project reference defaults to staging (`ceyngigjjkdpejvqeuzq`). All case routes return 404 unless the flag is explicitly enabled and the configured Supabase project matches the allowlist. Do not enable this on the production service until the production schema migration, storage bucket, and deployment verification have been approved.
+
 ## Current release boundary
 
 This increment is a real persistent multi-image evidence workflow. It is not yet a definitive diagnosis engine.
@@ -103,7 +105,7 @@ This increment is a real persistent multi-image evidence workflow. It is not yet
 
 ## Verification state
 
-- Backend unit-test workflow for commit `10bef94e89e174a5db4b2b484f941b5607f38cf5`: passed.
+- Backend unit-test workflow for commit `10bef94e89e174a5db4b2b484f941b5607f38cf5`: passed; staging-only feature-gate tests added afterward and awaiting their latest CI run.
 - Staging schema and privilege verification: passed.
 - Mobile TypeScript and Expo bundle validation: running at the time of this report.
 - Android APK build: running/queued at the time of this report.
