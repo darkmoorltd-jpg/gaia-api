@@ -468,7 +468,7 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
             )
 
         visual_evidence = _merge_visual_evidence(per_view, candidates)
-        structured_differentials = build_structured_differentials(candidates, case.get("field_context") or {})
+        structured_differentials = build_structured_differentials(candidates, case.get("field_context") or {}, case.get("crop_key"))
         any_observations = any(
             any(
                 not observation.get("insufficient", False)
