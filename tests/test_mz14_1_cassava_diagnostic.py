@@ -67,7 +67,7 @@ class MZ141CassavaEvidenceTests(unittest.TestCase):
     def test_root_rot_is_a_syndrome_and_not_a_single_pathogen_claim(self):
         leads = cassava_discovery_leads_for_view("cassava_storage_root_cross_section")
         root_rot = next(lead for lead in leads if lead["card_id"] == "cassava:cassava-dis-004")
-        self.assertEqual(root_rot["category"], "fungal")
+        self.assertEqual(root_rot["category"], "root_rot_syndrome")
         self.assertIn("syndrome", root_rot["source_limitations"].lower())
         self.assertIn("laboratory", root_rot["source_limitations"].lower())
 
