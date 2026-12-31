@@ -98,6 +98,15 @@ class MZ123HttpCaseFlowTests(unittest.TestCase):
 
 
 class MZ123CaptureMatrixTests(unittest.TestCase):
+    def test_case_image_database_constraint_covers_every_supported_capture_view(self):
+        from pathlib import Path
+        import re
+        migration = Path("supabase/migrations/202612310004_mz12_2_diagnostic_case_engine.sql").read_text()
+        match = re.search(r"view_tag\\s+text\\s+not\\s+null\\s+check\\s*\\(view_tag\\s+in\\s*\\((.*?)\\)\\)", migration, re.S)
+        self.assertIsNotNone(match, "Could not locate the migration view_tag constraint")
+        database_views = set(re.findall(r"'([a-z_]+)'", match.group(1)))
+        self.assertEqual(database_views, set(diagnostic_cases.VIEW_ORGAN))
+
     def test_every_capture_view_has_an_organ_and_explicit_thresholds(self):
         self.assertEqual(set(CAPTURE_QUALITY_REQUIREMENTS), set(diagnostic_cases.VIEW_ORGAN))
         for view, profile in CAPTURE_QUALITY_REQUIREMENTS.items():
@@ -190,6 +199,21 @@ class MZ123StructuredDifferentialTests(unittest.TestCase):
 
 
 class MZ123CaseAnalysisIntegrationTests(unittest.TestCase):
+    def test_visual_evidence_is_not_sorted_as_a_diagnostic_ranking(self):
+        candidates = [
+            {"card_id": "maize:z", "common_name": "Candidate Z", "evidence_status": "draft"},
+            {"card_id": "maize:a", "common_name": "Candidate A", "evidence_status": "unreviewed"},
+        ]
+        per_view = [
+            {"view_tag": "upper_blade", "analysis": {"observations": [
+                {"card_id": "maize:z", "evidence_for": ["one", "two", "three"], "evidence_against": []},
+                {"card_id": "maize:a", "evidence_for": [], "evidence_against": []},
+            ]}},
+        ]
+        merged = diagnostic_cases._merge_visual_evidence(per_view, candidates)
+        self.assertEqual([item["card_id"] for item in merged], ["maize:a", "maize:z"])
+        self.assertEqual(merged[1]["support_count"], 3)
+
     def test_stored_multiview_case_runs_through_retrieval_observation_and_differential_pipeline(self):
         buffer = io.BytesIO()
         Image.new("RGB", (512, 512), (90, 140, 70)).save(buffer, format="JPEG")
