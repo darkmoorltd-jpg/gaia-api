@@ -22,6 +22,7 @@ from app.services.knowledge_snapshot import attest_knowledge_snapshot
 from app.services.release_manifest import build_release_manifest
 from app.services.evidence_binding import load_bound_evidence_bytes, EvidenceBindingError, require_case_evidence_pair
 from app.routers.uaia_receipts import router as uaia_receipts_router
+from app.routers.evidence_governance import router as evidence_governance_router
 from app.routers.identity_orchestration import router as identity_orchestration_router
 from app.routers.identity_onboarding import router as identity_onboarding_router
 from app.routers.identity_verification import router as identity_verification_router
@@ -93,6 +94,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="GAIA Model API", version="2.0.0", lifespan=lifespan)
 
+app.include_router(evidence_governance_router)
 app.include_router(voice_router)
 app.include_router(weed_router)
 app.include_router(farming_calendar_router)
