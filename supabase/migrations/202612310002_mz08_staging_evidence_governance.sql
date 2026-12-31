@@ -178,7 +178,7 @@ begin
          when tg_table_name = 'claim_sources' then jsonb_build_object('claim_id',keyj->'claim_id','claim_version',keyj->'claim_version','source_id',keyj->'source_id')
          else coalesce(keyj->'source_id',keyj->'reviewer_id') end,
     oldj, newj, current_user);
-  return coalesce(new, old);
+  if tg_op = 'DELETE' then return old; else return new; end if;
 end;
 $$;
 revoke all on function l4_governance.write_audit_event() from public, anon, authenticated;
