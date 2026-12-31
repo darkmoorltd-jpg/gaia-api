@@ -22,6 +22,19 @@ CAPTURE_QUALITY_REQUIREMENTS = {
     "stalk_split": {"organ": "stalk", "min_pixels": 400, "min_sharpness": 45, "max_glare_ratio": 0.08},
     "root_crown": {"organ": "root", "min_pixels": 350, "min_sharpness": 35, "max_glare_ratio": 0.12},
     "root_washed": {"organ": "root", "min_pixels": 400, "min_sharpness": 40, "max_glare_ratio": 0.10},
+    "rice_whole_plant":{"organ":"whole_plant","min_pixels":400,"min_sharpness":25,"max_glare_ratio":0.15},
+    "rice_upper_leaf":{"organ":"leaf","min_pixels":350,"min_sharpness":35,"max_glare_ratio":0.12},
+    "rice_lower_leaf":{"organ":"leaf","min_pixels":350,"min_sharpness":35,"max_glare_ratio":0.12},
+    "rice_leaf_upper_surface":{"organ":"leaf","min_pixels":350,"min_sharpness":40,"max_glare_ratio":0.10},
+    "rice_leaf_underside":{"organ":"leaf","min_pixels":350,"min_sharpness":40,"max_glare_ratio":0.10},
+    "rice_leaf_transmitted_light":{"organ":"leaf","min_pixels":350,"min_sharpness":45,"max_glare_ratio":0.08},
+    "rice_lower_sheath_waterline":{"organ":"sheath","min_pixels":350,"min_sharpness":40,"max_glare_ratio":0.10},
+    "rice_flag_leaf_sheath":{"organ":"sheath","min_pixels":350,"min_sharpness":40,"max_glare_ratio":0.10},
+    "rice_split_stem":{"organ":"stem","min_pixels":400,"min_sharpness":45,"max_glare_ratio":0.08},
+    "rice_root_washed":{"organ":"root","min_pixels":400,"min_sharpness":40,"max_glare_ratio":0.10},
+    "rice_panicle_full":{"organ":"panicle","min_pixels":400,"min_sharpness":35,"max_glare_ratio":0.12},
+    "rice_panicle_closeup":{"organ":"panicle","min_pixels":400,"min_sharpness":45,"max_glare_ratio":0.08},
+    "rice_grain_closeup":{"organ":"grain","min_pixels":400,"min_sharpness":45,"max_glare_ratio":0.08},
 }
 
 
