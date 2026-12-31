@@ -129,8 +129,9 @@ class MZ123CaptureMatrixTests(unittest.TestCase):
         groundnut_migration = Path("supabase/migrations/202612310012_mz18_1_groundnut_capture_view_tags.sql").read_text()
         yam_migration = Path("supabase/migrations/202612310013_mz19_1_yam_capture_view_tags.sql").read_text()
         tomato_migration = Path("supabase/migrations/202612310016_mz20_1_tomato_capture_view_tags.sql").read_text()
+        pepper_migration = Path("supabase/migrations/202612310017_mz21_1_pepper_capture_view_tags.sql").read_text()
         matches = re.findall(r"check\s*\(\s*view_tag\s+in\s*\((.*?)\)\s*\)", migration + "\n" + rice_migration + "\n" + cassava_migration + "\n" + potato_migration + "\n" + sweetpotato_migration + "\n" + soybean_migration + "\n" + groundnut_migration + "\n" + yam_migration + "\n" + tomato_migration, re.S)
-        self.assertEqual(len(matches), 9, "Could not locate all nine crop view_tag constraints")
+        self.assertEqual(len(matches), 10, "Could not locate all ten crop view_tag constraints")
         database_views = set().union(*(set(re.findall(r"'([a-z_]+)'", match)) for match in matches))
         from app.services.cassava_diagnostics import CASSAVA_VIEW_ORGAN
         from app.services.potato_diagnostics import POTATO_VIEW_ORGAN
