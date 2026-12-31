@@ -7,7 +7,7 @@
 18 pepper-namespaced views cover whole plant, seedling/transplant, upper/lower leaf, leaf underside, lesions, leaf curl, stem exterior/cross-section, washed roots, flowers, green/ripe fruit, fruit lesions, calyx attachment, fruit cross-section and field pattern. Organ-specific required-view sets and quality profiles are defined in `app/services/pepper_diagnostics.py`.
 
 ## Draft evidence packets
-Eight disease/syndrome discovery packets cover anthracnose-like lesions, bacterial spot-like lesions, bacterial wilt syndrome, Phytophthora blight, Cercospora-like leaf spot, virus-like mosaic, leaf-curl syndrome and fruit rot/blossom-end differential. Eight nutrient leads and six abiotic leads are included. Five pest leads are recorded as research leads but deliberately not injected into diagnostic candidate generation until entomology review and evidence integration.
+Eight disease/syndrome discovery packets cover anthracnose-like lesions, bacterial spot-like lesions, bacterial wilt syndrome, Phytophthora blight, Cercospora-like leaf spot, virus-like mosaic, leaf-curl syndrome and fruit rot/blossom-end differential. Eight nutrient leads and six abiotic leads are included. Five pest leads are surfaced only as quarantined observation leads. They cannot assign insect species or trigger control recommendations; independent entomology review is required before promotion.
 
 ## Scientific safeguards
 - Farmer-declared *Capsicum* species is metadata, not image-verified taxonomy.
