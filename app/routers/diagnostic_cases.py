@@ -17,7 +17,7 @@ from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 from PIL import Image
 
 from app.services.auth import verify_supabase_token
-from app.main import compute_quality
+from app.services.capture_quality import compute_quality
 from app.services.l4_graphrag import build_candidate_pack
 from app.services.deepseek_vision import run_l5_differential
 from app.services.scan_service import deduct_scan
@@ -213,14 +213,18 @@ async def add_case_image(
     if not contents or len(contents) > MAX_IMAGE_BYTES:
         raise HTTPException(413 if contents else 400, "Image must be between 1 byte and 15 MB")
     try:
-        img = Image.open(__import__("io").BytesIO(contents))
-        img.verify()
+        source = Image.open(__import__("io").BytesIO(contents))
+        source_format = (source.format or "").upper()
+        source.verify()
         img = Image.open(__import__("io").BytesIO(contents)).convert("RGB")
     except Exception:
         raise HTTPException(400, "Unsupported or invalid image")
     mime = image.content_type or "image/jpeg"
-    if mime not in ("image/jpeg", "image/png", "image/webp"):
+    expected_format = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}
+    if mime not in expected_format:
         raise HTTPException(415, "Only JPEG, PNG and WebP images are accepted")
+    if source_format != expected_format[mime]:
+        raise HTTPException(415, "Image bytes do not match the declared MIME type")
     fmt_ext = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}[mime]
     quality = compute_quality(img, view_tag)
     if not quality["ok"]:
@@ -244,7 +248,8 @@ async def add_case_image(
         raise
     count = len(current) + 1
     _db_patch("gaia_diagnostic_cases", {"id": "eq." + case_id, "owner_user_id": "eq." + user_id}, {
-        "image_count": count, "updated_at": datetime.now(timezone.utc).isoformat(),
+        "image_count": count, "status": "open", "analysis": None, "analysis_error": None,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
     })
     return {"image_id": row["id"], "case_id": case_id, "view_tag": view_tag, "organ": VIEW_ORGAN[view_tag], "sha256": digest, "quality": quality}
 
@@ -252,7 +257,9 @@ async def add_case_image(
 def _required_views(candidates: list, images: list) -> list[str]:
     views = {item["view_tag"] for item in images}
     required = set()
-    organs = {item.get("organ") for item in images}
+    organs = {item.get("organ") for item in images if item.get("organ") != "whole_plant"}
+    if not organs:
+        organs = {"whole_plant"}
     for organ in organs:
         required.update(BASE_REQUIRED_VIEWS.get(organ, []))
     for candidate in candidates:
@@ -344,8 +351,7 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
         raise HTTPException(409, "Diagnostic case state changed; reload the case")
     charged = False
     try:
-        remaining = deduct_scan(user_id, cost=1)
-        charged = True
+        remaining = None
         packs = []
         per_view = []
         for record in images:
@@ -376,7 +382,7 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
                 "message": "Required diagnostic views are missing. No definitive conclusion was attempted.",
                 "required_views": missing_views, "available_views": distinct_views,
                 "candidate_count": len(candidates), "score_semantics": "retrieval relevance only; not diagnostic probability",
-                "scans_remaining": remaining, "analysis_version": ANALYSIS_VERSION,
+                "scans_remaining": None, "analysis_version": ANALYSIS_VERSION,
             }
             _db_patch("gaia_diagnostic_cases", {"id": "eq." + case_id, "owner_user_id": "eq." + user_id}, {
                 "status": "needs_more_evidence", "analysis": result, "image_count": len(images),
@@ -384,6 +390,9 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
             })
             return result
 
+        # One scan is charged per complete case analysis, never per uploaded image.
+        remaining = deduct_scan(user_id, cost=1)
+        charged = True
         all_release_gates_open = bool(packs) and all(
             (p.get("diagnostic_release_gate") or {}).get("diagnostic_claims_allowed") is True
             for p in packs
