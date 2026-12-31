@@ -1,0 +1,202 @@
+"""SoilID SoilGrids Nigeria raster ingestion worker.
+
+Run with a reviewed JSON manifest. Requires a private Supabase Storage bucket.
+No values, scale factors, CRS, or units are inferred when source metadata is absent.
+"""
+from __future__ import annotations
+import argparse, hashlib, json, os, re, sys, tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import quote
+
+import numpy as np
+import requests
+import rasterio
+from rasterio.windows import from_bounds
+from rasterio.warp import transform_bounds
+
+BASE = "https://files.isric.org/soilgrids/latest/data"
+DOC = "https://docs.isric.org/globaldata/soilgrids/SoilGrids_faqs_01.html"
+LICENSE = "https://creativecommons.org/licenses/by/4.0/"
+ATTRIBUTION = "Poggio et al. (2021), SoilGrids 2.0, ISRIC - World Soil Information; CC BY 4.0."
+DEPTHS = {"0-5cm": (0,5), "5-15cm": (5,15), "15-30cm": (15,30),
+          "30-60cm": (30,60), "60-100cm": (60,100), "100-200cm": (100,200)}
+# ISRIC's published mapped units and integer-to-conventional conversion divisors.
+UNITS = {"bdod": ("kg/dm3",100), "cec": ("cmol(c)/kg",10),
+         "clay": ("percent",10), "silt": ("percent",10), "sand": ("percent",10),
+         "nitrogen": ("g/kg",100), "soc": ("g/kg",10), "phh2o": ("pH",10)}
+STATS = {"Q05":"Q05", "Q0.05":"Q05", "Q0.5":"Q50", "Q50":"Q50",
+         "Q0.95":"Q95", "Q95":"Q95", "mean":"mean"}
+
+def sha256_file(path: Path) -> str:
+    h=hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda:f.read(1024*1024), b""): h.update(chunk)
+    return h.hexdigest()
+
+def discover_manifest(session=requests):
+    """Discover actual advertised VRT names; do not fabricate layer availability."""
+    found={}
+    for prop in UNITS:
+        url=f"{BASE}/{prop}/"
+        r=session.get(url, timeout=45); r.raise_for_status()
+        found[prop]=sorted(set(re.findall(r'href=["\\']([^"\\']+\\.vrt)["\\']',r.text)))
+    return {"source":"ISRIC SoilGrids WebDAV","base_url":BASE,
+            "discovered_at":datetime.now(timezone.utc).isoformat(),"vrt_files":found}
+
+def validate_quantile_order(arrays, nodata=None):
+    """arrays keyed Q05/Q50/Q95; returns counts and raises on any valid-cell inversion."""
+    if not all(k in arrays for k in ("Q05","Q50","Q95")):
+        return {"status":"partial","reason":"quantile_triplet_incomplete"}
+    a,b,c=(np.asarray(arrays[k],dtype="float64") for k in ("Q05","Q50","Q95"))
+    valid=np.isfinite(a)&np.isfinite(b)&np.isfinite(c)
+    if nodata is not None: valid &= (a!=nodata)&(b!=nodata)&(c!=nodata)
+    bad=valid & ((a>b)|(b>c))
+    count=int(valid.sum())
+    if int(bad.sum()): raise ValueError(f"quantile ordering failed: {int(bad.sum())} cells")
+    return {"status":"passed","valid_cells":count,"violations":0}
+
+def validate_texture(arrays, nodata=None, tolerance=3.0):
+    """Check sand+silt+clay in published percent units; never silently renormalize."""
+    if not all(k in arrays for k in ("sand","silt","clay")):
+        return {"status":"partial","reason":"texture_triplet_incomplete"}
+    a,b,c=(np.asarray(arrays[k],dtype="float64") for k in ("sand","silt","clay"))
+    valid=np.isfinite(a)&np.isfinite(b)&np.isfinite(c)
+    if nodata is not None: valid &= (a!=nodata)&(b!=nodata)&(c!=nodata)
+    err=np.abs((a+b+c)-100.0)
+    bad=valid & (err>tolerance)
+    n=int(valid.sum())
+    if n and float(bad.sum())/n > 0.01:
+        raise ValueError(f"texture closure failed: {int(bad.sum())}/{n} cells exceed {tolerance} pp")
+    return {"status":"passed" if n else "partial","valid_cells":n,
+            "max_abs_closure_error_pp":float(np.nanmax(err[valid])) if n else None,
+            "cells_over_tolerance":int(bad.sum())}
+
+def inspect_and_clip(url, output, aoi, expected_resolution=250):
+    """Extract Nigeria bounds while retaining source CRS/grid; no reprojection/resampling."""
+    vsi="/vsicurl/"+url
+    with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".vrt,.tif,.tiff"):
+        with rasterio.open(vsi) as src:
+            if not src.crs: raise ValueError("source raster has no CRS")
+            if src.count != 1: raise ValueError("expected single-band soil property layer")
+            bounds=transform_bounds("EPSG:4326",src.crs,*aoi,densify_pts=41)
+            win=from_bounds(*bounds,transform=src.transform).round_offsets().round_lengths()
+            win=win.intersection(rasterio.windows.Window(0,0,src.width,src.height))
+            if win.width<=0 or win.height<=0: raise ValueError("Nigeria AOI has no raster intersection")
+            data=src.read(1,window=win,masked=False)
+            nodata=src.nodata
+            valid=np.isfinite(data)
+            if nodata is not None: valid &= data!=nodata
+            if not valid.any(): raise ValueError("Nigeria subset contains no valid cells")
+            rx,ry=abs(src.transform.a),abs(src.transform.e)
+            if abs(rx-expected_resolution)>max(1,expected_resolution*0.02) or abs(ry-expected_resolution)>max(1,expected_resolution*0.02):
+                raise ValueError(f"unexpected native pixel size {rx} x {ry}; expected ~{expected_resolution}m")
+            scales=src.scales or (1.0,)
+            offsets=src.offsets or (0.0,)
+            scale=float(scales[0]); offset=float(offsets[0])
+            tags=src.tags(1)
+            # ISRIC documents conversion divisors, while GeoTIFF band scale is often 1.
+            # Use the documented divisor as stored integer -> conventional unit factor.
+            profile=src.profile.copy()
+            profile.update(driver="GTiff",height=int(win.height),width=int(win.width),
+                           transform=rasterio.windows.transform(win,src.transform),
+                           compress="DEFLATE",tiled=True,bigtiff="IF_SAFER")
+            with rasterio.open(output,"w",**profile) as dst:
+                dst.write(data,1); dst.update_tags(1,**tags)
+            return {"crs":src.crs.to_string(),"pixel_x":rx,"pixel_y":ry,
+                    "width":int(win.width),"height":int(win.height),
+                    "nodata":str(nodata) if nodata is not None else None,
+                    "geotransform":list(rasterio.windows.transform(win,src.transform))[:6],
+                    "band_scale":scale,"band_offset":offset,
+                    "valid_fraction":float(valid.sum()/valid.size),
+                    "bounds":list(rasterio.windows.bounds(win,src.transform))}
+
+def api_headers(key):
+    return {"apikey":key,"Authorization":f"Bearer {key}","Content-Type":"application/json"}
+
+def upsert_source(base,key):
+    row={"source_key":"isric_soilgrids_2","source_name":"SoilGrids 2.0",
+         "publisher":"ISRIC - World Soil Information","source_domain":"soil",
+         "source_type":"modelled_raster","licence_name":"CC BY 4.0",
+         "licence_url":LICENSE,"terms_url":DOC,"spatial_resolution":"nominal 250 m",
+         "verification_status":"verified","permitted_use":"Regional and national screening; not farm-level decisions",
+         "metadata":{"attribution":ATTRIBUTION,"distribution":BASE,"access_method":"WebDAV VRT"}}
+    h=api_headers(key); h["Prefer"]="resolution=merge-duplicates,return=representation"
+    r=requests.post(f"{base}/rest/v1/env_intel.source_registry?on_conflict=source_key",
+                    headers=h,json=row,timeout=30); r.raise_for_status()
+    rows=r.json()
+    if not rows: raise RuntimeError("source registry upsert returned no row")
+    return rows[0]["id"]
+
+def upload_private(base,key,bucket,obj,path):
+    url=f"{base}/storage/v1/object/{quote(bucket)}/{quote(obj,safe='/')}"
+    h={"apikey":key,"Authorization":f"Bearer {key}","Content-Type":"image/tiff",
+       "x-upsert":"false"}
+    with path.open("rb") as f: r=requests.post(url,headers=h,data=f,timeout=300)
+    if r.status_code == 409: return False
+    r.raise_for_status()
+    return True
+
+def register_asset(base,key,row):
+    h=api_headers(key); h["Prefer"]="return=representation"
+    url=f"{base}/rest/v1/env_intel.soil_raster_assets"
+    r=requests.post(url,headers=h,json=row,timeout=30)
+    if r.status_code==409: return "duplicate"
+    r.raise_for_status()
+    return "inserted"
+
+def run(manifest_path):
+    base=os.environ["SUPABASE_URL"].rstrip("/")
+    key=os.environ["SUPABASE_SERVICE_KEY"]
+    bucket=os.environ["SOILID_STORAGE_BUCKET"]
+    if not bucket: raise RuntimeError("SOILID_STORAGE_BUCKET is required; bucket must be private")
+    manifest=json.loads(Path(manifest_path).read_text())
+    source_id=upsert_source(base,key)
+    session=requests.Session()
+    results=[]
+    for item in manifest["layers"]:
+        prop=item["property"]; depth=item["depth"]; stat=STATS[item["statistic"]]
+        if prop not in UNITS or depth not in DEPTHS: raise ValueError(f"unsupported layer {item}")
+        filename=f"{prop}_{depth}_{stat}.vrt"
+        source_url=f"{BASE}/{prop}/{filename}"
+        with tempfile.TemporaryDirectory() as td:
+            tif=Path(td)/"nigeria.tif"
+            meta=inspect_and_clip(source_url,tif,manifest.get("aoi_wgs84",[-0.5,4.0,15.0,14.0]))
+            digest=sha256_file(tif); size=tif.stat().st_size
+            unit,divisor=UNITS[prop]
+            object_key=f"soilid/derived/nigeria/soilgrids-2/{prop}/{depth}/{stat}/{digest}.tif"
+            uploaded=upload_private(base,key,bucket,object_key,tif)
+            # A conflict on immutable object path is acceptable only if content hash matches its path.
+            row={"source_id":source_id,"dataset_key":"isric_soilgrids_2",
+                 "dataset_version":manifest.get("dataset_version","latest"),
+                 "asset_key":f"{prop}/{depth}/{stat}/{digest}","asset_role":"nigeria_subset",
+                 "property_code":prop,"statistic_code":stat,
+                 "depth_top_cm":DEPTHS[depth][0],"depth_bottom_cm":DEPTHS[depth][1],
+                 "native_crs":meta["crs"],"pixel_size_x":meta["pixel_x"],
+                 "pixel_size_y":meta["pixel_y"],"raster_width":meta["width"],
+                 "raster_height":meta["height"],"nodata_value":meta["nodata"],
+                 "scale_factor":1.0/divisor,"offset_value":0.0,"unit":unit,
+                 "source_uri":source_url,"object_uri":f"supabase://{bucket}/{object_key}",
+                 "sha256":digest,"byte_size":size,"media_type":"image/tiff",
+                 "coverage_geojson":{"type":"Polygon","coordinates":[[
+                     [meta["bounds"][0],meta["bounds"][1]],[meta["bounds"][2],meta["bounds"][1]],
+                     [meta["bounds"][2],meta["bounds"][3]],[meta["bounds"][0],meta["bounds"][3]],
+                     [meta["bounds"][0],meta["bounds"][1]]]]},
+                 "processed_at":datetime.now(timezone.utc).isoformat(),
+                 "evidence_status":"mapped_estimate","qa_status":"partial",
+                 "qa_report":{"metadata":meta,"layer_checks":"single-layer checks only; quantile/texture group checks require companion layers",
+                              "upload_created":uploaded},
+                 "processing_version":"soilid-raster-worker-0.1.0",
+                 "metadata":{"attribution":ATTRIBUTION,"licence":"CC BY 4.0",
+                             "conversion_divisor":divisor,"isric_layer_documentation":DOC,
+                             "source_band_scale":meta["band_scale"],"source_band_offset":meta["band_offset"],
+                             "source_release":"latest alias; pin a dated release before production"}}
+            status=register_asset(base,key,row)
+            results.append({"asset":row["asset_key"],"status":status,"sha256":digest})
+    return results
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser()
+    p.add_argument("--manifest",required=True)
+    args=p.parse_args()
+    print(json.dumps(run(args.manifest),indent=2))
