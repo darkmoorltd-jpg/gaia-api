@@ -1,0 +1,260 @@
+{
+  "schema_version": "1.0.0",
+  "crop_key": "cocoa",
+  "scientific_name": "Theobroma cacao",
+  "status": "draft_unreviewed_discovery_leads_not_diagnostic_authority",
+  "scope": "Capture routing and quarantined observation leads only. No definitive diagnosis, pathogen attribution, cultivar identification, treatment authority or pesticide recommendation.",
+  "disease_claim_packets": [
+    {
+      "claim_id": "COC-DIS-001",
+      "name": "Black pod disease",
+      "category": "oomycete",
+      "causal_agent": "Phytophthora spp.",
+      "visual_claim": "Dark, expanding pod lesions; species attribution requires laboratory confirmation.",
+      "differentials": [
+        "Nutrient deficiency",
+        "Abiotic or chemical injury",
+        "Other pathogens with overlapping symptoms"
+      ],
+      "views": [
+        "cocoa_pod_lesion_closeup"
+      ],
+      "sources": [
+        {
+          "source_id": "COCOA_GHANA_EXTENSION",
+          "title": "Manual for Cocoa Extension in Ghana",
+          "url": "https://cgspace.cgiar.org/server/api/core/bitstreams/48c5a0b9-c71b-4c86-9869-e76f5f0d0ea8/content"
+        },
+        {
+          "source_id": "COCOBOD_IPMP",
+          "title": "Ghana Cocoa Board Integrated Pest Management Plan",
+          "url": "https://cocobod.gh/resource_files/integrated-pest-management-plan-for-the-ghana-tree-crop-diversification-project.pdf"
+        },
+        {
+          "source_id": "ICCO_DISEASES",
+          "title": "International Cocoa Organization: Pests & Diseases",
+          "url": "https://www.icco.org/pests-diseases/"
+        }
+      ],
+      "limitations": "International/general references; not proof of local Nigerian prevalence, cultivar susceptibility, diagnostic accuracy or treatment suitability. Expert review and local validation required."
+    },
+    {
+      "claim_id": "COC-DIS-002",
+      "name": "Cocoa swollen shoot disease",
+      "category": "viral",
+      "causal_agent": "Cacao swollen shoot badnavirus complex",
+      "visual_claim": "Leaf vein banding, mosaic/chlorosis and swollen shoots; visual signs cannot confirm virus.",
+      "differentials": [
+        "Nutrient deficiency",
+        "Abiotic or chemical injury",
+        "Other pathogens with overlapping symptoms"
+      ],
+      "views": [
+        "cocoa_young_leaf"
+      ],
+      "sources": [
+        {
+          "source_id": "COCOA_GHANA_EXTENSION",
+          "title": "Manual for Cocoa Extension in Ghana",
+          "url": "https://cgspace.cgiar.org/server/api/core/bitstreams/48c5a0b9-c71b-4c86-9869-e76f5f0d0ea8/content"
+        },
+        {
+          "source_id": "COCOBOD_IPMP",
+          "title": "Ghana Cocoa Board Integrated Pest Management Plan",
+          "url": "https://cocobod.gh/resource_files/integrated-pest-management-plan-for-the-ghana-tree-crop-diversification-project.pdf"
+        },
+        {
+          "source_id": "ICCO_DISEASES",
+          "title": "International Cocoa Organization: Pests & Diseases",
+          "url": "https://www.icco.org/pests-diseases/"
+        }
+      ],
+      "limitations": "International/general references; not proof of local Nigerian prevalence, cultivar susceptibility, diagnostic accuracy or treatment suitability. Expert review and local validation required."
+    },
+    {
+      "claim_id": "COC-DIS-003",
+      "name": "Phytophthora stem canker",
+      "category": "oomycete",
+      "causal_agent": "Phytophthora spp.",
+      "visual_claim": "Water-soaked bark lesions and canker-like injury; rule out other causes.",
+      "differentials": [
+        "Nutrient deficiency",
+        "Abiotic or chemical injury",
+        "Other pathogens with overlapping symptoms"
+      ],
+      "views": [
+        "cocoa_stem_canker_margin"
+      ],
+      "sources": [
+        {
+          "source_id": "COCOA_GHANA_EXTENSION",
+          "title": "Manual for Cocoa Extension in Ghana",
+          "url": "https://cgspace.cgiar.org/server/api/core/bitstreams/48c5a0b9-c71b-4c86-9869-e76f5f0d0ea8/content"
+        },
+        {
+          "source_id": "COCOBOD_IPMP",
+          "title": "Ghana Cocoa Board Integrated Pest Management Plan",
+          "url": "https://cocobod.gh/resource_files/integrated-pest-management-plan-for-the-ghana-tree-crop-diversification-project.pdf"
+        },
+        {
+          "source_id": "ICCO_DISEASES",
+          "title": "International Cocoa Organization: Pests & Diseases",
+          "url": "https://www.icco.org/pests-diseases/"
+        }
+      ],
+      "limitations": "International/general references; not proof of local Nigerian prevalence, cultivar susceptibility, diagnostic accuracy or treatment suitability. Expert review and local validation required."
+    },
+    {
+      "claim_id": "COC-DIS-004",
+      "name": "Thread blight",
+      "category": "fungal",
+      "causal_agent": "Marasmiellus scandens",
+      "visual_claim": "Thread-like fungal growth and retained dead leaves; field identification is provisional.",
+      "differentials": [
+        "Nutrient deficiency",
+        "Abiotic or chemical injury",
+        "Other pathogens with overlapping symptoms"
+      ],
+      "views": [
+        "cocoa_leaf_underside"
+      ],
+      "sources": [
+        {
+          "source_id": "COCOA_GHANA_EXTENSION",
+          "title": "Manual for Cocoa Extension in Ghana",
+          "url": "https://cgspace.cgiar.org/server/api/core/bitstreams/48c5a0b9-c71b-4c86-9869-e76f5f0d0ea8/content"
+        },
+        {
+          "source_id": "COCOBOD_IPMP",
+          "title": "Ghana Cocoa Board Integrated Pest Management Plan",
+          "url": "https://cocobod.gh/resource_files/integrated-pest-management-plan-for-the-ghana-tree-crop-diversification-project.pdf"
+        },
+        {
+          "source_id": "ICCO_DISEASES",
+          "title": "International Cocoa Organization: Pests & Diseases",
+          "url": "https://www.icco.org/pests-diseases/"
+        }
+      ],
+      "limitations": "International/general references; not proof of local Nigerian prevalence, cultivar susceptibility, diagnostic accuracy or treatment suitability. Expert review and local validation required."
+    },
+    {
+      "claim_id": "COC-DIS-005",
+      "name": "Pink disease",
+      "category": "fungal",
+      "causal_agent": "Erythricium salmonicolor",
+      "visual_claim": "Pink growth and branch dieback; confirm causal organism.",
+      "differentials": [
+        "Nutrient deficiency",
+        "Abiotic or chemical injury",
+        "Other pathogens with overlapping symptoms"
+      ],
+      "views": [
+        "cocoa_stem_canker_external"
+      ],
+      "sources": [
+        {
+          "source_id": "COCOA_GHANA_EXTENSION",
+          "title": "Manual for Cocoa Extension in Ghana",
+          "url": "https://cgspace.cgiar.org/server/api/core/bitstreams/48c5a0b9-c71b-4c86-9869-e76f5f0d0ea8/content"
+        },
+        {
+          "source_id": "COCOBOD_IPMP",
+          "title": "Ghana Cocoa Board Integrated Pest Management Plan",
+          "url": "https://cocobod.gh/resource_files/integrated-pest-management-plan-for-the-ghana-tree-crop-diversification-project.pdf"
+        },
+        {
+          "source_id": "ICCO_DISEASES",
+          "title": "International Cocoa Organization: Pests & Diseases",
+          "url": "https://www.icco.org/pests-diseases/"
+        }
+      ],
+      "limitations": "International/general references; not proof of local Nigerian prevalence, cultivar susceptibility, diagnostic accuracy or treatment suitability. Expert review and local validation required."
+    },
+    {
+      "claim_id": "COC-DIS-006",
+      "name": "Cocoa anthracnose",
+      "category": "fungal",
+      "causal_agent": "Colletotrichum spp.",
+      "visual_claim": "Necrotic leaf lesions; differential includes other leaf spots and abiotic injury.",
+      "differentials": [
+        "Nutrient deficiency",
+        "Abiotic or chemical injury",
+        "Other pathogens with overlapping symptoms"
+      ],
+      "views": [
+        "cocoa_leaf_lesion_closeup"
+      ],
+      "sources": [
+        {
+          "source_id": "COCOA_GHANA_EXTENSION",
+          "title": "Manual for Cocoa Extension in Ghana",
+          "url": "https://cgspace.cgiar.org/server/api/core/bitstreams/48c5a0b9-c71b-4c86-9869-e76f5f0d0ea8/content"
+        },
+        {
+          "source_id": "COCOBOD_IPMP",
+          "title": "Ghana Cocoa Board Integrated Pest Management Plan",
+          "url": "https://cocobod.gh/resource_files/integrated-pest-management-plan-for-the-ghana-tree-crop-diversification-project.pdf"
+        },
+        {
+          "source_id": "ICCO_DISEASES",
+          "title": "International Cocoa Organization: Pests & Diseases",
+          "url": "https://www.icco.org/pests-diseases/"
+        }
+      ],
+      "limitations": "International/general references; not proof of local Nigerian prevalence, cultivar susceptibility, diagnostic accuracy or treatment suitability. Expert review and local validation required."
+    }
+  ],
+  "nutrient_discovery_leads": [
+    {
+      "code": "N_DEF",
+      "name": "nutrient deficiency",
+      "visual_lead": "Possible nutrient stress pattern; image alone cannot identify the limiting element.",
+      "views": [
+        "cocoa_young_leaf",
+        "cocoa_mature_leaf"
+      ]
+    }
+  ],
+  "abiotic_stress_leads": [
+    {
+      "code": "ABIOTIC",
+      "name": "abiotic or chemical stress",
+      "visual_lead": "Possible drought, waterlogging, heat, salinity or chemical injury; verify history and measurements.",
+      "views": [
+        "cocoa_whole_tree",
+        "cocoa_young_leaf"
+      ]
+    }
+  ],
+  "pest_discovery_leads": [],
+  "sources": [
+    {
+      "source_id": "COCOA_GHANA_EXTENSION",
+      "title": "Manual for Cocoa Extension in Ghana",
+      "url": "https://cgspace.cgiar.org/server/api/core/bitstreams/48c5a0b9-c71b-4c86-9869-e76f5f0d0ea8/content",
+      "source_type": "extension_or_research_reference",
+      "review_status": "not_independently_reviewed"
+    },
+    {
+      "source_id": "COCOBOD_IPMP",
+      "title": "Ghana Cocoa Board Integrated Pest Management Plan",
+      "url": "https://cocobod.gh/resource_files/integrated-pest-management-plan-for-the-ghana-tree-crop-diversification-project.pdf",
+      "source_type": "extension_or_research_reference",
+      "review_status": "not_independently_reviewed"
+    },
+    {
+      "source_id": "ICCO_DISEASES",
+      "title": "International Cocoa Organization: Pests & Diseases",
+      "url": "https://www.icco.org/pests-diseases/",
+      "source_type": "extension_or_research_reference",
+      "review_status": "not_independently_reviewed"
+    }
+  ],
+  "release_policy": {
+    "diagnostic_claims_allowed": false,
+    "treatment_authority": false,
+    "pathogen_species_attribution": false,
+    "requires_local_expert_review": true,
+    "requires_independent_benchmark": true
+  }
+}
