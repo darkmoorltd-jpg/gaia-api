@@ -8,6 +8,7 @@ from app.services.cassava_diagnostics import CASSAVA_CAPTURE_QUALITY_REQUIREMENT
 from app.services.potato_diagnostics import POTATO_CAPTURE_QUALITY_REQUIREMENTS
 from app.services.sweetpotato_diagnostics import SWEETPOTATO_CAPTURE_QUALITY_REQUIREMENTS
 from app.services.soybean_diagnostics import SOYBEAN_CAPTURE_QUALITY_REQUIREMENTS
+from app.services.groundnut_diagnostics import GROUNDNUT_CAPTURE_QUALITY_REQUIREMENTS
 
 CAPTURE_QUALITY_REQUIREMENTS = {
     "ear_husk_intact": {"organ": "ear", "min_pixels": 400, "min_sharpness": 35, "max_glare_ratio": 0.12},
@@ -43,6 +44,7 @@ CAPTURE_QUALITY_REQUIREMENTS = {
     **POTATO_CAPTURE_QUALITY_REQUIREMENTS,
     **SWEETPOTATO_CAPTURE_QUALITY_REQUIREMENTS,
     **SOYBEAN_CAPTURE_QUALITY_REQUIREMENTS,
+    **GROUNDNUT_CAPTURE_QUALITY_REQUIREMENTS,
 }
 
 
