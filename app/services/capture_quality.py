@@ -10,15 +10,15 @@ CAPTURE_QUALITY_REQUIREMENTS = {
     "ear_kernel_closeup": {"organ": "ear", "min_pixels": 400, "min_sharpness": 45, "max_glare_ratio": 0.08},
     "ear_base": {"organ": "ear", "min_pixels": 350, "min_sharpness": 35, "max_glare_ratio": 0.12},
     "ear_tip": {"organ": "ear", "min_pixels": 350, "min_sharpness": 40, "max_glare_ratio": 0.10},
-    "tassel_full": {"organ": "tassel", "min_pixels": 400, "min_sharpness": 35},
+    "tassel_full": {"organ": "tassel", "min_pixels": 400, "min_sharpness": 35, "max_glare_ratio": 0.12},
     "tassel_closeup": {"organ": "tassel", "min_pixels": 400, "min_sharpness": 45, "max_glare_ratio": 0.08},
-    "upper_blade": {"organ": "leaf", "min_pixels": 350, "min_sharpness": 35},
-    "underside_shade": {"organ": "leaf", "min_pixels": 350, "min_sharpness": 40},
+    "upper_blade": {"organ": "leaf", "min_pixels": 350, "min_sharpness": 35, "max_glare_ratio": 0.12},
+    "underside_shade": {"organ": "leaf", "min_pixels": 350, "min_sharpness": 40, "max_glare_ratio": 0.10},
     "whole_plant": {"organ": "whole_plant", "min_pixels": 400, "min_sharpness": 25, "max_glare_ratio": 0.15},
-    "lower_stalk_external": {"organ": "stalk", "min_pixels": 350, "min_sharpness": 35},
-    "stalk_split": {"organ": "stalk", "min_pixels": 400, "min_sharpness": 45},
-    "root_crown": {"organ": "root", "min_pixels": 350, "min_sharpness": 35},
-    "root_washed": {"organ": "root", "min_pixels": 400, "min_sharpness": 40},
+    "lower_stalk_external": {"organ": "stalk", "min_pixels": 350, "min_sharpness": 35, "max_glare_ratio": 0.12},
+    "stalk_split": {"organ": "stalk", "min_pixels": 400, "min_sharpness": 45, "max_glare_ratio": 0.08},
+    "root_crown": {"organ": "root", "min_pixels": 350, "min_sharpness": 35, "max_glare_ratio": 0.12},
+    "root_washed": {"organ": "root", "min_pixels": 400, "min_sharpness": 40, "max_glare_ratio": 0.10},
 }
 
 
