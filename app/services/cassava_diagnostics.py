@@ -44,7 +44,7 @@ CASSAVA_REQUIRED_VIEWS = {
     "stem": ["cassava_green_stem_external", "cassava_woody_stem_canker"],
     "planting_material": ["cassava_stem_cutting_buds", "cassava_green_stem_external"],
     "root": ["cassava_root_system", "cassava_storage_root_exterior"],
-    "storage_root": ["cassava_storage_root_exterior", "cassava_storage_root_cross_section"],
+    "storage_root": ["cassava_storage_root_exterior", "cassava_storage_root_cross_section", "cassava_root_rot_closeup"],
     "field": ["cassava_field_pattern", "cassava_whole_plant"],
 }
 CASSAVA_NUTRIENT_VIEWS = {
