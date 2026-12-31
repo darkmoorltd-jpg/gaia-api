@@ -17,7 +17,7 @@ class MZ161SweetpotatoCaptureTests(unittest.TestCase):
         for other in (diagnostic_cases.VIEW_ORGAN, diagnostic_cases.RICE_VIEW_ORGAN,
                       diagnostic_cases.CASSAVA_VIEW_ORGAN, diagnostic_cases.POTATO_VIEW_ORGAN):
             self.assertTrue(set(SWEETPOTATO_VIEW_ORGAN).isdisjoint(other))
-        self.assertIs(diagnostic_cases.CROP_VIEW_ORGAN["sweetpotato"], SWEETPOTATO_VIEW_ORGAN)
+        self.assertIs(diagnostic_cases.CROP_VIEW_ORGAN["sweet_potato"], SWEETPOTATO_VIEW_ORGAN)
 
     def test_each_view_has_explicit_quality_profile(self):
         self.assertTrue(set(SWEETPOTATO_VIEW_ORGAN).issubset(CAPTURE_QUALITY_REQUIREMENTS))
@@ -37,7 +37,7 @@ class MZ161SweetpotatoCaptureTests(unittest.TestCase):
             ("planting_material", "sweetpotato_planting_vine_cutting", {"sweetpotato_vine_base"}),
         ]
         for organ, view, expected in scenarios:
-            missing = set(diagnostic_cases._required_views([], [{"view_tag": view, "organ": organ}], "sweetpotato"))
+            missing = set(diagnostic_cases._required_views([], [{"view_tag": view, "organ": organ}], "sweet_potato"))
             self.assertEqual(missing, expected)
 
     def test_cross_crop_tags_are_rejected_by_crop_map(self):
@@ -69,8 +69,8 @@ class MZ161SweetpotatoEvidenceTests(unittest.TestCase):
         self.assertIn("sweetpotato_storage_root_storage", rot["required_views"])
 
     def test_crop_router_and_structured_differentials(self):
-        self.assertTrue(crop_discovery_leads_for_view("sweetpotato", "sweetpotato_upper_leaf"))
-        result = build_structured_differentials([], {"growth_stage": "storage_root_bulking"}, "sweetpotato")
+        self.assertTrue(crop_discovery_leads_for_view("sweet_potato", "sweetpotato_upper_leaf"))
+        result = build_structured_differentials([], {"growth_stage": "storage_root_bulking"}, "sweet_potato")
         self.assertEqual(len(result["domains"]["nutrient_deficiency"]), 8)
         self.assertEqual(len(result["domains"]["abiotic_stress"]), 5)
         self.assertEqual(result["diagnostic_authority"], "none_provisional_differential_only")
