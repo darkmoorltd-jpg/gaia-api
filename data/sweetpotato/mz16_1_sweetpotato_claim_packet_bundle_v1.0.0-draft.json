@@ -1,0 +1,382 @@
+{
+  "schema_version": "1.0.0",
+  "crop_key": "sweetpotato",
+  "common_name": "Sweet potato",
+  "scientific_name": "Ipomoea batatas",
+  "packet_status": "draft_quarantine",
+  "diagnostic_eligibility": "not_eligible",
+  "release_policy": {
+    "independent_expert_review_required": true,
+    "local_occurrence_requires_evidence": true,
+    "visual_observation_is_not_lab_confirmation": true,
+    "no_disease_ranking_or_probability": true
+  },
+  "source_registry": [
+    {
+      "id": "CIP-SWEETPOTATO-PESTS",
+      "organization": "International Potato Center",
+      "title": "Sweetpotato Pests and Diseases",
+      "url": "https://cipotato.org/sweetpotato/sweetpotato-pests-and-diseases/",
+      "scope": "Tropical sweetpotato pest and disease overview; supports African Cylas species and SPVD context, not local prevalence."
+    },
+    {
+      "id": "CIP-SWEETPOTATO-DISEASES",
+      "organization": "International Potato Center",
+      "title": "Diseases of Sweetpotato",
+      "url": "https://cipotato.org/publication/diseases-of-sweetpotato/",
+      "scope": "2023 disease review including SPVD, Alternaria blights, storage rots and geographic variability."
+    },
+    {
+      "id": "IITA-WEST-AFRICA-SWEETPOTATO",
+      "organization": "International Institute of Tropical Agriculture",
+      "title": "Sweetpotato in West Africa: pest and disease management",
+      "url": "https://biblio.iita.org/documents/S09InbkAkorodaSweetpotatoNothomNodev.pdf",
+      "scope": "West African context for virus disease complex, weevils and planting material; not current Nigerian surveillance."
+    },
+    {
+      "id": "IITA-TROPICAL-IPM",
+      "organization": "International Institute of Tropical Agriculture",
+      "title": "Integrated Pest Management in Tropical Regions",
+      "url": "https://biblio.iita.org/documents/S17InbkLeggIntegratedNothomNodev.pdf",
+      "scope": "Tropical disease and pest context, virus complexes, Alternaria, storage rots and nematodes; regional occurrence must be independently checked."
+    },
+    {
+      "id": "WSU-SWEETPOTATO",
+      "organization": "Washington State University Extension",
+      "title": "Growing Guide: Sweetpotato Pests and Diseases",
+      "url": "https://vegetables.wsu.edu/sweetpotato-pests-and-diseases/",
+      "scope": "Postharvest soft rot and viral symptom descriptions; geographic recommendations are not assumed to apply to Nigeria."
+    },
+    {
+      "id": "TAMU-SWEETPOTATO",
+      "organization": "Texas A&M AgriLife Extension",
+      "title": "Sweet Potato — Texas Plant Disease Handbook",
+      "url": "https://plantdiseasehandbook.tamu.edu/food-crops/vegetable-crops/sweet-potato/",
+      "scope": "Symptom references for bacterial stem/root rot, black rot, root-knot nematodes, soil rot and Fusarium wilt; not local prevalence."
+    },
+    {
+      "id": "CIP-NUTRIENT-GUIDE",
+      "organization": "International Potato Center",
+      "title": "Sweetpotato: Major pests, diseases, and nutritional disorders",
+      "url": "https://cgspace.cgiar.org/items/9c810720-c9b5-4598-b779-169560077c35",
+      "scope": "CIP field guide covering nutritional disorders and major biotic constraints; symptom patterns remain nonspecific."
+    }
+  ],
+  "disease_claim_packets": [
+    {
+      "claim_id": "SWEETPOTATO-DIS-001",
+      "name": "Sweetpotato virus disease complex (SPVD)",
+      "category": "viral",
+      "visual_claim": "Mosaic or mottling, chlorosis, leaf puckering or distortion, shortened vines and stunting may occur; symptom expression varies with cultivar, virus combination and plant age.",
+      "views": [
+        "sweetpotato_upper_leaf",
+        "sweetpotato_lower_leaf",
+        "sweetpotato_leaf_underside",
+        "sweetpotato_whole_plant",
+        "sweetpotato_planting_vine_cutting"
+      ],
+      "differentials": [
+        "nutrient deficiency",
+        "mite or insect feeding",
+        "herbicide injury",
+        "other viral infections"
+      ],
+      "sources": [
+        "CIP-SWEETPOTATO-PESTS",
+        "CIP-SWEETPOTATO-DISEASES",
+        "IITA-WEST-AFRICA-SWEETPOTATO",
+        "IITA-TROPICAL-IPM"
+      ],
+      "limitations": "SPVD is associated with synergistic co-infection by SPCSV and SPFMV; visual symptoms cannot establish either virus or the mixed infection. Confirm with a validated crop- and region-appropriate assay. Do not infer local incidence."
+    },
+    {
+      "claim_id": "SWEETPOTATO-DIS-002",
+      "name": "Sweetpotato weevil damage (Cylas spp.)",
+      "category": "pest",
+      "visual_claim": "Vine or root feeding punctures, galleries or tunnels in storage roots, localized damage and plant stress may be observed; larvae can tunnel within roots and adults may feed on vines.",
+      "views": [
+        "sweetpotato_vine_base",
+        "sweetpotato_vine_cross_section",
+        "sweetpotato_storage_root_exterior",
+        "sweetpotato_root_damage_closeup",
+        "sweetpotato_field_pattern"
+      ],
+      "differentials": [
+        "mechanical harvest injury",
+        "other root-boring insects",
+        "root rot",
+        "nematode injury"
+      ],
+      "sources": [
+        "CIP-SWEETPOTATO-PESTS",
+        "IITA-WEST-AFRICA-SWEETPOTATO",
+        "IITA-TROPICAL-IPM"
+      ],
+      "limitations": "Do not identify Cylas species from photographs or galleries alone. African species include C. puncticollis and C. brunneus; confirm specimens morphologically or molecularly when species identity matters. Damage can be internal and not visible externally."
+    },
+    {
+      "claim_id": "SWEETPOTATO-DIS-003",
+      "name": "Alternaria leaf, petiole and vine blight complex",
+      "category": "fungal",
+      "visual_claim": "Dark brown to black necrotic leaf spots or blighted areas may occur on foliage, petioles and stems; lesion shape and severity vary among Alternaria species and growing conditions.",
+      "views": [
+        "sweetpotato_upper_leaf",
+        "sweetpotato_lower_leaf",
+        "sweetpotato_leaf_underside",
+        "sweetpotato_leaf_lesion_closeup",
+        "sweetpotato_vine_base",
+        "sweetpotato_petiole_node"
+      ],
+      "differentials": [
+        "other fungal leaf spots",
+        "bacterial leaf or stem disease",
+        "nutrient stress",
+        "chemical injury"
+      ],
+      "sources": [
+        "CIP-SWEETPOTATO-DISEASES",
+        "IITA-TROPICAL-IPM",
+        "CIP-NUTRIENT-GUIDE"
+      ],
+      "limitations": "Alternaria species cannot be identified reliably from field images. Geographic importance varies; do not assume highland disease reports establish Nigerian occurrence. Use laboratory identification when consequential."
+    },
+    {
+      "claim_id": "SWEETPOTATO-DIS-004",
+      "name": "Root-knot nematode damage (Meloidogyne spp.)",
+      "category": "pest",
+      "visual_claim": "Fibrous roots may show small galls or swellings; storage roots may be cracked, pitted or misshapen, with reduced root quality and above-ground stunting in severe cases.",
+      "views": [
+        "sweetpotato_fibrous_root_system",
+        "sweetpotato_storage_root_exterior",
+        "sweetpotato_storage_root_cross_section",
+        "sweetpotato_root_damage_closeup",
+        "sweetpotato_whole_plant"
+      ],
+      "differentials": [
+        "soil rot",
+        "weevil injury",
+        "mechanical cracking",
+        "soil compaction",
+        "drought stress"
+      ],
+      "sources": [
+        "CIP-NUTRIENT-GUIDE",
+        "TAMU-SWEETPOTATO",
+        "CIP-SWEETPOTATO-DISEASES"
+      ],
+      "limitations": "Cracking and pitting are not specific to nematodes. Examine fibrous roots and submit soil/root samples for nematode extraction and identification; do not infer Meloidogyne species from images."
+    },
+    {
+      "claim_id": "SWEETPOTATO-DIS-005",
+      "name": "Sweetpotato storage-root rot syndrome",
+      "category": "fungal",
+      "visual_claim": "Storage roots may show sunken, dry, dark, watery or soft decayed areas, often associated with wounds or storage conditions; different rots can overlap or occur together.",
+      "views": [
+        "sweetpotato_storage_root_exterior",
+        "sweetpotato_storage_root_cross_section",
+        "sweetpotato_root_damage_closeup",
+        "sweetpotato_storage_root_storage"
+      ],
+      "differentials": [
+        "weevil galleries",
+        "soil rot/scab",
+        "bruising",
+        "chilling or heat injury",
+        "secondary bacterial decay"
+      ],
+      "sources": [
+        "CIP-SWEETPOTATO-DISEASES",
+        "WSU-SWEETPOTATO",
+        "TAMU-SWEETPOTATO"
+      ],
+      "limitations": "This is a syndrome, not a single pathogen diagnosis. Multiple fungi and bacteria cause storage decay; visual signs cannot establish species or exclude mixed infection. Record harvest injury, curing and storage history and obtain laboratory confirmation when needed."
+    },
+    {
+      "claim_id": "SWEETPOTATO-DIS-006",
+      "name": "Sweetpotato soil rot / pox syndrome",
+      "category": "bacterial",
+      "visual_claim": "Storage roots may develop rough, scabby, pitted or shallow corky lesions; fibrous roots may show dark necrotic areas, with severity influenced by soil conditions.",
+      "views": [
+        "sweetpotato_fibrous_root_system",
+        "sweetpotato_storage_root_exterior",
+        "sweetpotato_storage_root_cross_section",
+        "sweetpotato_root_damage_closeup"
+      ],
+      "differentials": [
+        "root-knot nematodes",
+        "weevil damage",
+        "mechanical abrasion",
+        "other root rots"
+      ],
+      "sources": [
+        "TAMU-SWEETPOTATO",
+        "CIP-SWEETPOTATO-DISEASES"
+      ],
+      "limitations": "Scabby lesions are not pathogen-specific. Streptomyces ipomoeae is one documented cause, but do not attribute this organism or its prevalence to a Nigerian field without laboratory evidence and local surveillance."
+    }
+  ],
+  "nutrient_discovery_leads": [
+    {
+      "code": "N",
+      "name": "Nitrogen",
+      "visual_lead": "Older leaves may become pale or yellow and canopy growth may be reduced; nonspecific.",
+      "views": [
+        "sweetpotato_lower_leaf",
+        "sweetpotato_whole_plant"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "code": "P",
+      "name": "Phosphorus",
+      "visual_lead": "Stunting and dark or purplish foliage may occur; nonspecific.",
+      "views": [
+        "sweetpotato_whole_plant",
+        "sweetpotato_lower_leaf"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "code": "K",
+      "name": "Potassium",
+      "visual_lead": "Older leaf margins may show chlorosis or scorch; nonspecific.",
+      "views": [
+        "sweetpotato_lower_leaf",
+        "sweetpotato_whole_plant"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "code": "S",
+      "name": "Sulfur",
+      "visual_lead": "Younger foliage may appear generally pale; distinguish from nitrogen and other causes using tissue tests.",
+      "views": [
+        "sweetpotato_upper_leaf",
+        "sweetpotato_lower_leaf"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "code": "Zn",
+      "name": "Zinc",
+      "visual_lead": "Small leaves, shortened internodes or interveinal chlorosis may occur; nonspecific.",
+      "views": [
+        "sweetpotato_upper_leaf",
+        "sweetpotato_leaf_lesion_closeup"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "code": "Fe",
+      "name": "Iron",
+      "visual_lead": "Interveinal chlorosis may be more visible on younger leaves; nonspecific.",
+      "views": [
+        "sweetpotato_upper_leaf",
+        "sweetpotato_leaf_underside"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "code": "Mg",
+      "name": "Magnesium",
+      "visual_lead": "Interveinal chlorosis may occur on older leaves; nonspecific.",
+      "views": [
+        "sweetpotato_lower_leaf",
+        "sweetpotato_leaf_underside"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "code": "Ca",
+      "name": "Calcium",
+      "visual_lead": "Distorted or poorly expanding young tissues may occur; nonspecific and requires tissue/soil context.",
+      "views": [
+        "sweetpotato_upper_leaf",
+        "sweetpotato_whole_plant"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    }
+  ],
+  "abiotic_stress_leads": [
+    {
+      "code": "DROUGHT",
+      "name": "Water deficit",
+      "visual_lead": "Wilting, reduced vine growth or early leaf senescence may occur; correlate with soil moisture and weather history.",
+      "views": [
+        "sweetpotato_whole_plant",
+        "sweetpotato_field_pattern",
+        "sweetpotato_upper_leaf"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "code": "WATERLOGGING",
+      "name": "Waterlogging / poor drainage",
+      "visual_lead": "Poor vine growth, root injury and yellowing may occur; inspect drainage and soil saturation.",
+      "views": [
+        "sweetpotato_whole_plant",
+        "sweetpotato_fibrous_root_system",
+        "sweetpotato_field_pattern"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "code": "SALINITY",
+      "name": "Salinity",
+      "visual_lead": "Patchy poor growth, leaf-edge injury or reduced canopy may occur; confirm with soil or irrigation-water electrical conductivity.",
+      "views": [
+        "sweetpotato_whole_plant",
+        "sweetpotato_leaf_lesion_closeup",
+        "sweetpotato_field_pattern"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "code": "HEAT",
+      "name": "Heat stress",
+      "visual_lead": "Leaf scorch, wilting or accelerated senescence may occur; correlate with measured temperature and water supply.",
+      "views": [
+        "sweetpotato_upper_leaf",
+        "sweetpotato_whole_plant",
+        "sweetpotato_field_pattern"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "code": "COMPACTION",
+      "name": "Soil compaction",
+      "visual_lead": "Restricted fibrous-root growth and uneven storage-root development may occur; verify soil physical condition.",
+      "views": [
+        "sweetpotato_fibrous_root_system",
+        "sweetpotato_field_pattern"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    }
+  ]
+}
