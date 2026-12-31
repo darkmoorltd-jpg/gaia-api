@@ -4,6 +4,7 @@ import json
 import pytest
 from fastapi import HTTPException
 
+from app.routers import evidence_governance as governance
 from app.routers.evidence_governance import ClaimInput, ReviewInput, _require, _roles, _identity
 
 
@@ -57,3 +58,10 @@ def test_missing_bearer_token_rejected():
     with pytest.raises(HTTPException) as exc:
         _identity(None)
     assert exc.value.status_code == 401
+
+
+def test_governance_disabled_by_default(monkeypatch):
+    monkeypatch.setattr(governance, "GOVERNANCE_ENABLED", False)
+    with pytest.raises(HTTPException) as exc:
+        _identity("Bearer any-token")
+    assert exc.value.status_code == 404
