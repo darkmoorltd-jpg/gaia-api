@@ -8,6 +8,9 @@ from app.routers.diagnostic_cases import (
     _merge_visual_evidence,
     _required_views,
     _assert_engine_enabled,
+    VIEW_ORGAN,
+    RICE_VIEW_ORGAN,
+    _required_views,
 )
 
 
@@ -79,6 +82,18 @@ class MultiImageDiagnosticCaseTests(unittest.TestCase):
             {"view_tag": "whole_plant", "organ": "whole_plant"},
         ]
         self.assertEqual(_required_views([], images), ["ear_husk_intact", "ear_kernel_closeup"])
+
+    def test_rice_capture_views_are_namespaced_and_disjoint(self):
+        self.assertEqual(len(RICE_VIEW_ORGAN), 13)
+        self.assertTrue(all(v.startswith("rice_") for v in RICE_VIEW_ORGAN))
+        self.assertTrue(set(RICE_VIEW_ORGAN).isdisjoint(set(VIEW_ORGAN)))
+
+    def test_rice_leaf_requirements_are_crop_specific(self):
+        images=[{"view_tag":"rice_upper_leaf","organ":"leaf"},{"view_tag":"rice_leaf_underside","organ":"leaf"}]
+        self.assertEqual(_required_views([],images,"rice"),["rice_leaf_upper_surface","rice_lower_leaf"])
+
+    def test_rice_panicle_requires_closeup(self):
+        self.assertEqual(_required_views([],[{"view_tag":"rice_panicle_full","organ":"panicle"}],"rice"),["rice_panicle_closeup"])
 
     def test_no_cross_organ_requirements_when_case_has_leaf_views(self):
         images = [
