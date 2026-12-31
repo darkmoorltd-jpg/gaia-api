@@ -2,6 +2,7 @@ import unittest
 import re
 from pathlib import Path
 
+from fastapi import HTTPException
 from app.routers import diagnostic_cases
 from app.services.capture_quality import CAPTURE_QUALITY_REQUIREMENTS
 from app.services.diagnostic_differentials import build_structured_differentials, crop_discovery_leads_for_view
@@ -80,6 +81,27 @@ class MZ191YamCaptureTests(unittest.TestCase):
         self.assertEqual(len(matches), 1)
         migration_tags = set(re.findall(r"'([a-z_]+)'", matches[0]))
         self.assertTrue(set(YAM_VIEW_ORGAN).issubset(migration_tags))
+
+
+    def test_species_registration_requires_a_declared_value_for_yam(self):
+        for species in YAM_SPECIES:
+            self.assertEqual(diagnostic_cases._validate_yam_species("yam", species), species)
+        with self.assertRaises(HTTPException) as missing:
+            diagnostic_cases._validate_yam_species("yam", None)
+        self.assertEqual(missing.exception.status_code, 422)
+        with self.assertRaises(HTTPException):
+            diagnostic_cases._validate_yam_species("yam", "Dioscorea fictionalensis")
+        self.assertIsNone(diagnostic_cases._validate_yam_species("maize", None))
+        with self.assertRaises(HTTPException):
+            diagnostic_cases._validate_yam_species("maize", "Dioscorea alata")
+
+    def test_species_migration_has_nullable_legacy_compatibility_and_allowlist(self):
+        path = Path("supabase/migrations/202612310014_mz19_2_yam_species_case_metadata.sql")
+        sql = path.read_text(encoding="utf-8")
+        self.assertIn("add column if not exists yam_species text", sql.lower())
+        self.assertIn("yam_species is null", sql.lower())
+        for species in YAM_SPECIES:
+            self.assertIn(species, sql)
 
     def test_yam_can_never_open_definitive_diagnostic_gate(self):
         packs = [{"diagnostic_release_gate":{"diagnostic_claims_allowed":True}}]
