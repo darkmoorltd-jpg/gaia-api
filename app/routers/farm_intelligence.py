@@ -61,7 +61,7 @@ def reason_about_farm(payload: ReasonRequest, authorization: str | None = Header
         links = db_get("farmer_farms", {
             "select": "id,farmer_user_id,created_by_agent,name,satellite_farm_id,satellite_plot_id,boundary_status,is_archived,polygon_area_hectares,centroid_lat,centroid_lon,enterprise_category,enterprise_subcategory,country_code,state,lga,community,ward",
             "satellite_farm_id": f"eq.{payload.farm_id}",
-            "farmer_user_id": "not.is.null", "is_archived": "eq.false", "limit": "1",
+            "farmer_user_id": "not.is.null", "created_by_agent": f"eq.{user_id}", "is_archived": "eq.false", "limit": "1",
         })
         active_agent = db_get("agents", {
             "select": "user_id,status", "user_id": f"eq.{user_id}", "status": "eq.active", "limit": "1",
@@ -97,7 +97,7 @@ def reason_about_farm(payload: ReasonRequest, authorization: str | None = Header
             raise HTTPException(404, "plot_not_found_or_access_denied")
         plot = plots[0]
 
-    weather_rows = db_get("farm_weather_cache", {
+    farmer_user_id = agent_link.get("farmer_user_id") if agent_link else user_id\n    crop_records = db_get("farmer_crops", {\n        "select": "crop,planting_date,expected_yield,season",\n        "user_id": f"eq.{farmer_user_id}", "order": "planting_date.desc", "limit": "20",\n    })\n\n    weather_rows = db_get("farm_weather_cache", {
         "select": "current_weather,daily_forecast,fetched_at,fetch_source",
         "farm_id": f"eq.{payload.farm_id}", "limit": "1",
     })
