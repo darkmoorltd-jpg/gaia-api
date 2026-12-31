@@ -290,22 +290,33 @@ def apply_l3_priors(predictions: list, crop_hint: Optional[str], multipliers: di
 # ============================================================
 @app.get("/health")
 async def health():
+    supabase_url = os.environ.get("SUPABASE_URL", "").rstrip("/")
+    project_ref = supabase_url.split("://")[-1].split(".", 1)[0] if supabase_url else None
+    diagnostic_allowed_ref = os.environ.get("DIAGNOSTIC_CASE_ENGINE_ALLOWED_PROJECT_REF", "ceyngigjjkdpejvqeuzq")
+    diagnostic_engine_enabled = os.environ.get("DIAGNOSTIC_CASE_ENGINE_ENABLED", "false").lower() == "true"
     return {
         "ok": True,
         "version": "2.0.0",
         "engine": "L4-GraphRAG + L5-DeepSeek (no local models)",
         "env": {
-            "SUPABASE_URL": bool(os.environ.get("SUPABASE_URL")),
+            "SUPABASE_URL": bool(supabase_url),
             "SUPABASE_SERVICE_KEY": bool(os.environ.get("SUPABASE_SERVICE_KEY")),
             "DEEPSEEK_API_KEY": bool(os.environ.get("DEEPSEEK_API_KEY")),
             "PLANTNET_API_KEY": bool(os.environ.get("PLANTNET_API_KEY")),
         },
-        "diagnostic_case_engine": {\n            "enabled": diagnostic_engine_enabled,\n            "project_ref": project_ref,\n            "project_allowlisted": bool(project_ref and project_ref == diagnostic_allowed_ref),\n            "storage_configured": bool(supabase_url and os.environ.get("SUPABASE_SERVICE_KEY")),\n            "deepseek_configured": bool(os.environ.get("DEEPSEEK_API_KEY")),\n            "definitive_diagnosis_enabled": False,\n        },\n        "uaia_receipt_signing": signing_key_status(),
+        "diagnostic_case_engine": {
+            "enabled": diagnostic_engine_enabled,
+            "project_ref": project_ref,
+            "project_allowlisted": bool(project_ref and project_ref == diagnostic_allowed_ref),
+            "storage_configured": bool(supabase_url and os.environ.get("SUPABASE_SERVICE_KEY")),
+            "deepseek_configured": bool(os.environ.get("DEEPSEEK_API_KEY")),
+            "definitive_diagnosis_enabled": False,
+        },
+        "uaia_receipt_signing": signing_key_status(),
         "l5_stats": l5_stats(),
     }
 
 
-# ============================================================
 # L1 ENDPOINT
 # ============================================================
 @app.get("/identity/resolve")
