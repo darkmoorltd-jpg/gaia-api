@@ -9,6 +9,7 @@ from functools import lru_cache
 from app.services.cassava_diagnostics import cassava_discovery_leads_for_view
 from app.services.potato_diagnostics import potato_discovery_leads_for_view
 from app.services.sweetpotato_diagnostics import sweetpotato_discovery_leads_for_view
+from app.services.soybean_diagnostics import soybean_discovery_leads_for_view
 
 DIFFERENTIAL_DOMAINS = {
     "fungal": "infectious_disease",
@@ -274,6 +275,7 @@ def crop_discovery_leads_for_view(crop_key,view_tag):
     if crop=="cassava": return cassava_discovery_leads_for_view(view_tag)
     if crop=="potato": return potato_discovery_leads_for_view(view_tag)
     if crop=="sweet_potato": return sweetpotato_discovery_leads_for_view(view_tag)
+    if crop=="soybean": return soybean_discovery_leads_for_view(view_tag)
     return []
 
 def _present(context: dict, key: str) -> bool:
@@ -324,6 +326,12 @@ def build_structured_differentials(candidates: list[dict], field_context: dict |
                 if lead["card_id"] not in existing_ids:
                     candidate_rows.append(lead)
                     existing_ids.add(lead["card_id"])
+    elif (crop_key or "").lower() == "soybean":
+        for view in ["soybean_whole_plant","soybean_seedling","soybean_upper_leaf","soybean_lower_leaf","soybean_leaf_underside","soybean_leaf_lesion_closeup","soybean_leaf_pustule_closeup","soybean_stem_base","soybean_stem_cross_section","soybean_root_washed","soybean_root_nodules","soybean_pod_cluster","soybean_pod_closeup","soybean_seed_closeup","soybean_field_pattern"]:
+            for lead in soybean_discovery_leads_for_view(view):
+                if lead["card_id"] not in existing_ids:
+                    candidate_rows.append(lead)
+                    existing_ids.add(lead["card_id"])
     groups: dict[str, list] = {
         "infectious_disease": [], "nutrient_deficiency": [], "abiotic_stress": [], "biotic_other": []
     }
@@ -360,6 +368,8 @@ def build_structured_differentials(candidates: list[dict], field_context: dict |
         groups[domain].append(item)
 
         rule = LAB_ESCALATION.get(category)
+        if (crop_key or "").lower() == "soybean" and category == "oomycete":
+            rule = {"trigger":"Soybean seedling blight or root/stem rot with wilt, basal discoloration, or poorly drained field pattern; visual signs are nonspecific.", "tests":["Submit seedling, root and basal stem samples to a qualified plant diagnostic laboratory for isolation and a validated Phytophthora sojae assay selected by the laboratory; distinguish oomycete disease from waterlogging and other root pathogens."]}
         if rule and (
             category in ("nutrient_def", "abiotic")
             or candidate.get("quarantine_flag")
