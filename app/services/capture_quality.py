@@ -14,6 +14,8 @@ CAPTURE_QUALITY_REQUIREMENTS = {
     "tassel_full": {"organ": "tassel", "min_pixels": 400, "min_sharpness": 35, "max_glare_ratio": 0.12},
     "tassel_closeup": {"organ": "tassel", "min_pixels": 400, "min_sharpness": 45, "max_glare_ratio": 0.08},
     "upper_blade": {"organ": "leaf", "min_pixels": 350, "min_sharpness": 35, "max_glare_ratio": 0.12},
+    "lower_leaf": {"organ": "leaf", "min_pixels": 350, "min_sharpness": 35, "max_glare_ratio": 0.12},
+    "upper_whorl": {"organ": "leaf", "min_pixels": 350, "min_sharpness": 40, "max_glare_ratio": 0.10},
     "underside_shade": {"organ": "leaf", "min_pixels": 350, "min_sharpness": 40, "max_glare_ratio": 0.10},
     "whole_plant": {"organ": "whole_plant", "min_pixels": 400, "min_sharpness": 25, "max_glare_ratio": 0.15},
     "lower_stalk_external": {"organ": "stalk", "min_pixels": 350, "min_sharpness": 35, "max_glare_ratio": 0.12},
