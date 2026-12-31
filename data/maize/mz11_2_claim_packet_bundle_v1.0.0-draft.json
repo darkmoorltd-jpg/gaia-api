@@ -199,6 +199,24 @@
       "url": "https://biblio.iita.org/documents/S19InbkLeggVirusesNothomNodev.pdf-a4b8f6e6b08541c3f56f0b7c9b1e2e0a.pdf",
       "locator": "Maize lethal necrosis and maize streak virus discussion",
       "scope": "Sub-Saharan African contextual evidence; not current Nigerian surveillance"
+    },
+    "S31": {
+      "title": "EPPO Global Database — Dickeya zeae",
+      "url": "https://gd.eppo.int/taxon/ERWIZE",
+      "locator": "Identity and other scientific names",
+      "scope": "Taxonomic record only; not isolate-level proof"
+    },
+    "S32": {
+      "title": "Pacific Northwest Plant Disease Management Handbook — Corn Bacterial Stalk Rot",
+      "url": "https://pnwhandbooks.org/plantdisease/host-disease/corn-zea-mays-bacterial-stalk-rot",
+      "locator": "Cause and symptoms",
+      "scope": "Regional diagnostic extension; bacterial stalk rot may have multiple causal agents"
+    },
+    "S33": {
+      "title": "American Phytopathological Society — Diseases of Corn",
+      "url": "https://www.apsnet.org/edcenter/resources/commonnames/Pages/Corn.aspx",
+      "locator": "Bacterial stalk rots and fungal stalk rots sections",
+      "scope": "Disease compendium; multiple bacterial taxa and historical names"
     }
   },
   "packets": [
@@ -241,7 +259,9 @@
           "id": "MZ11.2-BSR-001",
           "claim": "The legacy label Erwinia chrysanthemi is insufficient to identify a modern bacterial species or pathovar for a particular maize isolate.",
           "sources": [
-            "MZ11.1-CL-010"
+            "S31",
+            "S32",
+            "S33"
           ],
           "limitations": "Mixed bacterial stalk rot agents and historic nomenclature; require isolate-level biochemical/molecular identification."
         }
