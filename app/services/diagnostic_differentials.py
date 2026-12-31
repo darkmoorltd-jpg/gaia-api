@@ -353,7 +353,7 @@ def build_structured_differentials(candidates: list[dict], field_context: dict |
                     candidate_rows.append(lead)
                     existing_ids.add(lead["card_id"])
     elif (crop_key or "").lower() == "pepper":
-        for view in ["pepper_whole_plant","pepper_upper_leaf","pepper_lower_leaf","pepper_leaf_lesion_closeup","pepper_leaf_curl_detail","pepper_stem_base_external","pepper_root_washed","pepper_green_fruit_cluster","pepper_ripe_fruit","pepper_fruit_lesion_closeup","pepper_field_pattern"]:
+        for view in ["pepper_whole_plant","pepper_upper_leaf","pepper_lower_leaf","pepper_leaf_lesion_closeup","pepper_leaf_curl_detail","pepper_flower_cluster","pepper_stem_base_external","pepper_root_washed","pepper_green_fruit_cluster","pepper_ripe_fruit","pepper_fruit_lesion_closeup","pepper_field_pattern"]:
             for lead in pepper_discovery_leads_for_view(view):
                 if lead["card_id"] not in existing_ids:
                     candidate_rows.append(lead)
