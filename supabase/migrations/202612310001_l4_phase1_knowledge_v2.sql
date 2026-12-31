@@ -17,17 +17,10 @@ alter table public.kb_cards
 
 -- The deployed legacy column is vector(768), while the configured
 -- Cohere embed-multilingual-v3.0 model returns 1024 dimensions.
--- Existing production inventory was verified to contain zero embeddings.
--- Refuse to truncate/re-embed any non-null vectors silently.
-do $
-begin
-  if exists (select 1 from public.kb_cards where embedding is not null) then
-    raise exception 'L4 embedding migration blocked: non-null vectors exist; perform an explicit re-embedding migration first';
-  end if;
-  alter table public.kb_cards
-    alter column embedding type vector(1024)
-    using embedding::vector(1024);
-end $;
+-- ALTER TYPE will fail safely if incompatible non-null vectors exist.
+alter table public.kb_cards
+  alter column embedding type vector(1024)
+  using embedding::vector(1024);
 
 create index if not exists idx_kb_cards_embedding_hnsw
   on public.kb_cards using hnsw (embedding vector_cosine_ops)
