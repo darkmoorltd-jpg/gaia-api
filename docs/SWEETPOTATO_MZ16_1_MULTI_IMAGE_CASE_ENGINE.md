@@ -1,7 +1,7 @@
 # MZ-16.1 — Sweet potato multi-image diagnostic integration
 
 ## Crop identity
-Sweet potato is *Ipomoea batatas*. It is distinct from Irish potato (*Solanum tuberosum*). This milestone adds sweet potato to the crop-scoped multi-image case engine.
+Sweet potato is *Ipomoea batatas*. It is distinct from Irish potato (*Solanum tuberosum*). This milestone adds sweet potato to the crop-scoped multi-image case engine using GAIA canonical crop key `sweet_potato`.
 
 ## Fifteen capture views
 - Canopy: `sweetpotato_whole_plant`
