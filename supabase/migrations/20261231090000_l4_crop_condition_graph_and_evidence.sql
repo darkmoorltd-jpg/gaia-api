@@ -75,6 +75,71 @@ where a.causal_agent is not null and btrim(a.causal_agent) <> ''
       and e.edge_type='shares_causal_agent'
   );
 
+
+-- Exact shared visual-discriminator phrases produce reviewable symptom links.
+-- This avoids fuzzy/guessed links; every generated edge remains pending review.
+insert into public.kb_edges(src_card_id,dst_card_id,edge_type,weight,key_differentiator,review_status,relationship_basis)
+select distinct a.card_id,b.card_id,'symptom_similar_to',0.65,
+       'Exact shared visual discriminator: ' || shared.trait,
+       'pending_review','exact_shared_visual_discriminator'
+from public.kb_cards a
+join public.kb_cards b on a.card_id <> b.card_id
+cross join lateral (
+  select lower(btrim(x.value)) as trait
+  from jsonb_array_elements_text(coalesce(a.discriminators->'for_traits','[]'::jsonb)) x(value)
+  intersect
+  select lower(btrim(y.value)) as trait
+  from jsonb_array_elements_text(coalesce(b.discriminators->'for_traits','[]'::jsonb)) y(value)
+) shared
+where length(shared.trait) >= 12
+  and not exists (
+    select 1 from public.kb_edges e
+    where e.src_card_id=a.card_id and e.dst_card_id=b.card_id
+      and e.edge_type='symptom_similar_to'
+  );
+
+-- Vector links are only proposed when a disease card explicitly names a pest
+-- card in its existing discriminator text. They remain pending review.
+insert into public.kb_edges(src_card_id,dst_card_id,edge_type,weight,key_differentiator,review_status,relationship_basis)
+select distinct disease.card_id,pest.card_id,'vector_of',0.7,
+       'Pest common name is explicitly mentioned in the condition discriminators as a vector.',
+       'pending_review','explicit_vector_name_mention'
+from public.kb_cards disease
+join public.kb_cards pest
+  on pest.category in ('insect_pest','nematode','vertebrate_pest')
+ and disease.card_id <> pest.card_id
+where lower(coalesce(disease.discriminators::text,'')) like '%' || lower(pest.common_name) || '%'
+  and lower(coalesce(disease.discriminators::text,'')) like '%vector%'
+  and not exists (
+    select 1 from public.kb_edges e
+    where e.src_card_id=disease.card_id and e.dst_card_id=pest.card_id
+      and e.edge_type='vector_of'
+  );
+
+-- Diagnostic mimics are proposed only where a disease and universal nutrient/
+-- abiotic card share an exact visible discriminator; no inferred edge is trusted.
+insert into public.kb_edges(src_card_id,dst_card_id,edge_type,weight,key_differentiator,review_status,relationship_basis)
+select distinct disease.card_id,mimic.card_id,'mimics_deficiency',0.6,
+       'Exact shared visual discriminator requiring expert differentiation: ' || shared.trait,
+       'pending_review','exact_shared_discriminator_with_universal_mimic'
+from public.kb_cards disease
+join public.kb_cards mimic on mimic.crop_key is null
+  and mimic.category in ('nutrient_def','abiotic')
+cross join lateral (
+  select lower(btrim(x.value)) as trait
+  from jsonb_array_elements_text(coalesce(disease.discriminators->'for_traits','[]'::jsonb)) x(value)
+  intersect
+  select lower(btrim(y.value)) as trait
+  from jsonb_array_elements_text(coalesce(mimic.discriminators->'for_traits','[]'::jsonb)) y(value)
+) shared
+where disease.crop_key is not null and disease.category not in ('nutrient_def','abiotic')
+  and length(shared.trait) >= 8
+  and not exists (
+    select 1 from public.kb_edges e
+    where e.src_card_id=disease.card_id and e.dst_card_id=mimic.card_id
+      and e.edge_type='mimics_deficiency'
+  );
+
 alter table public.kb_card_sources enable row level security;
 revoke all on public.kb_card_sources from public, anon, authenticated;
 grant select, insert, update, delete on public.kb_card_sources to service_role;
