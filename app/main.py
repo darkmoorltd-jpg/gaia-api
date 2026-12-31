@@ -722,6 +722,8 @@ async def diagnose(
             l4_pack = {"candidates": [], "crop_key": effective_crop}
 
         candidates = l4_pack.get("candidates", [])
+        diagnostic_gate = (l4_pack or {}).get("diagnostic_release_gate") or {}
+        diagnostic_allowed = bool(diagnostic_gate.get("diagnostic_claims_allowed"))
         if not candidates:
             candidates = [{
                 "card_id": f"{effective_crop}:unknown",
@@ -730,26 +732,30 @@ async def diagnose(
                 "discriminators": {"for_traits": [], "against_traits": []},
             }]
 
-        # L5: DeepSeek Vision differential
+        # L5: DeepSeek Vision differential is disabled unless L4's release gate allows claims.
+        # Unreviewed legacy records may be surfaced only as unverified candidates.
         l5_analysis = None
-        try:
-            l5_analysis = run_l5_differential(
-                image_bytes=contents,
-                crop_key=effective_crop,
-                growth_stage=growth_stage,
-                view_tag=view_tag,
-                region_code=region_code,
-                candidates=candidates,
-                species_anchor=species_anchor,
-            )
-            if l5_analysis:
-                print(f"[l5] best={l5_analysis.get('best_candidate_id')} delta={l5_analysis.get('confidence_delta', 0)}", flush=True)
-        except Exception as e:
-            print(f"[l5] failed: {e}", flush=True)
+        if diagnostic_allowed:
+            try:
+                l5_analysis = run_l5_differential(
+                    image_bytes=contents,
+                    crop_key=effective_crop,
+                    growth_stage=growth_stage,
+                    view_tag=view_tag,
+                    region_code=region_code,
+                    candidates=candidates,
+                    species_anchor=species_anchor,
+                )
+                if l5_analysis:
+                    print(f"[l5] best={l5_analysis.get('best_candidate_id')} delta={l5_analysis.get('confidence_delta', 0)}", flush=True)
+            except Exception as e:
+                print(f"[l5] failed: {e}", flush=True)
 
-        # Build predictions from L5 (or L4 fallback)
+        # Build predictions. Never convert heuristic retrieval into a diagnosis.
         predictions = []
-        if l5_analysis and l5_analysis.get("differential"):
+        if not diagnostic_allowed:
+            predictions = [{"label": "Provisional triage only", "confidence": 0.0}]
+        elif l5_analysis and l5_analysis.get("differential"):
             card_by_id = {c["card_id"]: c for c in candidates}
             for d in sorted(l5_analysis["differential"], key=lambda x: x.get("match_score", 0), reverse=True):
                 card = card_by_id.get(d["card_id"], {})
@@ -771,7 +777,7 @@ async def diagnose(
         # L3: contextual priors — boost/suppress by region
         try:
             eff_region = lookup_region_code(user_id, region_code)
-            l3_mult = fetch_prior_multipliers(eff_region, effective_crop) if eff_region else {}
+            l3_mult = fetch_prior_multipliers(eff_region, effective_crop) if eff_region and diagnostic_allowed else {}
             if l3_mult:
                 predictions = apply_l3_priors(predictions, effective_crop, l3_mult)
                 print(f"[l3] applied {len(l3_mult)} priors for {eff_region}", flush=True)
@@ -780,7 +786,9 @@ async def diagnose(
 
         # Recommendations from L5 reasoning (falls back to L4 card info)
         recommendations = None
-        if l5_analysis and l5_analysis.get("reasoning"):
+        if not diagnostic_allowed:
+            recommendations = "GAIA has not issued a confirmed diagnosis. The knowledge records returned for this crop are still unreviewed. Treat any candidate conditions as leads only; capture the required additional views and seek laboratory confirmation where indicated."
+        elif l5_analysis and l5_analysis.get("reasoning"):
             recommendations = l5_analysis["reasoning"]
         elif candidates:
             top_card = candidates[0]
@@ -809,10 +817,14 @@ async def diagnose(
         response_kwargs = {
             "predictions": prediction_items,
             "top": prediction_items[0],
-            "model": f"L4+L5·{effective_crop}",
+            "model": f"L4+L5·{effective_crop}" if diagnostic_allowed else f"L4-triage·{effective_crop}",
             "processingMs": elapsed,
             "scansRemaining": remaining,
             "recommendations": recommendations,
+            "l4_candidate_pack": l4_pack,
+            "diagnostic_status": "diagnostic_allowed" if diagnostic_allowed else "provisional_triage",
+            "diagnostic_message": None if diagnostic_allowed else "No confirmed diagnosis: the evidence release gate is closed because one or more retrieved records are not validated.",
+            "diagnostic_release_gate": diagnostic_gate,
             "model_provenance": model_provenance("gaia-composite", f"L4+L5:{effective_crop}", "GAIA_MODEL_ARTIFACT_SHA256_GAIA_COMPOSITE", "GAIA_MODEL_CONFIG_VERSION_GAIA_COMPOSITE"),
         }
         try:
