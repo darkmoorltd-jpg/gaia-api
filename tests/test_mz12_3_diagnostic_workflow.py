@@ -161,14 +161,14 @@ class MZ123CaseAnalysisIntegrationTests(unittest.TestCase):
         ]
         candidates = [
             {"card_id": "maize:gls", "common_name": "Gray leaf spot", "category": "fungal", "evidence_status": "unreviewed", "source_refs": ["SRC-GLS"]},
-            {"card_id": "maize:nitrogen", "common_name": "Nitrogen deficiency", "category": "nutrient_def", "evidence_status": "unreviewed", "source_refs": ["SRC-N"]},
+            {"card_id": "maize:nutrient_def_nitrogen", "common_name": "Nitrogen deficiency", "category": "nutrient_def", "evidence_status": "unreviewed", "source_refs": ["SRC-N"]},
             {"card_id": "maize:drought", "common_name": "Drought stress", "category": "abiotic", "evidence_status": "unreviewed", "source_refs": ["SRC-D"]},
         ]
         case = {"id": "case-1", "owner_user_id": "user-1", "crop_key": "maize", "growth_stage": "V4_V8", "region_code": "NG", "field_context": {"field_pattern": "patchy", "weather_history": "dry spell"}}
         pack = {"candidates": candidates, "candidate_count": 3, "diagnostic_release_gate": {"diagnostic_claims_allowed": False}}
         observation = {"observations": [
             {"card_id": "maize:gls", "evidence_for": ["elongated lesions"], "evidence_against": [], "insufficient": False},
-            {"card_id": "maize:nitrogen", "evidence_for": ["older leaf chlorosis"], "evidence_against": [], "insufficient": False},
+            {"card_id": "maize:nutrient_def_nitrogen", "evidence_for": ["older leaf chlorosis"], "evidence_against": [], "insufficient": False},
             {"card_id": "maize:drought", "evidence_for": ["leaf rolling"], "evidence_against": [], "insufficient": False},
         ]}
         with patch.object(diagnostic_cases, "_assert_engine_enabled"), \
