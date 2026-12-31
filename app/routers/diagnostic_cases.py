@@ -56,7 +56,7 @@ VIEW_ORGAN = {
     "ear_husk_intact": "ear", "ear_husk_opened": "ear",
     "ear_kernel_closeup": "ear", "ear_base": "ear", "ear_tip": "ear",
     "tassel_full": "tassel", "tassel_closeup": "tassel",
-    "upper_blade": "leaf", "underside_shade": "leaf", "whole_plant": "whole_plant",
+    "upper_blade": "leaf", "underside_shade": "leaf", "lower_leaf": "leaf", "upper_whorl": "leaf", "whole_plant": "whole_plant",
     "lower_stalk_external": "stalk", "stalk_split": "stalk",
     "root_crown": "root", "root_washed": "root",
 }
