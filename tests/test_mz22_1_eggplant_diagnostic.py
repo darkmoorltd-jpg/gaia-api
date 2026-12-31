@@ -52,6 +52,12 @@ class MZ221EggplantCaptureTests(unittest.TestCase):
         self.assertFalse(bundle["release_policy"]["treatment_authority"])
         self.assertEqual(build_structured_differentials([], {}, "eggplant")["diagnostic_authority"], "none_provisional_differential_only")
 
+    def test_pepper_and_eggplant_discovery_branches_both_remain_active(self):
+        for crop, prefix in (("pepper", "pepper:"), ("eggplant", "eggplant:")):
+            result = build_structured_differentials([], {}, crop)
+            ids = [item["card_id"] for group in result["domains"].values() for item in group]
+            self.assertTrue(any(card_id.startswith(prefix) for card_id in ids), crop)
+
     def test_migration_preserves_existing_and_adds_eggplant_tags(self):
         sql = Path("supabase/migrations/202612310023_mz22_1_eggplant_capture_view_tags.sql").read_text()
         match = re.search(r"check\s*\(\s*view_tag\s+in\s*\((.*?)\)\s*\)", sql, re.S)
