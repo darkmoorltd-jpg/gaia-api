@@ -32,4 +32,6 @@ class DiagnosisResponse(BaseModel):
     diagnostic_status: Optional[str] = None
     diagnostic_message: Optional[str] = None
     diagnostic_release_gate: Optional[dict] = None
+    capture_quality: Optional[dict] = None
+    recommended_capture_views: Optional[List[str]] = None
     model_provenance: Optional[dict] = None     # immutable build/artifact provenance
