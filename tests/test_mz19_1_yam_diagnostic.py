@@ -9,6 +9,7 @@ from app.routers import diagnostic_cases
 from app.services.capture_quality import CAPTURE_QUALITY_REQUIREMENTS
 from app.services.diagnostic_differentials import build_structured_differentials, crop_discovery_leads_for_view
 from app.services.deepseek_vision import run_l5_visual_evidence
+from app.services.yam_taxonomy import load_yam_taxonomy_registry, resolve_yam_declaration
 from app.services.yam_diagnostics import (
     YAM_SPECIES, YAM_VIEW_ORGAN, YAM_REQUIRED_VIEWS, yam_discovery_leads_for_view,
 )
@@ -85,6 +86,42 @@ class MZ191YamCaptureTests(unittest.TestCase):
         migration_tags = set(re.findall(r"'([a-z_]+)'", matches[0]))
         self.assertTrue(set(YAM_VIEW_ORGAN).issubset(migration_tags))
 
+
+
+    def test_taxonomy_registry_captures_competing_rotundata_treatments(self):
+        resolved = resolve_yam_declaration("Dioscorea rotundata")
+        self.assertEqual(resolved["concept_id"], "yam.guinea_yam.rotundata_group")
+        self.assertEqual(
+            resolved["accepted_name_by_backbone"]["powo_kew"],
+            "Dioscorea cayenensis subsp. rotundata",
+        )
+        self.assertEqual(
+            resolved["accepted_name_by_backbone"]["eppo"],
+            "Dioscorea rotundata",
+        )
+        self.assertIn("competing", resolved["scope_note"].lower())
+
+    def test_taxonomy_registry_resolves_all_farmer_options_without_image_claim(self):
+        registry = load_yam_taxonomy_registry()
+        self.assertEqual(registry["status"], "draft_taxonomy_registry_not_expert_approved")
+        for declared in YAM_SPECIES:
+            result = resolve_yam_declaration(declared)
+            self.assertIsNotNone(result, declared)
+            self.assertEqual(result["declared_name"], declared)
+            self.assertTrue(result["concept_id"].startswith("yam."))
+            self.assertIn("source_refs", result)
+        self.assertEqual(resolve_yam_declaration("Dioscorea alata")["concept_id"], "yam.water_yam.alata")
+        self.assertEqual(resolve_yam_declaration("unknown")["concept_id"], "yam.unresolved.dioscorea")
+        self.assertIsNone(resolve_yam_declaration("yam"))
+
+    def test_taxonomy_registry_sources_are_resolvable_and_versioned(self):
+        registry = load_yam_taxonomy_registry()
+        source_ids = {source["source_id"] for source in registry["sources"]}
+        for record in registry["records"]:
+            self.assertTrue(set(record["source_refs"]).issubset(source_ids))
+            self.assertIn("accepted_name_by_backbone", record)
+            self.assertIn("scope_note", record)
+        self.assertTrue(all(source["url"].startswith("https://") for source in registry["sources"]))
 
     def test_species_registration_requires_a_declared_value_for_yam(self):
         for species in YAM_SPECIES:
