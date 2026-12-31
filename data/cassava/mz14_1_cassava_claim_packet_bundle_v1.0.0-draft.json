@@ -136,7 +136,7 @@
     {
       "claim_id": "CASSAVA-DIS-004",
       "name": "Cassava root rot syndrome",
-      "category": "fungal",
+      "category": "root_rot_syndrome",
       "visual_claim": "Storage-root tissue breakdown, discoloration, softening or dry/corky decay may be visible after lifting and cutting roots; above-ground symptoms can be absent or nonspecific.",
       "views": [
         "cassava_storage_root_exterior",
