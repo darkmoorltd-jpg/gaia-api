@@ -267,6 +267,7 @@ def crop_discovery_leads_for_view(crop_key,view_tag):
     if crop=="maize": return maize_discovery_leads_for_view(crop,view_tag)
     if crop=="rice": return rice_discovery_leads_for_view(view_tag)
     if crop=="cassava": return cassava_discovery_leads_for_view(view_tag)
+    if crop=="potato": return potato_discovery_leads_for_view(view_tag)
     return []
 
 def _present(context: dict, key: str) -> bool:
