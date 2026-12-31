@@ -21,21 +21,21 @@ class L4CropGraphTests(unittest.TestCase):
         }
 
     @patch.object(l4, "_fetch_sources", return_value={})
-    @patch.object(l4, "_fetch_edges")
+    @patch.object(l4, "_fetch_edges", return_value={})
     @patch.object(l4, "_fetch_card_by_id")
     @patch.object(l4, "_fetch_crop_cards")
     @patch.object(l4, "_fetch_universal_abiotic", return_value=[])
-    def test_all_ten_crop_nodes_drive_graph_retrieval(self, _, fetch_legacy, fetch_card, fetch_edges, __):
+    @patch.object(l4, "_fetch_crop_edges")
+    def test_all_ten_crop_nodes_drive_graph_retrieval(
+        self, fetch_crop_edges, _, fetch_legacy, fetch_card, __, ___
+    ):
         for crop, _count in CROPS.items():
             card = self.card(crop, "leaf_blight")
-            fetch_edges.side_effect = [
-                {f"crop:{crop}": [{
-                    "src_card_id": f"crop:{crop}", "dst_card_id": card["card_id"],
-                    "edge_type": "crop_has_condition", "review_status": "pending_review",
-                    "relationship_basis": "canonical_crop_key",
-                }]},
-                {},
-            ]
+            fetch_crop_edges.return_value = [{
+                "crop_key": crop, "card_id": card["card_id"],
+                "edge_type": "crop_has_condition", "review_status": "pending_review",
+                "relationship_basis": "canonical_crop_key",
+            }]
             fetch_card.return_value = card
             pack = l4.build_candidate_pack(crop, limit=8)
             self.assertEqual(pack["retrieval_path"], "crop_node_graph")
@@ -47,7 +47,10 @@ class L4CropGraphTests(unittest.TestCase):
     @patch.object(l4, "_fetch_edges", return_value={})
     @patch.object(l4, "_fetch_crop_cards")
     @patch.object(l4, "_fetch_universal_abiotic", return_value=[])
-    def test_legacy_fallback_keeps_pest_and_disease_categories_distinct(self, _, fetch_cards, *_):
+    @patch.object(l4, "_fetch_crop_edges", return_value=[])
+    def test_legacy_fallback_keeps_pest_and_disease_categories_distinct(
+        self, _, __, fetch_cards, ___, ____
+    ):
         fetch_cards.return_value = [
             self.card("maize", "blight", "fungal"),
             self.card("maize", "armyworm", "insect_pest"),
@@ -70,7 +73,10 @@ class L4CropGraphTests(unittest.TestCase):
     @patch.object(l4, "_fetch_sources", return_value={})
     @patch.object(l4, "_fetch_crop_cards")
     @patch.object(l4, "_fetch_universal_abiotic", return_value=[])
-    def test_condition_relationships_are_exposed_as_graph_edges(self, _, fetch_cards, __, fetch_card, ___):
+    @patch.object(l4, "_fetch_crop_edges", return_value=[])
+    def test_condition_relationships_are_exposed_as_graph_edges(
+        self, _, fetch_cards, __, fetch_card, ___, ____
+    ):
         fetch_cards.return_value = [self.card("maize", "disease_a")]
         fetch_card.return_value = self.card("maize", "disease_b")
         pack = l4.build_candidate_pack("maize", limit=8)
