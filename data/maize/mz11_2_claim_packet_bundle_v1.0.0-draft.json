@@ -139,6 +139,66 @@
       "url": "https://gd.eppo.int/taxon/DIPDMC",
       "locator": "Preferred name and synonyms",
       "scope": "Taxonomy only"
+    },
+    "S21": {
+      "title": "Cornell CALS — Anthracnose Stalk Rot",
+      "url": "https://cals.cornell.edu/field-crops/corn/diseases-of-corn/anthracnose-stalk-rot",
+      "locator": "Symptoms and Disease Facts",
+      "scope": "North American extension; stalk symptom description only"
+    },
+    "S22": {
+      "title": "Manitoba Agriculture — Corn Diseases and Disorders",
+      "url": "https://www.gov.mb.ca/agriculture/crops/crop-management/grain-corn/print,corn-diseases-and-disorders.html",
+      "locator": "Anthracnose Stalk Rot subsection",
+      "scope": "Canadian extension; symptoms vary and external rind does not always predict internal rot"
+    },
+    "S23": {
+      "title": "Pacific Pests, Pathogens & Weeds — Maize common rust",
+      "url": "https://apps.lucidcentral.org/ppp_v9/text/web_full/entities/maize_common_rust_225.htm",
+      "locator": "Fact Sheet 225",
+      "scope": "Diagnostic fact sheet; visual traits require regional review"
+    },
+    "S24": {
+      "title": "Pacific Pests, Pathogens & Weeds — Maize American corn rust (southern rust)",
+      "url": "https://apps.lucidcentral.org/ppp_v9/text/web_full/entities/maize_american_corn_rust_042.htm",
+      "locator": "Fact Sheet 042",
+      "scope": "Diagnostic fact sheet; do not infer current Nigerian distribution"
+    },
+    "S25": {
+      "title": "NC State Extension — Corn Rusts: Common and Southern Rust",
+      "url": "https://content.ces.ncsu.edu/corn-rusts-common-and-southern-rust",
+      "locator": "Common and southern rust comparison",
+      "scope": "US extension; pustule morphology differential"
+    },
+    "S26": {
+      "title": "UMN Extension — Common smut on corn",
+      "url": "https://extension.umn.edu/agriculture/crop-production/corn/common-smut-on-corn",
+      "locator": "Symptoms and Causal pathogen",
+      "scope": "US extension; common-smut gall morphology"
+    },
+    "S27": {
+      "title": "UC IPM — Common Smut of Corn",
+      "url": "https://ipm.ucanr.edu/agriculture/corn/common-smut-boil-smut/",
+      "locator": "Symptoms and Signs",
+      "scope": "US extension; common-smut symptom reference"
+    },
+    "S28": {
+      "title": "UMN Extension — Corn ear rots and mycotoxins",
+      "url": "https://extension.umn.edu/agriculture/crop-production/corn/corn-ear-rots-and-mycotoxins",
+      "locator": "Aspergillus ear rot and aflatoxin testing",
+      "scope": "US extension; visual ear rot does not quantify toxin"
+    },
+    "S29": {
+      "title": "University of Kentucky IPM — Aspergillus Ear Rot in Corn",
+      "url": "https://ipm.mgcafe.uky.edu/content/aspergillus-ear-rot-corn",
+      "locator": "Disease identification and mycotoxin context",
+      "scope": "US extension; pathogen and toxin endpoints must be separated"
+    },
+    "S30": {
+      "title": "IITA — African crop viruses chapter (2019)",
+      "url": "https://biblio.iita.org/documents/S19InbkLeggVirusesNothomNodev.pdf-a4b8f6e6b08541c3f56f0b7c9b1e2e0a.pdf",
+      "locator": "Maize lethal necrosis and maize streak virus discussion",
+      "scope": "Sub-Saharan African contextual evidence; not current Nigerian surveillance"
     }
   },
   "packets": [
@@ -157,7 +217,8 @@
           "id": "MZ11.2-ANTH-001",
           "claim": "Colletotrichum graminicola is associated with maize anthracnose stalk rot; stalk symptoms may include rind lesions and internal pith deterioration.",
           "sources": [
-            "MZ11.1-CL-001"
+            "S21",
+            "S22"
           ],
           "limitations": "North American extension evidence; reddish discoloration is not a safe exclusion; requires African field and lab review."
         }
@@ -228,7 +289,9 @@
           "id": "MZ11.2-CR-001",
           "claim": "Common rust is associated with Puccinia sorghi; pustules and spore morphology support a rust differential but visual appearance alone is not definitive.",
           "sources": [
-            "MZ11.1-CL-002"
+            "S23",
+            "S24",
+            "S25"
           ],
           "limitations": "Common and southern rust may co-occur; require both leaf surfaces and microscopy for uncertain cases."
         }
@@ -252,7 +315,8 @@
           "id": "MZ11.2-CS-001",
           "claim": "Ustilago maydis causes common smut, forming conspicuous galls on susceptible above-ground maize tissues that mature into dark teliospore masses.",
           "sources": [
-            "MZ11.1-CL-003"
+            "S26",
+            "S27"
           ],
           "limitations": "Do not conflate common smut galls with systemic head-smut sori; image capture must include gall and organ context."
         }
@@ -275,7 +339,8 @@
           "id": "MZ11.2-ASG-001",
           "claim": "Aspergillus flavus may cause maize ear rot with yellow-green to olive-green mold; visual mold presence does not quantify aflatoxin.",
           "sources": [
-            "MZ11.1-CL-004"
+            "S28",
+            "S29"
           ],
           "limitations": "Pathogen identification and aflatoxin quantification are separate laboratory outputs; do not use aflatoxin ELISA as organism identification."
         }
@@ -448,8 +513,7 @@
           "id": "MZ11.2-MLN-001",
           "claim": "Maize lethal necrosis is a synergistic mixed viral disease involving MCMV plus a compatible cereal-infecting potyvirus; the partner virus and assay panel are region-dependent.",
           "sources": [
-            "MZ11.1-CL-006",
-            "S16"
+            "S30"
           ],
           "limitations": "Do not hard-code MCMV+WCMV or MCMV+SCMV as universal. Test locally relevant viruses with validated assays."
         }
@@ -473,8 +537,7 @@
           "id": "MZ11.2-MSV-001",
           "claim": "Maize streak virus is an important African maize virus; historical continental context supports inclusion in African differential diagnosis, not a current Nigerian outbreak claim.",
           "sources": [
-            "MZ11.1-CL-007",
-            "S16"
+            "S30"
           ],
           "limitations": "Photo-only streak/chlorosis is nonspecific; distinguish nutrient deficiency, herbicide injury and other viruses; current local surveillance needed."
         }
@@ -548,7 +611,9 @@
           "id": "MZ11.2-SR-001",
           "claim": "Southern rust is associated with Puccinia polysora; rust pustule distribution and spore morphology can help distinguish it from common rust, but colour/surface alone is insufficient.",
           "sources": [
-            "MZ11.1-CL-002"
+            "S23",
+            "S24",
+            "S25"
           ],
           "limitations": "Need southern-rust-specific primary source and independent expert review before final diagnostic wording."
         }
