@@ -11,6 +11,9 @@ import requests as http_requests
 from typing import Optional
 from datetime import datetime
 
+from app.services.capture_quality import compute_quality, CAPTURE_QUALITY_REQUIREMENTS
+from app.routers.diagnostic_cases import router as diagnostic_cases_router
+
 from app.services.auth import verify_supabase_token
 from app.services.scan_service import deduct_scan
 from app.services.deepseek_vision import run_l5_differential, l5_stats
@@ -155,10 +158,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-
-from app.services.capture_quality import compute_quality, CAPTURE_QUALITY_REQUIREMENTS
-from app.routers.diagnostic_cases import router as diagnostic_cases_router
 
 
 # ============================================================
