@@ -32,7 +32,7 @@ class MZ141CassavaCaptureTests(unittest.TestCase):
         tests = [
             ("leaf", "cassava_upper_leaf", {"cassava_lower_leaf", "cassava_leaf_closeup"}),
             ("stem", "cassava_green_stem_external", {"cassava_woody_stem_canker"}),
-            ("storage_root", "cassava_storage_root_exterior", {"cassava_storage_root_cross_section"}),
+            ("storage_root", "cassava_storage_root_exterior", {"cassava_storage_root_cross_section", "cassava_root_rot_closeup"}),
             ("planting_material", "cassava_stem_cutting_buds", {"cassava_green_stem_external"}),
         ]
         for organ, view, expected_missing in tests:
