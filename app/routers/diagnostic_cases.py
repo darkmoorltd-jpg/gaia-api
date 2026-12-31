@@ -228,7 +228,7 @@ async def add_case_image(
     fmt_ext = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}[mime]
     quality = compute_quality(img, view_tag)
     if not quality["ok"]:
-        raise HTTPException(422, {"stage": "capture_quality_failed", "quality": quality})
+        raise HTTPException(422, {"stage": "capture_quality_failed", "message": quality.get("reason") or "Retake this image to meet the selected view requirements.", "quality": quality})
     digest = hashlib.sha256(contents).hexdigest()
     if any(x.get("sha256_hex") == digest for x in current):
         raise HTTPException(409, "This exact image is already attached to the diagnostic case")
@@ -298,10 +298,14 @@ def _merge_visual_evidence(per_view: list, candidates: list) -> list:
             target = merged.setdefault(card_id, {
                 "card_id": card_id, "common_name": by_id[card_id].get("common_name"),
                 "supporting_evidence": [], "contradicting_evidence": [],
-                "views_assessed": [], "source_refs": by_id[card_id].get("source_refs") or by_id[card_id].get("sources") or [],
+                "views_assessed": [], "view_assessments": [], "source_refs": by_id[card_id].get("source_refs") or by_id[card_id].get("sources") or [],
                 "evidence_status": by_id[card_id].get("evidence_status", "unreviewed"),
             })
             target["views_assessed"].append(view)
+            target["view_assessments"].append({
+                "view_tag": view, "insufficient": bool(diff.get("insufficient", False)),
+                "reason": str(diff.get("reason") or "")[:1000],
+            })
             target["supporting_evidence"].extend(
                 {"view_tag": view, "observation": str(x)} for x in (diff.get("evidence_for") or [])
             )
@@ -330,7 +334,7 @@ def get_case(case_id: str, authorization: Optional[str] = Header(default=None)):
 def analyze_case(case_id: str, authorization: Optional[str] = Header(default=None)):
     user_id = _identity(authorization)
     case = _owned_case(case_id, user_id)
-    if case["status"] == "completed" and case.get("analysis"):
+    if case["status"] in ("completed", "abstained", "needs_more_evidence") and case.get("analysis"):
         return case["analysis"]
     if case["status"] == "analyzing":
         raise HTTPException(409, "This diagnostic case is already being analyzed")
@@ -411,32 +415,24 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
                 region_code=case.get("region_code"), candidates=candidates,
             )
 
-        diagnostic_results = []
-        if definitive_allowed:
-            for record in images:
-                raw = _download_object(record["object_path"])
-                diagnostic_results.append({
-                    "image_id": record["id"], "view_tag": record["view_tag"],
-                    "analysis": run_l5_differential(
-                        image_bytes=raw, crop_key=case["crop_key"],
-                        growth_stage=case.get("growth_stage"), view_tag=record["view_tag"],
-                        region_code=case.get("region_code"), candidates=candidates,
-                    ),
-                })
-
         visual_evidence = _merge_visual_evidence(per_view, candidates)
         any_observations = any(bool((item.get("analysis") or {}).get("observations")) for item in per_view)
-        any_diagnostic = any(item.get("analysis") for item in diagnostic_results)
-        status = "completed" if definitive_allowed and any_diagnostic else "abstained"
+        if not any_observations and charged:
+            try:
+                remaining = deduct_scan(user_id, cost=-1)
+                charged = False
+            except Exception:
+                pass
+        status = "completed" if any_observations else "abstained"
         result = {
             "case_id": case_id,
             "status": status,
-            "diagnostic_status": "diagnostic_allowed" if status == "completed" else "provisional_triage",
-            "message": "Multi-view evidence was aggregated across the submitted images." if any_observations else "GAIA abstained: visual evidence extraction was unavailable or the scientific release gate is closed. Retrieved records remain leads, not diagnoses.",
+            "diagnostic_status": "provisional_triage",
+            "message": "Per-view visual observations were aggregated into one evidence case. GAIA has not issued a diagnosis; case-level diagnostic adjudication remains disabled pending independent review and multi-view benchmark approval." if any_observations else "GAIA abstained: visual evidence extraction was unavailable. Retrieved records remain leads, not diagnoses; no scan was charged where the observation service returned no usable evidence.",
             "crop_key": case["crop_key"], "growth_stage": case.get("growth_stage"),
             "available_views": distinct_views, "image_count": len(images),
             "candidate_count": len(candidates), "candidates": candidates,
-            "visual_evidence": visual_evidence, "per_view_analysis": per_view, "diagnostic_results": diagnostic_results,
+            "visual_evidence": visual_evidence, "per_view_analysis": per_view,
             "release_gate": {
                 "all_view_gates_open": all_release_gates_open,
                 "all_candidates_validated": all_cards_validated,
