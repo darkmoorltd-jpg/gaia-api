@@ -42,7 +42,7 @@ LAB_ESCALATION = {
         "tests": ["Bacterial isolation and validated molecular identification for Pectobacterium and Dickeya species selected by a qualified laboratory; do not infer species from visual symptoms."],
     },
     "fungal": {
-        "trigger": "Suspected ear/stalk disease, overlapping lesion patterns, quarantine concern, or no discriminating field evidence.",
+        "trigger": "Suspected fungal disease with overlapping lesion patterns, quarantine concern, or no discriminating field evidence.",
         "tests": ["Microscopy and pathogen isolation or validated molecular assay selected by a qualified plant diagnostic laboratory."],
     },
     "bacterial": {
