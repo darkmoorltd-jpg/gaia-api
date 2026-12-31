@@ -36,12 +36,12 @@ It adds an Auth UUID binding for reviewers and six SECURITY DEFINER RPC function
 
 ## 2. Environment safety
 
-The router is disabled by default unless EVIDENCE_GOVERNANCE_ENABLED=true.
+The router is disabled by default unless EVIDENCE_GOVERNANCE_ENABLED=true. It also verifies that SUPABASE_URL resolves to the allowlisted staging project ref ceyngigjjkdpejvqeuzq (configurable only through the server-side EVIDENCE_GOVERNANCE_ALLOWED_PROJECT_REF).
 
 This guard is intentional. The existing Render gaia-api service deploys commits from main automatically and currently points to the production Supabase project. The MZ-09 RPC migration was applied only to staging. Therefore:
 - Production API deployment must leave EVIDENCE_GOVERNANCE_ENABLED unset/false.
 - Do not enable the feature on the production API while its SUPABASE_URL points to production and the MZ-09 migration is absent there.
-- To activate the feature, configure a separate staging API service with staging SUPABASE_URL, its staging service-role secret, and EVIDENCE_GOVERNANCE_ENABLED=true.
+- To activate the feature, configure a separate staging API service with staging SUPABASE_URL, its staging service-role secret, EVIDENCE_GOVERNANCE_ENABLED=true, and the staging project ref. The production project fails the hard allowlist check even if the feature flag is accidentally enabled.
 - Provision roles only through trusted Supabase Auth Admin operations that write app_metadata. Do not let users edit their own roles.
 - Reviewer profile registration is not credential verification. An administrator must independently validate qualifications and conflict disclosures before provisioning a reviewer.
 
