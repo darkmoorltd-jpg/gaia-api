@@ -89,6 +89,7 @@ TOMATO_DISEASE_VIEWS = {
     "tomato_green_fruit_cluster": ["TOM-DIS-002", "TOM-DIS-005"],
     "tomato_ripe_fruit": ["TOM-DIS-008"],
     "tomato_fruit_lesion_closeup": ["TOM-DIS-002", "TOM-DIS-008"],
+    "tomato_fruit_cross_section": ["TOM-DIS-008"],
     "tomato_field_pattern": ["TOM-DIS-003", "TOM-DIS-007", "TOM-DIS-010"],
 }
 @lru_cache(maxsize=1)
