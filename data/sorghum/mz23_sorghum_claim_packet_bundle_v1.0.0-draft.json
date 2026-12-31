@@ -1,0 +1,297 @@
+{
+  "schema_version": "1.0.0",
+  "crop_key": "sorghum",
+  "scientific_name": "Sorghum bicolor",
+  "status": "draft_unreviewed_discovery_leads_not_diagnostic_authority",
+  "scope": "Capture routing and quarantined observation leads only. No definitive diagnosis, pathogen attribution, cultivar identification, treatment authority or pesticide recommendation.",
+  "disease_claim_packets": [
+    {
+      "claim_id": "SOR-DIS-001",
+      "name": "Sorghum anthracnose",
+      "category": "fungal",
+      "causal_agent": "Colletotrichum graminicola",
+      "visual_claim": "Leaf lesions and stalk/peduncle symptoms overlap with other causes; lab confirmation may be required.",
+      "differentials": [
+        "Nutrient deficiency",
+        "Abiotic or chemical injury",
+        "Other pathogens with overlapping symptoms"
+      ],
+      "views": [
+        "sorghum_leaf_lesion_closeup"
+      ],
+      "sources": [
+        {
+          "source_id": "ICRISAT_PRODUCTION",
+          "title": "ICRISAT improved production technologies for rainy season sorghum",
+          "url": "https://oar.icrisat.org/2394/1/Improved-production-technologies-for-rainy.pdf"
+        },
+        {
+          "source_id": "ICRISAT_STYLE_GUIDE",
+          "title": "ICRISAT Style Guide: sorghum diseases",
+          "url": "https://oar.icrisat.org/10794/1/ICRISAT%20Style%20Guide.pdf"
+        },
+        {
+          "source_id": "MILLET_RESEARCH_INST",
+          "title": "Millets Research Institute: sorghum disease symptoms",
+          "url": "https://www.millets.res.in/farmer/2025/Millets_chalisa/English/2Millets_chalisa_kharif_sorghum.pdf"
+        },
+        {
+          "source_id": "ACCESS_AGRICULTURE",
+          "title": "African Organic Agriculture: Sorghum",
+          "url": "https://www.accessagriculture.org/sites/default/files/2025-12/FiBL%20African%20Organic%20Agriculture%20-%20Sorghum.pdf"
+        }
+      ],
+      "limitations": "International/general references; not proof of local Nigerian prevalence, cultivar susceptibility, diagnostic accuracy or treatment suitability. Expert review and local validation required."
+    },
+    {
+      "claim_id": "SOR-DIS-002",
+      "name": "Sorghum downy mildew",
+      "category": "oomycete",
+      "causal_agent": "Peronosclerospora sorghi",
+      "visual_claim": "Chlorotic striping and downy growth; confirm with expert or laboratory.",
+      "differentials": [
+        "Nutrient deficiency",
+        "Abiotic or chemical injury",
+        "Other pathogens with overlapping symptoms"
+      ],
+      "views": [
+        "sorghum_leaf_underside"
+      ],
+      "sources": [
+        {
+          "source_id": "ICRISAT_PRODUCTION",
+          "title": "ICRISAT improved production technologies for rainy season sorghum",
+          "url": "https://oar.icrisat.org/2394/1/Improved-production-technologies-for-rainy.pdf"
+        },
+        {
+          "source_id": "ICRISAT_STYLE_GUIDE",
+          "title": "ICRISAT Style Guide: sorghum diseases",
+          "url": "https://oar.icrisat.org/10794/1/ICRISAT%20Style%20Guide.pdf"
+        },
+        {
+          "source_id": "MILLET_RESEARCH_INST",
+          "title": "Millets Research Institute: sorghum disease symptoms",
+          "url": "https://www.millets.res.in/farmer/2025/Millets_chalisa/English/2Millets_chalisa_kharif_sorghum.pdf"
+        },
+        {
+          "source_id": "ACCESS_AGRICULTURE",
+          "title": "African Organic Agriculture: Sorghum",
+          "url": "https://www.accessagriculture.org/sites/default/files/2025-12/FiBL%20African%20Organic%20Agriculture%20-%20Sorghum.pdf"
+        }
+      ],
+      "limitations": "International/general references; not proof of local Nigerian prevalence, cultivar susceptibility, diagnostic accuracy or treatment suitability. Expert review and local validation required."
+    },
+    {
+      "claim_id": "SOR-DIS-003",
+      "name": "Sorghum grain mould complex",
+      "category": "fungal_complex",
+      "causal_agent": "Multiple fungi including Fusarium and Curvularia spp.",
+      "visual_claim": "Discoloured or mouldy grain is a complex syndrome; visual appearance cannot identify species or mycotoxin.",
+      "differentials": [
+        "Nutrient deficiency",
+        "Abiotic or chemical injury",
+        "Other pathogens with overlapping symptoms"
+      ],
+      "views": [
+        "sorghum_grain_closeup"
+      ],
+      "sources": [
+        {
+          "source_id": "ICRISAT_PRODUCTION",
+          "title": "ICRISAT improved production technologies for rainy season sorghum",
+          "url": "https://oar.icrisat.org/2394/1/Improved-production-technologies-for-rainy.pdf"
+        },
+        {
+          "source_id": "ICRISAT_STYLE_GUIDE",
+          "title": "ICRISAT Style Guide: sorghum diseases",
+          "url": "https://oar.icrisat.org/10794/1/ICRISAT%20Style%20Guide.pdf"
+        },
+        {
+          "source_id": "MILLET_RESEARCH_INST",
+          "title": "Millets Research Institute: sorghum disease symptoms",
+          "url": "https://www.millets.res.in/farmer/2025/Millets_chalisa/English/2Millets_chalisa_kharif_sorghum.pdf"
+        },
+        {
+          "source_id": "ACCESS_AGRICULTURE",
+          "title": "African Organic Agriculture: Sorghum",
+          "url": "https://www.accessagriculture.org/sites/default/files/2025-12/FiBL%20African%20Organic%20Agriculture%20-%20Sorghum.pdf"
+        }
+      ],
+      "limitations": "International/general references; not proof of local Nigerian prevalence, cultivar susceptibility, diagnostic accuracy or treatment suitability. Expert review and local validation required."
+    },
+    {
+      "claim_id": "SOR-DIS-004",
+      "name": "Sorghum ergot",
+      "category": "fungal",
+      "causal_agent": "Claviceps africana",
+      "visual_claim": "Honeydew exudate on florets and sclerotia; species confirmation is required.",
+      "differentials": [
+        "Nutrient deficiency",
+        "Abiotic or chemical injury",
+        "Other pathogens with overlapping symptoms"
+      ],
+      "views": [
+        "sorghum_floret_closeup"
+      ],
+      "sources": [
+        {
+          "source_id": "ICRISAT_PRODUCTION",
+          "title": "ICRISAT improved production technologies for rainy season sorghum",
+          "url": "https://oar.icrisat.org/2394/1/Improved-production-technologies-for-rainy.pdf"
+        },
+        {
+          "source_id": "ICRISAT_STYLE_GUIDE",
+          "title": "ICRISAT Style Guide: sorghum diseases",
+          "url": "https://oar.icrisat.org/10794/1/ICRISAT%20Style%20Guide.pdf"
+        },
+        {
+          "source_id": "MILLET_RESEARCH_INST",
+          "title": "Millets Research Institute: sorghum disease symptoms",
+          "url": "https://www.millets.res.in/farmer/2025/Millets_chalisa/English/2Millets_chalisa_kharif_sorghum.pdf"
+        },
+        {
+          "source_id": "ACCESS_AGRICULTURE",
+          "title": "African Organic Agriculture: Sorghum",
+          "url": "https://www.accessagriculture.org/sites/default/files/2025-12/FiBL%20African%20Organic%20Agriculture%20-%20Sorghum.pdf"
+        }
+      ],
+      "limitations": "International/general references; not proof of local Nigerian prevalence, cultivar susceptibility, diagnostic accuracy or treatment suitability. Expert review and local validation required."
+    },
+    {
+      "claim_id": "SOR-DIS-005",
+      "name": "Sorghum smut complex",
+      "category": "fungal_complex",
+      "causal_agent": "Sporisorium spp.",
+      "visual_claim": "Smut sori replace grains; distinguish smut types with expert review.",
+      "differentials": [
+        "Nutrient deficiency",
+        "Abiotic or chemical injury",
+        "Other pathogens with overlapping symptoms"
+      ],
+      "views": [
+        "sorghum_panicle_closeup"
+      ],
+      "sources": [
+        {
+          "source_id": "ICRISAT_PRODUCTION",
+          "title": "ICRISAT improved production technologies for rainy season sorghum",
+          "url": "https://oar.icrisat.org/2394/1/Improved-production-technologies-for-rainy.pdf"
+        },
+        {
+          "source_id": "ICRISAT_STYLE_GUIDE",
+          "title": "ICRISAT Style Guide: sorghum diseases",
+          "url": "https://oar.icrisat.org/10794/1/ICRISAT%20Style%20Guide.pdf"
+        },
+        {
+          "source_id": "MILLET_RESEARCH_INST",
+          "title": "Millets Research Institute: sorghum disease symptoms",
+          "url": "https://www.millets.res.in/farmer/2025/Millets_chalisa/English/2Millets_chalisa_kharif_sorghum.pdf"
+        },
+        {
+          "source_id": "ACCESS_AGRICULTURE",
+          "title": "African Organic Agriculture: Sorghum",
+          "url": "https://www.accessagriculture.org/sites/default/files/2025-12/FiBL%20African%20Organic%20Agriculture%20-%20Sorghum.pdf"
+        }
+      ],
+      "limitations": "International/general references; not proof of local Nigerian prevalence, cultivar susceptibility, diagnostic accuracy or treatment suitability. Expert review and local validation required."
+    },
+    {
+      "claim_id": "SOR-DIS-006",
+      "name": "Sorghum rust",
+      "category": "fungal",
+      "causal_agent": "Puccinia purpurea",
+      "visual_claim": "Reddish-brown pustules can be confused with other foliar lesions.",
+      "differentials": [
+        "Nutrient deficiency",
+        "Abiotic or chemical injury",
+        "Other pathogens with overlapping symptoms"
+      ],
+      "views": [
+        "sorghum_leaf_lesion_closeup"
+      ],
+      "sources": [
+        {
+          "source_id": "ICRISAT_PRODUCTION",
+          "title": "ICRISAT improved production technologies for rainy season sorghum",
+          "url": "https://oar.icrisat.org/2394/1/Improved-production-technologies-for-rainy.pdf"
+        },
+        {
+          "source_id": "ICRISAT_STYLE_GUIDE",
+          "title": "ICRISAT Style Guide: sorghum diseases",
+          "url": "https://oar.icrisat.org/10794/1/ICRISAT%20Style%20Guide.pdf"
+        },
+        {
+          "source_id": "MILLET_RESEARCH_INST",
+          "title": "Millets Research Institute: sorghum disease symptoms",
+          "url": "https://www.millets.res.in/farmer/2025/Millets_chalisa/English/2Millets_chalisa_kharif_sorghum.pdf"
+        },
+        {
+          "source_id": "ACCESS_AGRICULTURE",
+          "title": "African Organic Agriculture: Sorghum",
+          "url": "https://www.accessagriculture.org/sites/default/files/2025-12/FiBL%20African%20Organic%20Agriculture%20-%20Sorghum.pdf"
+        }
+      ],
+      "limitations": "International/general references; not proof of local Nigerian prevalence, cultivar susceptibility, diagnostic accuracy or treatment suitability. Expert review and local validation required."
+    }
+  ],
+  "nutrient_discovery_leads": [
+    {
+      "code": "N_DEF",
+      "name": "nutrient deficiency",
+      "visual_lead": "Possible nutrient stress pattern; image alone cannot identify the limiting element.",
+      "views": [
+        "sorghum_upper_leaf",
+        "sorghum_lower_leaf"
+      ]
+    }
+  ],
+  "abiotic_stress_leads": [
+    {
+      "code": "ABIOTIC",
+      "name": "abiotic or chemical stress",
+      "visual_lead": "Possible drought, waterlogging, heat, salinity or chemical injury; verify history and measurements.",
+      "views": [
+        "sorghum_whole_plant",
+        "sorghum_upper_leaf"
+      ]
+    }
+  ],
+  "pest_discovery_leads": [],
+  "sources": [
+    {
+      "source_id": "ICRISAT_PRODUCTION",
+      "title": "ICRISAT improved production technologies for rainy season sorghum",
+      "url": "https://oar.icrisat.org/2394/1/Improved-production-technologies-for-rainy.pdf",
+      "source_type": "extension_or_research_reference",
+      "review_status": "not_independently_reviewed"
+    },
+    {
+      "source_id": "ICRISAT_STYLE_GUIDE",
+      "title": "ICRISAT Style Guide: sorghum diseases",
+      "url": "https://oar.icrisat.org/10794/1/ICRISAT%20Style%20Guide.pdf",
+      "source_type": "extension_or_research_reference",
+      "review_status": "not_independently_reviewed"
+    },
+    {
+      "source_id": "MILLET_RESEARCH_INST",
+      "title": "Millets Research Institute: sorghum disease symptoms",
+      "url": "https://www.millets.res.in/farmer/2025/Millets_chalisa/English/2Millets_chalisa_kharif_sorghum.pdf",
+      "source_type": "extension_or_research_reference",
+      "review_status": "not_independently_reviewed"
+    },
+    {
+      "source_id": "ACCESS_AGRICULTURE",
+      "title": "African Organic Agriculture: Sorghum",
+      "url": "https://www.accessagriculture.org/sites/default/files/2025-12/FiBL%20African%20Organic%20Agriculture%20-%20Sorghum.pdf",
+      "source_type": "extension_or_research_reference",
+      "review_status": "not_independently_reviewed"
+    }
+  ],
+  "release_policy": {
+    "diagnostic_claims_allowed": false,
+    "treatment_authority": false,
+    "pathogen_species_attribution": false,
+    "requires_local_expert_review": true,
+    "requires_independent_benchmark": true
+  }
+}
