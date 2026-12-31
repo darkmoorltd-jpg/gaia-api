@@ -5,6 +5,7 @@ This module organizes retrieved evidence. It does not infer diagnoses or issue t
 from __future__ import annotations
 
 from typing import Any
+from functools import lru_cache
 
 DIFFERENTIAL_DOMAINS = {
     "fungal": "infectious_disease",
@@ -212,6 +213,7 @@ RICE_DISEASE_VIEWS={
 "rice_panicle_full":["RICE-DIS-001","RICE-DIS-006","RICE-DIS-007","RICE-DIS-009","RICE-DIS-012"],
 "rice_panicle_closeup":["RICE-DIS-001","RICE-DIS-009","RICE-DIS-012"],"rice_grain_closeup":["RICE-DIS-005","RICE-DIS-009","RICE-DIS-012"],
 "rice_whole_plant":["RICE-DIS-001","RICE-DIS-002","RICE-DIS-004","RICE-DIS-006","RICE-DIS-007","RICE-DIS-011"]}
+@lru_cache(maxsize=1)
 def _rice_bundle():
     import json
     from pathlib import Path
