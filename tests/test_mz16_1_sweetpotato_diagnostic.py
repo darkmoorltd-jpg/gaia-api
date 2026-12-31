@@ -78,7 +78,7 @@ class MZ161SweetpotatoEvidenceTests(unittest.TestCase):
     def test_unreviewed_sweetpotato_claims_never_open_definitive_gate(self):
         packs = [{"diagnostic_release_gate": {"diagnostic_claims_allowed": True}}]
         visual = {"sweetpotato:sweetpotato-dis-001": {"evidence_status": "validated"}}
-        self.assertFalse(diagnostic_cases._diagnostic_release_allowed("sweetpotato", packs, visual))
+        self.assertFalse(diagnostic_cases._diagnostic_release_allowed("sweet_potato", packs, visual))
 
 
 class MZ161SweetpotatoMigrationTests(unittest.TestCase):
