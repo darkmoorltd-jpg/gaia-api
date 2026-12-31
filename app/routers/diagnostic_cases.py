@@ -34,7 +34,7 @@ router = APIRouter(prefix="/diagnostic-cases", tags=["diagnostic-cases"])
 BUCKET = "gaia-diagnostic-evidence"
 MAX_IMAGE_BYTES = 15 * 1024 * 1024
 MAX_IMAGES_PER_CASE = 8
-ANALYSIS_VERSION = "mz18.1-crop-scoped-multiview-v1"
+ANALYSIS_VERSION = "mz19.1-crop-scoped-multiview-v1"
 
 
 class FieldContextPayload(BaseModel):
@@ -443,7 +443,8 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
     if len(distinct_views) < 2:
         suggested_views = (["rice_upper_leaf", "rice_whole_plant"] if case.get("crop_key") == "rice" else
                            (["groundnut_upper_leaf", "groundnut_whole_plant"] if case.get("crop_key") == "groundnut" else
-                            (["upper_blade", "underside_shade"] if "upper_blade" in distinct_views else ["upper_blade", "whole_plant"])))
+                            (["yam_leaf_upper", "yam_whole_vine"] if case.get("crop_key") == "yam" else
+                             (["upper_blade", "underside_shade"] if "upper_blade" in distinct_views else ["upper_blade", "whole_plant"]))))
         raise HTTPException(422, {"status": "needs_more_evidence", "message": "At least two distinct crop-specific views are required.", "required_views": suggested_views})
     if len(images) > MAX_IMAGES_PER_CASE:
         raise HTTPException(422, "Too many images in case")
