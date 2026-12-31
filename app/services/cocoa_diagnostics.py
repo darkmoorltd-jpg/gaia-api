@@ -64,6 +64,10 @@ CROP_REQUIRED_VIEWS = {
     "field": [
         "cocoa_field_pattern",
         "cocoa_whole_tree"
+    ],
+    "canopy": [
+        "cocoa_canopy",
+        "cocoa_whole_tree"
     ]
 }
 @lru_cache(maxsize=1)
