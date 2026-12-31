@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.routers import diagnostic_cases
 from app.services.capture_quality import CAPTURE_QUALITY_REQUIREMENTS, compute_quality
-from app.services.diagnostic_differentials import build_structured_differentials
+from app.services.diagnostic_differentials import build_structured_differentials, maize_discovery_leads_for_view
 
 
 
@@ -131,6 +131,26 @@ class MZ123CaptureMatrixTests(unittest.TestCase):
         self.assertGreater(result["glare_ratio"], CAPTURE_QUALITY_REQUIREMENTS["ear_kernel_closeup"]["max_glare_ratio"])
         self.assertFalse(result["ok"])
         self.assertIn("glare", " ".join(result["issues"]).lower())
+
+
+class MZ123ViewSpecificDiscoveryLeadTests(unittest.TestCase):
+    def test_lower_leaf_view_only_receives_relevant_draft_nutrient_leads(self):
+        leads = maize_discovery_leads_for_view("maize", "lower_leaf")
+        self.assertTrue(leads)
+        self.assertTrue(all(item["category"] == "nutrient_def" for item in leads))
+        self.assertTrue(all(item["evidence_status"] == "draft" for item in leads))
+        self.assertTrue(all(item["source_refs"] for item in leads))
+        self.assertTrue(all(item["visual_assessment_allowed"] for item in leads))
+
+    def test_upper_whorl_view_receives_new_growth_nutrient_leads(self):
+        leads = maize_discovery_leads_for_view("maize", "upper_whorl")
+        ids = {item["card_id"] for item in leads}
+        self.assertIn("maize:nutrient_def_zinc", ids)
+        self.assertIn("maize:nutrient_def_sulfur", ids)
+        self.assertNotIn("maize:nutrient_def_nitrogen", ids)
+
+    def test_non_maize_crop_does_not_receive_maize_discovery_leads(self):
+        self.assertEqual(maize_discovery_leads_for_view("cassava", "lower_leaf"), [])
 
 
 class MZ123StructuredDifferentialTests(unittest.TestCase):
