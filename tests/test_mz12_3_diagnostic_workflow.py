@@ -83,17 +83,18 @@ class MZ123HttpCaseFlowTests(unittest.TestCase):
 
             retrieved = client.get(f"/diagnostic-cases/{case_id}", headers={"Authorization": "Bearer test"})
             self.assertEqual(retrieved.status_code, 200)
-            self.assertEqual(len(retrieved.json()["images"]), 3)
-            self.assertEqual(len(object_store), 3)
+            self.assertEqual(len(retrieved.json()["images"]), 5)
+            self.assertEqual(len(object_store), 5)
 
             analyzed = client.post(f"/diagnostic-cases/{case_id}/analyze", headers={"Authorization": "Bearer test"})
             self.assertEqual(analyzed.status_code, 200, analyzed.text)
             payload = analyzed.json()
             self.assertEqual(payload["status"], "completed")
             self.assertEqual(payload["diagnostic_status"], "provisional_triage")
-            self.assertEqual(payload["image_count"], 3)
+            self.assertEqual(payload["image_count"], 5)
             self.assertEqual(payload["visual_evidence"][0]["source_refs"], ["SRC-GLS"])
             self.assertFalse(payload["release_gate"]["diagnostic_claims_allowed"])
+            self.assertTrue(payload["release_gate"]["draft_differential_leads_present"])
 
 
 class MZ123CaptureMatrixTests(unittest.TestCase):
