@@ -1,0 +1,381 @@
+{
+  "milestone": "MZ-20.1",
+  "crop": "tomato",
+  "scientific_name": "Solanum lycopersicum",
+  "version": "1.0.0",
+  "status": "draft_unreviewed_discovery_leads_not_diagnostic_authority",
+  "disease_claim_packets": [
+    {
+      "claim_id": "TOM-DIS-001",
+      "name": "Early blight-like leaf and stem lesion complex",
+      "category": "fungal",
+      "views": [
+        "tomato_leaf_lesion_closeup",
+        "tomato_lower_leaf",
+        "tomato_stem_base_external"
+      ],
+      "visual_claim": "Older foliage may show expanding brown lesions with concentric zonation; stem lesions may occur.",
+      "differentials": "Septoria leaf spot, bacterial leaf spot, nutrient stress and other necrotic leaf disorders can overlap.",
+      "sources": [
+        "NAERLS_TOMATO_NFHL_2024",
+        "AGRICULTURE_NIGERIA_TOMATO"
+      ],
+      "limitations": "Draft discovery lead only. Visual similarity does not establish causal organism, species, pathovar or diagnosis. Qualified plant-laboratory confirmation is required where identity changes management."
+    },
+    {
+      "claim_id": "TOM-DIS-002",
+      "name": "Late blight-like water-soaked lesion complex",
+      "category": "oomycete",
+      "views": [
+        "tomato_leaf_lesion_closeup",
+        "tomato_leaf_underside",
+        "tomato_green_fruit_cluster"
+      ],
+      "visual_claim": "Rapidly expanding irregular water-soaked to brown lesions may affect leaves, stems and fruit under conducive wet conditions.",
+      "differentials": "Other blights and bacterial rots; do not infer Phytophthora infestans from image alone.",
+      "sources": [
+        "NAERLS_TOMATO_NFHL_2024",
+        "AGRICULTURE_NIGERIA_TOMATO"
+      ],
+      "limitations": "Draft discovery lead only. Visual similarity does not establish causal organism, species, pathovar or diagnosis. Qualified plant-laboratory confirmation is required where identity changes management."
+    },
+    {
+      "claim_id": "TOM-DIS-003",
+      "name": "Bacterial wilt syndrome (Ralstonia species complex)",
+      "category": "bacterial_complex",
+      "views": [
+        "tomato_whole_plant",
+        "tomato_stem_base_external",
+        "tomato_stem_cross_section",
+        "tomato_root_washed"
+      ],
+      "visual_claim": "Green wilting, vascular discoloration or bacterial streaming may be reported; field context and lab testing are needed.",
+      "differentials": "Fusarium/Verticillium wilt, water stress, root injury and other vascular disorders.",
+      "sources": [
+        "NAERLS_TOMATO_NFHL_2024",
+        "AGRICULTURE_NIGERIA_TOMATO"
+      ],
+      "limitations": "Draft discovery lead only. Visual similarity does not establish causal organism, species, pathovar or diagnosis. Qualified plant-laboratory confirmation is required where identity changes management."
+    },
+    {
+      "claim_id": "TOM-DIS-004",
+      "name": "Fusarium wilt syndrome",
+      "category": "fungal",
+      "views": [
+        "tomato_lower_leaf",
+        "tomato_whole_plant",
+        "tomato_stem_cross_section"
+      ],
+      "visual_claim": "Progressive lower-leaf yellowing, wilt and possible vascular discoloration.",
+      "differentials": "Bacterial wilt, Verticillium wilt, root damage, waterlogging and nutrient stress.",
+      "sources": [
+        "NAERLS_TOMATO_NFHL_2024",
+        "AGRICULTURE_NIGERIA_TOMATO"
+      ],
+      "limitations": "Draft discovery lead only. Visual similarity does not establish causal organism, species, pathovar or diagnosis. Qualified plant-laboratory confirmation is required where identity changes management."
+    },
+    {
+      "claim_id": "TOM-DIS-005",
+      "name": "Bacterial leaf spot / speck / canker complex",
+      "category": "bacterial_complex",
+      "views": [
+        "tomato_leaf_lesion_closeup",
+        "tomato_leaf_underside",
+        "tomato_green_fruit_cluster",
+        "tomato_stem_base_external"
+      ],
+      "visual_claim": "Small necrotic or water-soaked lesions may occur on foliage, stems or green fruit; symptom overlap is substantial.",
+      "differentials": "Fungal spots, spray injury and abiotic spotting; species/pathovar cannot be assigned visually.",
+      "sources": [
+        "NAERLS_TOMATO_NFHL_2024",
+        "AGRICULTURE_NIGERIA_TOMATO"
+      ],
+      "limitations": "Draft discovery lead only. Visual similarity does not establish causal organism, species, pathovar or diagnosis. Qualified plant-laboratory confirmation is required where identity changes management."
+    },
+    {
+      "claim_id": "TOM-DIS-006",
+      "name": "Septoria leaf spot-like complex",
+      "category": "fungal",
+      "views": [
+        "tomato_leaf_lesion_closeup",
+        "tomato_lower_leaf",
+        "tomato_whole_plant"
+      ],
+      "visual_claim": "Small circular leaf spots with pale centres and darker margins may begin on lower foliage.",
+      "differentials": "Early blight, bacterial spot and other leaf-spot complexes.",
+      "sources": [
+        "NAERLS_TOMATO_NFHL_2024",
+        "AGRICULTURE_NIGERIA_TOMATO"
+      ],
+      "limitations": "Draft discovery lead only. Visual similarity does not establish causal organism, species, pathovar or diagnosis. Qualified plant-laboratory confirmation is required where identity changes management."
+    },
+    {
+      "claim_id": "TOM-DIS-007",
+      "name": "Tomato yellow leaf curl / leaf-curl virus complex",
+      "category": "viral",
+      "views": [
+        "tomato_upper_leaf",
+        "tomato_leaf_curl_detail",
+        "tomato_whole_plant",
+        "tomato_field_pattern"
+      ],
+      "visual_claim": "Young leaves may curl, yellow or become distorted with stunting; vector and field pattern context matters.",
+      "differentials": "Herbicide injury, heat/water stress, mites and nutrient disorders; no virus species call from photos.",
+      "sources": [
+        "NAERLS_TOMATO_NFHL_2024",
+        "AGRICULTURE_NIGERIA_TOMATO"
+      ],
+      "limitations": "Draft discovery lead only. Visual similarity does not establish causal organism, species, pathovar or diagnosis. Qualified plant-laboratory confirmation is required where identity changes management."
+    },
+    {
+      "claim_id": "TOM-DIS-008",
+      "name": "Anthracnose-like fruit rot complex",
+      "category": "fungal",
+      "views": [
+        "tomato_ripe_fruit",
+        "tomato_fruit_lesion_closeup",
+        "tomato_fruit_cross_section"
+      ],
+      "visual_claim": "Sunken fruit lesions may enlarge and show concentric or sporulating zones in humid conditions.",
+      "differentials": "Alternaria, bacterial soft rot, physiological cracking and secondary colonizers.",
+      "sources": [
+        "NAERLS_TOMATO_NFHL_2024",
+        "AGRICULTURE_NIGERIA_TOMATO"
+      ],
+      "limitations": "Draft discovery lead only. Visual similarity does not establish causal organism, species, pathovar or diagnosis. Qualified plant-laboratory confirmation is required where identity changes management."
+    },
+    {
+      "claim_id": "TOM-DIS-009",
+      "name": "Southern blight / basal stem rot syndrome",
+      "category": "fungal",
+      "views": [
+        "tomato_stem_base_external",
+        "tomato_stem_cross_section",
+        "tomato_root_washed",
+        "tomato_field_pattern"
+      ],
+      "visual_claim": "Basal stem lesions, wilt and possible white mycelial growth or sclerotia warrant field and lab review.",
+      "differentials": "Other collar rots, bacterial wilt and waterlogging injury.",
+      "sources": [
+        "NAERLS_TOMATO_NFHL_2024",
+        "AGRICULTURE_NIGERIA_TOMATO"
+      ],
+      "limitations": "Draft discovery lead only. Visual similarity does not establish causal organism, species, pathovar or diagnosis. Qualified plant-laboratory confirmation is required where identity changes management."
+    },
+    {
+      "claim_id": "TOM-DIS-010",
+      "name": "Root-knot nematode damage complex",
+      "category": "pest",
+      "views": [
+        "tomato_root_washed",
+        "tomato_whole_plant",
+        "tomato_field_pattern"
+      ],
+      "visual_claim": "Root galls with patchy stunting or chlorosis may suggest nematode injury; root examination and extraction are required.",
+      "differentials": "Other root swellings, nodulation, root injury and soilborne disease.",
+      "sources": [
+        "NAERLS_TOMATO_NFHL_2024",
+        "AGRICULTURE_NIGERIA_TOMATO"
+      ],
+      "limitations": "Draft discovery lead only. Visual similarity does not establish causal organism, species, pathovar or diagnosis. Qualified plant-laboratory confirmation is required where identity changes management."
+    }
+  ],
+  "nutrient_discovery_leads": [
+    {
+      "code": "nitrogen",
+      "name": "Nitrogen deficiency",
+      "views": [
+        "tomato_lower_leaf",
+        "tomato_upper_leaf",
+        "tomato_whole_plant"
+      ],
+      "visual_lead": "Possible nutrient-related symptom pattern; overlapping nutrient, root, pH, salinity, water and disease causes must be excluded."
+    },
+    {
+      "code": "phosphorus",
+      "name": "Phosphorus deficiency",
+      "views": [
+        "tomato_lower_leaf",
+        "tomato_upper_leaf",
+        "tomato_whole_plant"
+      ],
+      "visual_lead": "Possible nutrient-related symptom pattern; overlapping nutrient, root, pH, salinity, water and disease causes must be excluded."
+    },
+    {
+      "code": "potassium",
+      "name": "Potassium deficiency",
+      "views": [
+        "tomato_lower_leaf",
+        "tomato_upper_leaf",
+        "tomato_whole_plant"
+      ],
+      "visual_lead": "Possible nutrient-related symptom pattern; overlapping nutrient, root, pH, salinity, water and disease causes must be excluded."
+    },
+    {
+      "code": "magnesium",
+      "name": "Magnesium deficiency",
+      "views": [
+        "tomato_lower_leaf",
+        "tomato_upper_leaf",
+        "tomato_whole_plant"
+      ],
+      "visual_lead": "Possible nutrient-related symptom pattern; overlapping nutrient, root, pH, salinity, water and disease causes must be excluded."
+    },
+    {
+      "code": "iron",
+      "name": "Iron deficiency",
+      "views": [
+        "tomato_lower_leaf",
+        "tomato_upper_leaf",
+        "tomato_whole_plant"
+      ],
+      "visual_lead": "Possible nutrient-related symptom pattern; overlapping nutrient, root, pH, salinity, water and disease causes must be excluded."
+    },
+    {
+      "code": "calcium",
+      "name": "Calcium deficiency",
+      "views": [
+        "tomato_lower_leaf",
+        "tomato_upper_leaf",
+        "tomato_whole_plant"
+      ],
+      "visual_lead": "Possible nutrient-related symptom pattern; overlapping nutrient, root, pH, salinity, water and disease causes must be excluded."
+    },
+    {
+      "code": "sulphur",
+      "name": "Sulphur deficiency",
+      "views": [
+        "tomato_lower_leaf",
+        "tomato_upper_leaf",
+        "tomato_whole_plant"
+      ],
+      "visual_lead": "Possible nutrient-related symptom pattern; overlapping nutrient, root, pH, salinity, water and disease causes must be excluded."
+    },
+    {
+      "code": "boron",
+      "name": "Boron deficiency",
+      "views": [
+        "tomato_lower_leaf",
+        "tomato_upper_leaf",
+        "tomato_whole_plant"
+      ],
+      "visual_lead": "Possible nutrient-related symptom pattern; overlapping nutrient, root, pH, salinity, water and disease causes must be excluded."
+    }
+  ],
+  "abiotic_stress_leads": [
+    {
+      "code": "heat_stress",
+      "name": "heat stress",
+      "views": [
+        "tomato_whole_plant",
+        "tomato_upper_leaf",
+        "tomato_field_pattern"
+      ],
+      "visual_lead": "Possible abiotic stress pattern; verify exposure history and measured soil/water conditions."
+    },
+    {
+      "code": "water_deficit",
+      "name": "water deficit",
+      "views": [
+        "tomato_whole_plant",
+        "tomato_upper_leaf",
+        "tomato_field_pattern"
+      ],
+      "visual_lead": "Possible abiotic stress pattern; verify exposure history and measured soil/water conditions."
+    },
+    {
+      "code": "waterlogging",
+      "name": "waterlogging",
+      "views": [
+        "tomato_whole_plant",
+        "tomato_upper_leaf",
+        "tomato_field_pattern"
+      ],
+      "visual_lead": "Possible abiotic stress pattern; verify exposure history and measured soil/water conditions."
+    },
+    {
+      "code": "salinity",
+      "name": "salinity",
+      "views": [
+        "tomato_whole_plant",
+        "tomato_upper_leaf",
+        "tomato_field_pattern"
+      ],
+      "visual_lead": "Possible abiotic stress pattern; verify exposure history and measured soil/water conditions."
+    },
+    {
+      "code": "herbicide_drift",
+      "name": "herbicide drift",
+      "views": [
+        "tomato_whole_plant",
+        "tomato_upper_leaf",
+        "tomato_field_pattern"
+      ],
+      "visual_lead": "Possible abiotic stress pattern; verify exposure history and measured soil/water conditions."
+    }
+  ],
+  "sources": [
+    {
+      "source_id": "NAERLS_TOMATO_NFHL_2024",
+      "title": "NAERLS National Farmers Help Line — Tomato diseases",
+      "url": "https://nfhl.naerls.gov.ng/index.php?action=overview",
+      "supports": [
+        "Septoria leaf spot",
+        "anthracnose",
+        "Fusarium wilt",
+        "root-knot nematode",
+        "bacterial wilt"
+      ],
+      "limitation": "Extension summary; symptom descriptions are not laboratory confirmation."
+    },
+    {
+      "source_id": "NIHORT_TOMATO_WILT",
+      "title": "NIHORT — High-yielding wilt-tolerant tomato varieties for Nigerian agro-ecologies",
+      "url": "https://nihort.gov.ng/wp-content/uploads/2026/12/ANNUAL-REPORT-2017-2019.pdf",
+      "supports": [
+        "importance of bacterial wilt in Nigerian tomato production"
+      ],
+      "limitation": "Institutional programme report; not a diagnostic key."
+    },
+    {
+      "source_id": "NAERLS_HEAT_TOLERANT_TOMATO",
+      "title": "NAERLS — Heat-tolerant tomato production under irrigation",
+      "url": "https://naerls.gov.ng/wp-content/uploads/2022/11/Heat-Tolerant-Tomato-Production-Under-Irrigation.pdf",
+      "supports": [
+        "tomato leaf curl and mosaic virus field context"
+      ],
+      "limitation": "Production bulletin; verify current virus taxonomy and local strains."
+    },
+    {
+      "source_id": "AGRICULTURE_NIGERIA_TOMATO",
+      "title": "Agriculture Nigeria — Pests and diseases of tomatoes",
+      "url": "https://www.agriculturenigeria.com/pests-and-diseases-of-tomatoes/",
+      "supports": [
+        "early blight",
+        "bacterial spot",
+        "bacterial canker",
+        "leaf curl",
+        "fruit rots",
+        "Tuta absoluta"
+      ],
+      "limitation": "Secondary extension resource; pathogen identity requires independent confirmation."
+    },
+    {
+      "source_id": "TAMU_TOMATO_DISEASE",
+      "title": "Texas A&M Plant Disease Handbook — Tomato",
+      "url": "https://plantdiseasehandbook.tamu.edu/food-crops/vegetable-crops/tomato/",
+      "supports": [
+        "early blight",
+        "late blight"
+      ],
+      "limitation": "Regional extension source outside Nigeria; use for morphology only, not prevalence."
+    }
+  ],
+  "policy": {
+    "diagnostic_authority": "none",
+    "species_identification": "not_in_scope",
+    "disease_prediction": "disabled_pending_independent_review_and_benchmark",
+    "treatment_recommendation": "not_authorized",
+    "required_lab_confirmation": "qualified plant diagnostic laboratory"
+  }
+}
