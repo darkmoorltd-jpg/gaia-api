@@ -518,7 +518,7 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
                 region_code=case.get("region_code"), candidates=visual_candidates,
             )
 
-        draft_differential_leads_present = case["crop_key"].lower() in {"maize", "rice", "cassava", "potato", "sweet_potato", "soybean", "groundnut"}
+        draft_differential_leads_present = case["crop_key"].lower() in {"maize", "rice", "cassava", "potato", "sweet_potato", "soybean", "groundnut", "yam"}
         all_cards_validated = bool(case_visual_candidates) and all(
             c.get("evidence_status") == "validated" for c in case_visual_candidates.values()
         ) and not draft_differential_leads_present
