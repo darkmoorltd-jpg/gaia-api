@@ -67,7 +67,7 @@ class MZ123HttpCaseFlowTests(unittest.TestCase):
             self.assertEqual(created.status_code, 201)
             self.assertEqual(created.json()["case_id"], case_id)
 
-            views = ["upper_blade", "underside_shade", "whole_plant"]
+            views = ["upper_blade", "underside_shade", "lower_leaf", "upper_whorl", "whole_plant"]
             for index, view in enumerate(views):
                 image = Image.new("RGB", (512, 512), (60 + index * 30, 120, 70))
                 buffer = io.BytesIO()
@@ -110,7 +110,7 @@ class MZ123CaptureMatrixTests(unittest.TestCase):
         cases = {
             "ear": ["ear_husk_intact", "ear_husk_opened", "ear_kernel_closeup"],
             "tassel": ["tassel_full", "tassel_closeup"],
-            "leaf": ["upper_blade", "underside_shade", "whole_plant"],
+            "leaf": ["upper_blade", "underside_shade", "lower_leaf", "upper_whorl", "whole_plant"],
             "stalk": ["lower_stalk_external", "stalk_split"],
             "root": ["root_crown", "root_washed"],
         }
@@ -157,7 +157,9 @@ class MZ123CaseAnalysisIntegrationTests(unittest.TestCase):
         images = [
             {"id": "img-1", "view_tag": "upper_blade", "organ": "leaf", "object_path": "a/1.jpg", "byte_size": len(image_bytes), "sha256_hex": __import__("hashlib").sha256(image_bytes).hexdigest()},
             {"id": "img-2", "view_tag": "underside_shade", "organ": "leaf", "object_path": "a/2.jpg", "byte_size": len(image_bytes), "sha256_hex": __import__("hashlib").sha256(image_bytes).hexdigest()},
-            {"id": "img-3", "view_tag": "whole_plant", "organ": "whole_plant", "object_path": "a/3.jpg", "byte_size": len(image_bytes), "sha256_hex": __import__("hashlib").sha256(image_bytes).hexdigest()},
+            {"id": "img-3", "view_tag": "lower_leaf", "organ": "leaf", "object_path": "a/3.jpg", "byte_size": len(image_bytes), "sha256_hex": __import__("hashlib").sha256(image_bytes).hexdigest()},
+            {"id": "img-4", "view_tag": "upper_whorl", "organ": "leaf", "object_path": "a/4.jpg", "byte_size": len(image_bytes), "sha256_hex": __import__("hashlib").sha256(image_bytes).hexdigest()},
+            {"id": "img-5", "view_tag": "whole_plant", "organ": "whole_plant", "object_path": "a/5.jpg", "byte_size": len(image_bytes), "sha256_hex": __import__("hashlib").sha256(image_bytes).hexdigest()},
         ]
         candidates = [
             {"card_id": "maize:gls", "common_name": "Gray leaf spot", "category": "fungal", "evidence_status": "unreviewed", "source_refs": ["SRC-GLS"]},
@@ -185,8 +187,8 @@ class MZ123CaseAnalysisIntegrationTests(unittest.TestCase):
 
         self.assertEqual(result["status"], "completed")
         self.assertEqual(result["diagnostic_status"], "provisional_triage")
-        self.assertEqual(result["image_count"], 3)
-        self.assertEqual(vision.call_count, 3)
+        self.assertEqual(result["image_count"], 5)
+        self.assertEqual(vision.call_count, 5)
         self.assertEqual(len(result["visual_evidence"]), 3)
         self.assertEqual(len(result["structured_differentials"]["domains"]["nutrient_deficiency"]), 8)
         self.assertEqual(len(result["structured_differentials"]["domains"]["abiotic_stress"]), 6)
