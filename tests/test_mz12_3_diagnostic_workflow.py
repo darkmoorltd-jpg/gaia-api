@@ -1,0 +1,108 @@
+import io
+import unittest
+from unittest.mock import patch
+
+from PIL import Image, ImageDraw
+from fastapi import HTTPException
+
+from app.routers import diagnostic_cases
+from app.services.capture_quality import CAPTURE_QUALITY_REQUIREMENTS, compute_quality
+from app.services.diagnostic_differentials import build_structured_differentials
+
+
+class MZ123CaptureMatrixTests(unittest.TestCase):
+    def test_every_capture_view_has_an_organ_and_explicit_thresholds(self):
+        self.assertEqual(set(CAPTURE_QUALITY_REQUIREMENTS), set(diagnostic_cases.VIEW_ORGAN))
+        for view, profile in CAPTURE_QUALITY_REQUIREMENTS.items():
+            self.assertEqual(profile["organ"], diagnostic_cases.VIEW_ORGAN[view])
+            self.assertGreater(profile["min_pixels"], 0)
+            self.assertGreater(profile["min_sharpness"], 0)
+            self.assertGreater(profile["max_glare_ratio"], 0)
+            self.assertLess(profile["max_glare_ratio"], 1)
+
+    def test_required_capture_matrix_is_organ_specific(self):
+        cases = {
+            "ear": ["ear_husk_intact", "ear_husk_opened", "ear_kernel_closeup"],
+            "tassel": ["tassel_full", "tassel_closeup"],
+            "leaf": ["upper_blade", "underside_shade", "whole_plant"],
+            "stalk": ["lower_stalk_external", "stalk_split"],
+            "root": ["root_crown", "root_washed"],
+        }
+        for organ, expected in cases.items():
+            images = [{"view_tag": view, "organ": organ} for view in expected[:1]]
+            self.assertEqual(
+                diagnostic_cases._required_views([], images),
+                sorted(set(expected) - {expected[0]}),
+            )
+
+    def test_high_glare_capture_is_flagged(self):
+        image = Image.new("RGB", (512, 512), (80, 100, 60))
+        draw = ImageDraw.Draw(image)
+        draw.rectangle((0, 0, 255, 511), fill=(255, 255, 255))
+        result = compute_quality(image, "ear_kernel_closeup")
+        self.assertGreater(result["glare_ratio"], CAPTURE_QUALITY_REQUIREMENTS["ear_kernel_closeup"]["max_glare_ratio"])
+        self.assertFalse(result["ok"])
+        self.assertIn("glare", " ".join(result["issues"]).lower())
+
+
+class MZ123StructuredDifferentialTests(unittest.TestCase):
+    def test_nutrient_and_abiotic_candidates_require_context_and_escalate(self):
+        candidates = [
+            {"card_id": "maize:nitrogen", "category": "nutrient_def", "common_name": "Nitrogen deficiency", "evidence_status": "unreviewed"},
+            {"card_id": "maize:drought", "category": "abiotic", "common_name": "Drought stress", "evidence_status": "unreviewed"},
+            {"card_id": "maize:gls", "category": "fungal", "common_name": "Gray leaf spot", "evidence_status": "unreviewed"},
+        ]
+        result = build_structured_differentials(candidates, {"field_pattern": "patchy"})
+        self.assertEqual(len(result["domains"]["nutrient_deficiency"]), 1)
+        self.assertEqual(len(result["domains"]["abiotic_stress"]), 1)
+        self.assertIn("soil_test", result["domains"]["nutrient_deficiency"][0]["missing_context"])
+        self.assertTrue(result["laboratory_escalations"])
+        self.assertEqual(result["diagnostic_authority"], "none_provisional_differential_only")
+
+
+class MZ123CaseAnalysisIntegrationTests(unittest.TestCase):
+    def test_stored_multiview_case_runs_through_retrieval_observation_and_differential_pipeline(self):
+        buffer = io.BytesIO()
+        Image.new("RGB", (512, 512), (90, 140, 70)).save(buffer, format="JPEG")
+        image_bytes = buffer.getvalue()
+        images = [
+            {"id": "img-1", "view_tag": "upper_blade", "organ": "leaf", "object_path": "a/1.jpg", "byte_size": len(image_bytes), "sha256_hex": __import__("hashlib").sha256(image_bytes).hexdigest()},
+            {"id": "img-2", "view_tag": "underside_shade", "organ": "leaf", "object_path": "a/2.jpg", "byte_size": len(image_bytes), "sha256_hex": __import__("hashlib").sha256(image_bytes).hexdigest()},
+            {"id": "img-3", "view_tag": "whole_plant", "organ": "whole_plant", "object_path": "a/3.jpg", "byte_size": len(image_bytes), "sha256_hex": __import__("hashlib").sha256(image_bytes).hexdigest()},
+        ]
+        candidates = [
+            {"card_id": "maize:gls", "common_name": "Gray leaf spot", "category": "fungal", "evidence_status": "unreviewed", "source_refs": ["SRC-GLS"]},
+            {"card_id": "maize:nitrogen", "common_name": "Nitrogen deficiency", "category": "nutrient_def", "evidence_status": "unreviewed", "source_refs": ["SRC-N"]},
+            {"card_id": "maize:drought", "common_name": "Drought stress", "category": "abiotic", "evidence_status": "unreviewed", "source_refs": ["SRC-D"]},
+        ]
+        case = {"id": "case-1", "owner_user_id": "user-1", "crop_key": "maize", "growth_stage": "V4_V8", "region_code": "NG", "field_context": {"field_pattern": "patchy", "weather_history": "dry spell"}}
+        pack = {"candidates": candidates, "candidate_count": 3, "diagnostic_release_gate": {"diagnostic_claims_allowed": False}}
+        observation = {"observations": [
+            {"card_id": "maize:gls", "evidence_for": ["elongated lesions"], "evidence_against": [], "insufficient": False},
+            {"card_id": "maize:nitrogen", "evidence_for": ["older leaf chlorosis"], "evidence_against": [], "insufficient": False},
+            {"card_id": "maize:drought", "evidence_for": ["leaf rolling"], "evidence_against": [], "insufficient": False},
+        ]}
+        with patch.object(diagnostic_cases, "_assert_engine_enabled"), \
+             patch.object(diagnostic_cases, "_identity", return_value="user-1"), \
+             patch.object(diagnostic_cases, "_owned_case", return_value=case), \
+             patch.object(diagnostic_cases, "_db_get", return_value=images), \
+             patch.object(diagnostic_cases, "_db_patch", return_value=[{"id": "case-1"}]), \
+             patch.object(diagnostic_cases, "_download_object", return_value=image_bytes), \
+             patch.object(diagnostic_cases, "compute_quality", return_value={"ok": True}), \
+             patch.object(diagnostic_cases, "build_candidate_pack", return_value=pack), \
+             patch.object(diagnostic_cases, "run_l5_visual_evidence", return_value=observation) as vision, \
+             patch.object(diagnostic_cases, "deduct_scan", return_value=4):
+            result = diagnostic_cases.analyze_case("case-1", authorization="Bearer test")
+
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(result["diagnostic_status"], "provisional_triage")
+        self.assertEqual(result["image_count"], 3)
+        self.assertEqual(vision.call_count, 3)
+        self.assertEqual(len(result["visual_evidence"]), 3)
+        self.assertEqual(len(result["structured_differentials"]["domains"]["nutrient_deficiency"]), 1)
+        self.assertEqual(len(result["structured_differentials"]["domains"]["abiotic_stress"]), 1)
+        self.assertFalse(result["release_gate"]["diagnostic_claims_allowed"])
+
+
+if __name__ == "__main__":
+    unittest.main()
