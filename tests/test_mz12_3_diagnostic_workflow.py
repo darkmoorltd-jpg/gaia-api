@@ -180,8 +180,8 @@ class MZ123StructuredDifferentialTests(unittest.TestCase):
         ]
         result = build_structured_differentials(candidates, {"field_pattern": "patchy"}, "maize")
         self.assertEqual(len(result["domains"]["nutrient_deficiency"]), 8)
-        self.assertEqual(len(result["domains"]["abiotic_stress"]), 6)
-        self.assertEqual(sum(item["discovery_status"] == "not_seeded_not_expert_reviewed" for item in result["domains"]["abiotic_stress"]), 5)
+        self.assertEqual(len(result["domains"]["abiotic_stress"]), 7)
+        self.assertEqual(sum(item["discovery_status"] == "not_seeded_not_expert_reviewed" for item in result["domains"]["abiotic_stress"]), 6)
         self.assertIn("soil_test", result["domains"]["nutrient_deficiency"][0]["missing_context"])
         self.assertTrue(result["laboratory_escalations"])
         discovery_lead = next(item for item in result["domains"]["nutrient_deficiency"] if item["discovery_status"] == "not_seeded_not_expert_reviewed")
