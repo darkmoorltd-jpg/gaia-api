@@ -6,8 +6,6 @@ on:
     paths:
       - "app/main.py"
       - "app/routers/logistics.py"
-      - "app/main.py"
-      - "app/routers/logistics.py"
       - "app/routers/diagnostic_cases.py"
       - "app/services/capture_quality.py"
       - "app/services/diagnostic_differentials.py"
@@ -17,6 +15,8 @@ on:
       - ".github/workflows/diagnostic-case-engine.yml"
   pull_request:
     paths:
+      - "app/main.py"
+      - "app/routers/logistics.py"
       - "app/routers/diagnostic_cases.py"
       - "app/services/capture_quality.py"
       - "app/services/diagnostic_differentials.py"
