@@ -496,12 +496,12 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
                 charged = False
             except Exception:
                 pass
-        status = "completed" if any_observations else "abstained"
+        status = "needs_more_evidence" if retake_views else ("completed" if any_observations else "abstained")
         result = {
             "case_id": case_id,
             "status": status,
             "diagnostic_status": "provisional_triage",
-            "message": "Per-view visual observations were aggregated into one evidence case. GAIA has not issued a diagnosis; case-level diagnostic adjudication remains disabled pending independent review and multi-view benchmark approval." if any_observations else "GAIA abstained: visual evidence extraction was unavailable. Retrieved records remain leads, not diagnoses; no scan was charged where the observation service returned no usable evidence.",
+            "message": ("Some submitted views did not yield usable observations. Retake: " + ", ".join(retake_views) + ". Other observations remain provisional and are not a diagnosis.") if retake_views else ("Per-view visual observations were aggregated into one evidence case. GAIA has not issued a diagnosis; case-level diagnostic adjudication remains disabled pending independent review and multi-view benchmark approval." if any_observations else "GAIA abstained: visual evidence extraction was unavailable. Retrieved records remain leads, not diagnoses; no scan was charged where the observation service returned no usable evidence."),
             "crop_key": case["crop_key"], "growth_stage": case.get("growth_stage"),
             "available_views": distinct_views, "image_count": len(images),
             "required_views": sorted(set(retake_views)), "retake_views": retake_views,
