@@ -1,13 +1,33 @@
 import unittest
+from unittest.mock import patch
+
+from fastapi import HTTPException
 
 from app.routers.diagnostic_cases import (
     _merge_candidates,
     _merge_visual_evidence,
     _required_views,
+    _assert_engine_enabled,
 )
 
 
 class MultiImageDiagnosticCaseTests(unittest.TestCase):
+    def test_case_engine_is_disabled_by_default(self):
+        with patch.dict("os.environ", {"DIAGNOSTIC_CASE_ENGINE_ENABLED": "false", "SUPABASE_URL": "https://ceyngigjjkdpejvqeuzq.supabase.co"}):
+            with self.assertRaises(HTTPException) as ctx:
+                _assert_engine_enabled()
+            self.assertEqual(ctx.exception.status_code, 404)
+
+    def test_case_engine_cannot_be_enabled_against_production_by_default(self):
+        with patch.dict("os.environ", {"DIAGNOSTIC_CASE_ENGINE_ENABLED": "true", "SUPABASE_URL": "https://pxvtvuwlpzwlkdoxjrep.supabase.co"}):
+            with self.assertRaises(HTTPException) as ctx:
+                _assert_engine_enabled()
+            self.assertEqual(ctx.exception.status_code, 404)
+
+    def test_case_engine_requires_explicit_staging_enablement(self):
+        with patch.dict("os.environ", {"DIAGNOSTIC_CASE_ENGINE_ENABLED": "true", "SUPABASE_URL": "https://ceyngigjjkdpejvqeuzq.supabase.co"}):
+            _assert_engine_enabled()
+
     def test_candidates_are_merged_across_views_without_losing_view_provenance(self):
         packs = [
             {"view_tag": "upper_blade", "candidates": [
