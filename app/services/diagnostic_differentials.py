@@ -8,6 +8,7 @@ from typing import Any
 from functools import lru_cache
 from app.services.cassava_diagnostics import cassava_discovery_leads_for_view
 from app.services.potato_diagnostics import potato_discovery_leads_for_view
+from app.services.sweetpotato_diagnostics import sweetpotato_discovery_leads_for_view
 
 DIFFERENTIAL_DOMAINS = {
     "fungal": "infectious_disease",
@@ -19,6 +20,7 @@ DIFFERENTIAL_DOMAINS = {
     "nutrient_def": "nutrient_deficiency",
     "abiotic": "abiotic_stress",
     "root_rot_syndrome": "infectious_disease",
+    "pest": "biotic_other",
 }
 
 CONTEXT_REQUIREMENTS = {
@@ -52,6 +54,10 @@ LAB_ESCALATION = {
     "viral": {
         "trigger": "Suspected viral mosaic/stripe/stunting or mixed-virus syndrome; symptoms overlap nutrient and herbicide injury.",
         "tests": ["Validated ELISA or RT-PCR panel selected for the crop, region and suspected virus complex."],
+    },
+    "pest": {
+        "trigger": "Suspected insect or nematode damage where pest identity affects management or planting-material decisions.",
+        "tests": ["Collect representative insects, damaged vines and root samples for qualified morphological identification; use nematode extraction or validated molecular identification where indicated. Do not assign pest species from image appearance alone."],
     },
     "root_rot_syndrome": {
         "trigger": "Cassava storage-root decay with uncertain cause; field appearance cannot distinguish the causal organism or exclude noninfectious injury.",
@@ -268,6 +274,7 @@ def crop_discovery_leads_for_view(crop_key,view_tag):
     if crop=="rice": return rice_discovery_leads_for_view(view_tag)
     if crop=="cassava": return cassava_discovery_leads_for_view(view_tag)
     if crop=="potato": return potato_discovery_leads_for_view(view_tag)
+    if crop=="sweetpotato": return sweetpotato_discovery_leads_for_view(view_tag)
     return []
 
 def _present(context: dict, key: str) -> bool:
@@ -309,6 +316,12 @@ def build_structured_differentials(candidates: list[dict], field_context: dict |
     elif (crop_key or "").lower() == "potato":
         for view in ["potato_whole_plant","potato_upper_leaf","potato_lower_leaf","potato_stem_base","potato_tuber_exterior","potato_tuber_cross_section","potato_seed_tuber_sprouts","potato_root_system","potato_field_pattern"]:
             for lead in potato_discovery_leads_for_view(view):
+                if lead["card_id"] not in existing_ids:
+                    candidate_rows.append(lead)
+                    existing_ids.add(lead["card_id"])
+    elif (crop_key or "").lower() == "sweetpotato":
+        for view in ["sweetpotato_whole_plant","sweetpotato_upper_leaf","sweetpotato_lower_leaf","sweetpotato_vine_base","sweetpotato_fibrous_root_system","sweetpotato_storage_root_exterior","sweetpotato_storage_root_cross_section","sweetpotato_field_pattern","sweetpotato_planting_vine_cutting","sweetpotato_storage_root_storage"]:
+            for lead in sweetpotato_discovery_leads_for_view(view):
                 if lead["card_id"] not in existing_ids:
                     candidate_rows.append(lead)
                     existing_ids.add(lead["card_id"])
