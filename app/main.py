@@ -192,6 +192,53 @@ def plantnet_identify(image_bytes: bytes, organ: str = "leaf") -> Optional[dict]
         return None
 
 
+def resolve_plantnet_crop_anchor(species_anchor: Optional[dict], requested_crop: str) -> dict:
+    """Resolve Pl@ntNet's species anchor against canonical CropID; never silently switch crop context."""
+    if not species_anchor:
+        return {"resolved": False, "reason": "species_anchor_unavailable"}
+    score = float(species_anchor.get("score") or 0)
+    scientific_name = (species_anchor.get("scientific_name") or "").strip()
+    if score < 0.65 or not scientific_name:
+        return {"resolved": False, "reason": "below_identity_threshold_or_missing_scientific_name"}
+    try:
+        response = http_requests.post(
+            SUPABASE_URL + "/rest/v1/rpc/gaia_resolve_taxon",
+            headers=HEADERS,
+            json={
+                "p_domain": "crop",
+                "p_name": scientific_name,
+                "p_language_code": None,
+                "p_country_code": None,
+            },
+            timeout=5,
+        )
+        if response.status_code != 200:
+            return {"resolved": False, "reason": "crop_identity_resolver_unavailable"}
+        rows = response.json() or []
+        if not rows:
+            return {"resolved": False, "reason": "species_not_in_canonical_crop_catalogue"}
+        match = rows[0]
+        canonical_key = (match.get("canonical_key") or "").lower().strip()
+        if not canonical_key:
+            return {"resolved": False, "reason": "canonical_crop_key_missing"}
+        return {
+            "resolved": True,
+            "canonical_crop_key": canonical_key,
+            "common_name": match.get("common_name"),
+            "scientific_name": match.get("scientific_name"),
+            "match_type": match.get("match_type"),
+            "identity_review_status": match.get("review_status"),
+            "plantnet_score": score,
+            "requested_crop_key": requested_crop,
+            "crop_context_match": canonical_key == requested_crop.lower().strip(),
+            "crop_context_conflict": canonical_key != requested_crop.lower().strip(),
+            "source": "gaia_resolve_taxon",
+        }
+    except Exception as exc:
+        print(f"[identity] Pl@ntNet crop anchor resolution failed: {exc}", flush=True)
+        return {"resolved": False, "reason": "crop_identity_resolution_failed"}
+
+
 # ============================================================
 # L3 CONTEXTUAL PRIORS
 # ============================================================
@@ -704,6 +751,11 @@ async def diagnose(
                         "common_names": (top_pn.get("species", {}).get("commonNames") or [])[:3],
                         "score": top_pn.get("score"),
                     }
+                    # Bind the visual species anchor to canonical CropID identity.
+                    # A disagreement never silently changes the farmer-selected crop.
+                    species_anchor["crop_identity"] = resolve_plantnet_crop_anchor(
+                        species_anchor, effective_crop
+                    )
             except Exception as e:
                 print(f"[l2] failed: {e}", flush=True)
 
@@ -724,7 +776,20 @@ async def diagnose(
 
         candidates = l4_pack.get("candidates", [])
         diagnostic_gate = (l4_pack or {}).get("diagnostic_release_gate") or {}
-        diagnostic_allowed = bool(diagnostic_gate.get("diagnostic_claims_allowed"))
+        crop_identity = (species_anchor or {}).get("crop_identity") or {}
+        crop_identity_conflict = bool(crop_identity.get("crop_context_conflict"))
+        diagnostic_allowed = bool(diagnostic_gate.get("diagnostic_claims_allowed")) and not crop_identity_conflict
+        if crop_identity_conflict:
+            diagnostic_gate = {
+                **diagnostic_gate,
+                "diagnostic_claims_allowed": False,
+                "decision": "abstain_crop_identity_conflict",
+                "reason": "The Pl@ntNet species anchor resolves to a different canonical crop than the selected crop context. Confirm the crop before diagnostic claims.",
+                "crop_identity_conflict": {
+                    "requested_crop_key": effective_crop,
+                    "detected_crop_key": crop_identity.get("canonical_crop_key"),
+                },
+            }
         if not candidates:
             candidates = [{
                 "card_id": f"{effective_crop}:unknown",
