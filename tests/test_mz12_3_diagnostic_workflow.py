@@ -122,6 +122,16 @@ class MZ123CaptureMatrixTests(unittest.TestCase):
                 sorted(set(expected) - {expected[0]}),
             )
 
+    def test_glare_rejection_remains_disabled_by_default(self):
+        image = Image.new("RGB", (512, 512), (80, 100, 60))
+        draw = ImageDraw.Draw(image)
+        draw.rectangle((0, 0, 255, 511), fill=(255, 255, 255))
+        with patch.dict("os.environ", {}, clear=True):
+            result = compute_quality(image, "ear_kernel_closeup")
+        self.assertGreater(result["glare_ratio"], CAPTURE_QUALITY_REQUIREMENTS["ear_kernel_closeup"]["max_glare_ratio"])
+        self.assertFalse(result["glare_gate_enabled"])
+        self.assertTrue(result["ok"])
+
     def test_high_glare_capture_is_flagged(self):
         image = Image.new("RGB", (512, 512), (80, 100, 60))
         draw = ImageDraw.Draw(image)
