@@ -39,7 +39,7 @@ Use the additive `knowledge` JSON object for structured detail:
 
 Every factual claim that materially influences diagnosis or treatment must have a traceable source in `kb_card_sources`. Never fabricate citations, prevalence, resistance, chemical rates or lab thresholds.
 
-## Evidence status lifecycle
+## Embedding compatibility finding\nThe live legacy database column was found to be `vector(768)`, while the configured Cohere `embed-multilingual-v3.0` embedder returns 1024 dimensions. The Phase 1 staging bootstrap/migration aligns the empty staging vector column to `vector(1024)`. Production has not been altered. Never write vectors until the target schema dimension and model output dimension are confirmed to match.\n\n## Evidence status lifecycle
 - `unreviewed`: imported or legacy content not yet checked.
 - `draft`: being curated; not eligible to independently justify a definitive diagnosis.
 - `sourced`: material claims have traceable sources.
