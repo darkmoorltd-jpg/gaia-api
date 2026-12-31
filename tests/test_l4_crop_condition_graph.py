@@ -47,7 +47,7 @@ class L4CropGraphTests(unittest.TestCase):
     @patch.object(l4, "_fetch_edges", return_value={})
     @patch.object(l4, "_fetch_crop_cards")
     @patch.object(l4, "_fetch_universal_abiotic", return_value=[])
-    def test_legacy_fallback_keeps_pest_and_disease_categories_distinct(self, fetch_cards, *_):
+    def test_legacy_fallback_keeps_pest_and_disease_categories_distinct(self, _, fetch_cards, *_):
         fetch_cards.return_value = [
             self.card("maize", "blight", "fungal"),
             self.card("maize", "armyworm", "insect_pest"),
