@@ -62,6 +62,24 @@ class L4CropGraphTests(unittest.TestCase):
         self.assertTrue(all(item["evidence_status"] == "unreviewed" for item in pack["candidates"]))
         self.assertFalse(pack["diagnostic_release_gate"]["diagnostic_claims_allowed"])
 
+    @patch.object(l4, "_fetch_sources", return_value={})
+    @patch.object(l4, "_fetch_edges", return_value={})
+    @patch.object(l4, "_fetch_crop_cards")
+    @patch.object(l4, "_fetch_universal_abiotic", return_value=[])
+    @patch.object(l4, "_fetch_crop_edges", return_value=[])
+    def test_candidate_pack_reserves_disease_pest_and_other_categories(
+        self, _, __, fetch_cards, ___, ____
+    ):
+        fetch_cards.return_value = (
+            [self.card("maize", f"disease_{i}", "fungal") for i in range(6)]
+            + [self.card("maize", f"pest_{i}", "insect_pest") for i in range(3)]
+            + [self.card("maize", f"stress_{i}", "abiotic") for i in range(2)]
+        )
+        pack = l4.build_candidate_pack("maize", limit=8)
+        categories = {item["category"] for item in pack["candidates"]}
+        self.assertEqual(len(pack["candidates"]), 8)
+        self.assertTrue({"fungal", "insect_pest", "abiotic"}.issubset(categories))
+
     @patch.object(l4, "_fetch_edges", return_value={
         "maize:disease_a": [{
             "src_card_id": "maize:disease_a", "dst_card_id": "maize:disease_b",
