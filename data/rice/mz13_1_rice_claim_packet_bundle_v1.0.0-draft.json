@@ -1,0 +1,486 @@
+{
+  "schema_version": "1.0.0",
+  "crop_key": "rice",
+  "crop_scientific_name": "Oryza sativa",
+  "packet_status": "draft_quarantine",
+  "diagnostic_eligibility": "not_eligible",
+  "release_policy": {
+    "expert_review_required": true,
+    "independent_review_required": true,
+    "local_occurrence_requires_evidence": true,
+    "visual_observation_is_not_lab_confirmation": true,
+    "no_disease_ranking_or_probability_from_this_bundle": true
+  },
+  "source_registry": [
+    {
+      "id": "IRRI-RKB-DISEASES",
+      "organization": "International Rice Research Institute",
+      "title": "Rice Knowledge Bank — Diseases",
+      "url": "https://www.knowledgebank.irri.org/step-by-step-production/growth/pests-and-diseases/diseases",
+      "scope": "Disease catalogue and crop-level reference"
+    },
+    {
+      "id": "IRRI-RKB-BLAST",
+      "organization": "International Rice Research Institute",
+      "title": "Blast (leaf and collar)",
+      "url": "https://www.knowledgebank.irri.org/training/fact-sheets/pest-management/diseases/item/blast-leaf-collar",
+      "scope": "Blast symptom morphology and differential with brown spot"
+    },
+    {
+      "id": "AFRICARICE-PLAR",
+      "organization": "AfricaRice",
+      "title": "PLAR technical manual — Major diseases in rice",
+      "url": "https://www.africarice.org/sites/g/files/fvypus376/files/2026-03/PLAR%20technical%20manual.pdf",
+      "scope": "African inland-valley rice; blast, RYMV, bacterial leaf blight"
+    },
+    {
+      "id": "NAERLS-NG-RICE",
+      "organization": "National Agricultural Extension and Research Liaison Services, Nigeria",
+      "title": "Rice: Production, Processing, Utilization and Marketing",
+      "url": "https://naerls.gov.ng/wp-content/uploads/2022/11/Rice-Production-Processing-Utilization-and-Marketing-in-Nigeria.pdf",
+      "scope": "Nigeria-oriented rice production and disease descriptions"
+    },
+    {
+      "id": "TAMU-RICE",
+      "organization": "Texas A&M AgriLife Extension",
+      "title": "Texas Plant Disease Handbook — Rice",
+      "url": "https://plantdiseasehandbook.tamu.edu/food-crops/cereal-crops/rice/",
+      "scope": "Differential symptom descriptions for blast, brown spot, sheath blight and bacterial blight"
+    },
+    {
+      "id": "TNAU-RICE",
+      "organization": "Tamil Nadu Agricultural University",
+      "title": "Paddy diseases and management",
+      "url": "https://agritech.tnau.ac.in/org_farm/orgfarm_prac_agri_paddy_diseases.html",
+      "scope": "Disease-stage and symptom reference"
+    }
+  ],
+  "disease_claim_packets": [
+    {
+      "claim_id": "RICE-DIS-001",
+      "name": "Rice blast",
+      "causal_agent": "Magnaporthe oryzae",
+      "etiology": "fungal",
+      "bounded_visual_claim": "Leaf lesions commonly elongated/spindle-shaped with pointed ends, often gray or whitish centers and darker margins; neck/node/panicle forms require separate inspection.",
+      "required_evidence_views": "Leaf, collar, node, neck and panicle views; growth stage; field distribution.",
+      "differential_leads": "Brown spot; herbicide injury; other leaf-spot diseases; insect or mechanical injury.",
+      "source_refs": [
+        "IRRI-RKB-BLAST",
+        "AFRICARICE-PLAR",
+        "TAMU-RICE"
+      ],
+      "limitations": "Do not infer pathogen species, race, or fungicide susceptibility from an image.",
+      "status": "draft_quarantine",
+      "evidence_status": "unreviewed",
+      "expert_review_required": true
+    },
+    {
+      "claim_id": "RICE-DIS-002",
+      "name": "Bacterial leaf blight",
+      "causal_agent": "Xanthomonas oryzae pv. oryzae",
+      "etiology": "bacterial",
+      "bounded_visual_claim": "Water-soaked to yellowing lesions commonly begin at leaf tips or margins and extend along the leaf; severe systemic seedling wilt may occur.",
+      "required_evidence_views": "Whole leaf from tip to base; seedling/plant context; field pattern.",
+      "differential_leads": "Bacterial leaf streak; drought; nutrient stress; leaf scald.",
+      "source_refs": [
+        "NAERLS-NG-RICE",
+        "IRRI-RKB-DISEASES",
+        "AFRICARICE-PLAR"
+      ],
+      "limitations": "Visual appearance cannot confirm bacterial identity; laboratory confirmation may be needed.",
+      "status": "draft_quarantine",
+      "evidence_status": "unreviewed",
+      "expert_review_required": true
+    },
+    {
+      "claim_id": "RICE-DIS-003",
+      "name": "Bacterial leaf streak",
+      "causal_agent": "Xanthomonas oryzae pv. oryzicola",
+      "etiology": "bacterial",
+      "bounded_visual_claim": "Translucent or water-soaked interveinal streaks that elongate parallel to veins and may become yellow-brown.",
+      "required_evidence_views": "Transmitted-light leaf close-up; upper and lower leaf surfaces.",
+      "differential_leads": "Bacterial leaf blight; narrow brown spot; physical abrasion.",
+      "source_refs": [
+        "NAERLS-NG-RICE",
+        "IRRI-RKB-DISEASES"
+      ],
+      "limitations": "Do not collapse this entity into bacterial leaf blight.",
+      "status": "draft_quarantine",
+      "evidence_status": "unreviewed",
+      "expert_review_required": true
+    },
+    {
+      "claim_id": "RICE-DIS-004",
+      "name": "Sheath blight",
+      "causal_agent": "Rhizoctonia solani",
+      "etiology": "fungal",
+      "bounded_visual_claim": "Lesions commonly begin on lower leaf sheaths near the waterline and enlarge with grayish centers and brown margins; severe cases extend to leaf blades.",
+      "required_evidence_views": "Lower sheath at waterline; lesion boundary; canopy density; whole hill.",
+      "differential_leads": "Sheath rot; stem rot; lodging; other sheath lesions.",
+      "source_refs": [
+        "TAMU-RICE",
+        "IRRI-RKB-DISEASES",
+        "TNAU-RICE"
+      ],
+      "limitations": "Do not identify anastomosis group or isolate from visual evidence.",
+      "status": "draft_quarantine",
+      "evidence_status": "unreviewed",
+      "expert_review_required": true
+    },
+    {
+      "claim_id": "RICE-DIS-005",
+      "name": "Brown spot",
+      "causal_agent": "Bipolaris oryzae",
+      "etiology": "fungal",
+      "bounded_visual_claim": "Circular to oval brown lesions; mature lesions may show grayish centers and darker margins; glumes/grains may also be affected.",
+      "required_evidence_views": "Leaf lesion close-up; glumes and grain; plant stage; nutrition context.",
+      "differential_leads": "Blast; narrow brown spot; nutrient deficiency; senescence.",
+      "source_refs": [
+        "TAMU-RICE",
+        "IRRI-RKB-DISEASES"
+      ],
+      "limitations": "Brown spot may be associated with poor crop nutrition but is not itself proof of a specific deficiency.",
+      "status": "draft_quarantine",
+      "evidence_status": "unreviewed",
+      "expert_review_required": true
+    },
+    {
+      "claim_id": "RICE-DIS-006",
+      "name": "Rice yellow mottle virus disease",
+      "causal_agent": "Rice yellow mottle virus",
+      "etiology": "viral",
+      "bounded_visual_claim": "Yellow-green mottling or streaking, stunting, reduced tillering and possible panicle/grain effects; symptom expression varies by cultivar and stage.",
+      "required_evidence_views": "Whole plant; leaf pattern; tiller count; panicle; field distribution.",
+      "differential_leads": "Nutrient deficiency; tungro; herbicide injury; other viral syndromes.",
+      "source_refs": [
+        "AFRICARICE-PLAR",
+        "IRRI-RKB-DISEASES"
+      ],
+      "limitations": "Virus identity requires appropriate diagnostic testing; do not infer local prevalence from symptom match.",
+      "status": "draft_quarantine",
+      "evidence_status": "unreviewed",
+      "expert_review_required": true
+    },
+    {
+      "claim_id": "RICE-DIS-007",
+      "name": "Rice tungro disease",
+      "causal_agent": "Rice tungro bacilliform virus and Rice tungro spherical virus",
+      "etiology": "viral_complex",
+      "bounded_visual_claim": "Yellow to orange discoloration, stunting and reduced tillering can occur; symptom severity depends on infection and cultivar.",
+      "required_evidence_views": "Whole plant; leaf colour; tiller count; vector/field context; growth stage.",
+      "differential_leads": "RYMV; nitrogen deficiency; iron/zinc disorders; herbicide injury.",
+      "source_refs": [
+        "IRRI-RKB-DISEASES",
+        "TNAU-RICE"
+      ],
+      "limitations": "Do not report a tungro virus species or co-infection from image alone.",
+      "status": "draft_quarantine",
+      "evidence_status": "unreviewed",
+      "expert_review_required": true
+    },
+    {
+      "claim_id": "RICE-DIS-008",
+      "name": "Sheath rot",
+      "causal_agent": "Sarocladium oryzae",
+      "etiology": "fungal",
+      "bounded_visual_claim": "Lesions on upper leaf sheath, especially the flag-leaf sheath; panicle emergence may be restricted and grains may be poorly filled.",
+      "required_evidence_views": "Boot/flag-leaf sheath opened carefully; panicle emergence; grain fill.",
+      "differential_leads": "Sheath blight; bacterial panicle blight; insect injury.",
+      "source_refs": [
+        "IRRI-RKB-DISEASES",
+        "TNAU-RICE"
+      ],
+      "limitations": "Internal sheath inspection is important; avoid species-level certainty from symptoms.",
+      "status": "draft_quarantine",
+      "evidence_status": "unreviewed",
+      "expert_review_required": true
+    },
+    {
+      "claim_id": "RICE-DIS-009",
+      "name": "False smut",
+      "causal_agent": "Ustilaginoidea virens",
+      "etiology": "fungal",
+      "bounded_visual_claim": "Individual grains are replaced by conspicuous smut balls, often green to yellow-green and later darker/velvety.",
+      "required_evidence_views": "Panicle close-up showing individual spikelets and smut structures.",
+      "differential_leads": "Kernel smut; grain discoloration; insect-damaged grains.",
+      "source_refs": [
+        "IRRI-RKB-DISEASES",
+        "TNAU-RICE"
+      ],
+      "limitations": "Distinguish visible smut structures from ordinary grain discoloration; confirm where consequential.",
+      "status": "draft_quarantine",
+      "evidence_status": "unreviewed",
+      "expert_review_required": true
+    },
+    {
+      "claim_id": "RICE-DIS-010",
+      "name": "Stem rot",
+      "causal_agent": "Nakataea oryzae",
+      "etiology": "fungal",
+      "bounded_visual_claim": "Dark lesions and decay around lower sheaths/stems may be associated with lodging and poor grain fill; field and internal stem signs matter.",
+      "required_evidence_views": "Lower stem and sheath; split stem; sclerotia if visible; lodging pattern.",
+      "differential_leads": "Sheath blight; black sheath rot; stem borer injury.",
+      "source_refs": [
+        "IRRI-RKB-DISEASES",
+        "TAMU-RICE"
+      ],
+      "limitations": "Taxonomic synonymy and regional pathogen naming must be reviewed before publication.",
+      "status": "draft_quarantine",
+      "evidence_status": "unreviewed",
+      "expert_review_required": true
+    },
+    {
+      "claim_id": "RICE-DIS-011",
+      "name": "Bakanae / foolish seedling disease",
+      "causal_agent": "Fusarium fujikuroi species complex",
+      "etiology": "fungal_complex",
+      "bounded_visual_claim": "Abnormally elongated, slender seedlings may occur; symptoms are not unique and can vary with infection and environment.",
+      "required_evidence_views": "Seedling whole-plant comparison; root/crown; seed lot and nursery history.",
+      "differential_leads": "Light/temperature effects; varietal morphology; other seedling disorders.",
+      "source_refs": [
+        "IRRI-RKB-DISEASES",
+        "TNAU-RICE"
+      ],
+      "limitations": "Do not claim species-level identification within the Fusarium complex from a photo.",
+      "status": "draft_quarantine",
+      "evidence_status": "unreviewed",
+      "expert_review_required": true
+    },
+    {
+      "claim_id": "RICE-DIS-012",
+      "name": "Bacterial panicle blight",
+      "causal_agent": "Burkholderia glumae and/or Burkholderia gladioli",
+      "etiology": "bacterial_complex",
+      "bounded_visual_claim": "Panicle and grain symptoms can include discoloration, poor grain fill and sterility; symptom expression depends on environment and stage.",
+      "required_evidence_views": "Panicle at heading and grain fill; individual spikelets; stem below panicle.",
+      "differential_leads": "False smut; neck blast; sheath rot; heat-induced sterility.",
+      "source_refs": [
+        "OECD-RICE",
+        "IRRI-RKB-DISEASES"
+      ],
+      "limitations": "Keep pathogen attribution and grain-quality assessment separate; laboratory testing may be required.",
+      "status": "draft_quarantine",
+      "evidence_status": "unreviewed",
+      "expert_review_required": true
+    },
+    {
+      "claim_id": "RICE-DIS-013",
+      "name": "Narrow brown leaf spot",
+      "causal_agent": "Cercospora janseana",
+      "etiology": "fungal",
+      "bounded_visual_claim": "Long, narrow reddish-brown to brown leaf lesions, often more apparent after heading.",
+      "required_evidence_views": "Flag and lower leaves; lesion length/width; growth stage.",
+      "differential_leads": "Bacterial leaf streak; brown spot; leaf scald.",
+      "source_refs": [
+        "TAMU-RICE",
+        "IRRI-RKB-DISEASES"
+      ],
+      "limitations": "Regional occurrence and taxonomy require expert review.",
+      "status": "draft_quarantine",
+      "evidence_status": "unreviewed",
+      "expert_review_required": true
+    }
+  ],
+  "nutrient_discovery_leads": [
+    {
+      "nutrient_code": "N",
+      "name": "Nitrogen deficiency",
+      "draft_visual_lead": "Older leaves tend to show generalized chlorosis; reduced growth and tillering may occur.",
+      "required_context": "Whole plant and age-ordered leaf comparison; soil/tissue test; fertilizer history.",
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "nutrient_code": "P",
+      "name": "Phosphorus deficiency",
+      "draft_visual_lead": "Stunted growth and dark green foliage; purplish coloration may occur but is not universal.",
+      "required_context": "Whole plant; root zone; soil pH and available P; tissue analysis.",
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "nutrient_code": "K",
+      "name": "Potassium deficiency",
+      "draft_visual_lead": "Older leaf tips and margins may yellow or become necrotic; symptoms vary with cultivar and environment.",
+      "required_context": "Older and younger leaves side by side; field pattern; soil/tissue K.",
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "nutrient_code": "S",
+      "name": "Sulfur deficiency",
+      "draft_visual_lead": "General chlorosis may be more evident on younger leaves, potentially resembling N deficiency.",
+      "required_context": "Age-ordered leaf comparison; soil texture/organic matter; tissue S.",
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "nutrient_code": "Zn",
+      "name": "Zinc deficiency",
+      "draft_visual_lead": "Stunting and bronzing/brown patches may occur, often with reduced early growth.",
+      "required_context": "Whole plant; leaf and basal tissue; soil pH/flooding history; tissue Zn.",
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "nutrient_code": "Fe",
+      "name": "Iron deficiency",
+      "draft_visual_lead": "Interveinal chlorosis of younger leaves may occur, especially under particular soil and water conditions.",
+      "required_context": "Youngest leaves; root-zone water/soil; tissue Fe and pH.",
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "nutrient_code": "Mg",
+      "name": "Magnesium deficiency",
+      "draft_visual_lead": "Interveinal chlorosis can develop on older leaves.",
+      "required_context": "Age-ordered leaf comparison; soil/tissue Mg and K balance.",
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "nutrient_code": "Ca",
+      "name": "Calcium deficiency",
+      "draft_visual_lead": "Growing points and young tissues may be affected; visual symptoms are nonspecific.",
+      "required_context": "New growth and roots; soil chemistry; tissue analysis.",
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    }
+  ],
+  "abiotic_stress_leads": [
+    {
+      "stress_code": "DROUGHT",
+      "name": "Water deficit",
+      "draft_visual_lead": "Leaf rolling, drying and reduced growth may occur; stage and duration strongly affect appearance.",
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "stress_code": "WATERLOGGING",
+      "name": "Excess water / poor drainage",
+      "draft_visual_lead": "Root-zone oxygen stress may cause yellowing, stunting and poor tillering; distinguish from normal paddy flooding.",
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "stress_code": "SALINITY",
+      "name": "Salinity stress",
+      "draft_visual_lead": "Poor establishment, leaf-tip burn and stunting may occur; measure soil/water electrical conductivity.",
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "stress_code": "ACIDITY",
+      "name": "Acid sulfate soil / low pH stress",
+      "draft_visual_lead": "Root injury and nutrient/toxicity interactions may occur; require soil pH and relevant chemical tests.",
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "stress_code": "IRON_TOXICITY",
+      "name": "Iron toxicity",
+      "draft_visual_lead": "Bronzing and leaf discoloration may occur under certain flooded-soil conditions; tissue/soil chemistry required.",
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "stress_code": "HERBICIDE",
+      "name": "Herbicide injury",
+      "draft_visual_lead": "Twisting, bleaching, chlorosis or growth distortion depend on active ingredient, dose and timing; exposure history essential.",
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "stress_code": "HEAT",
+      "name": "Heat stress around flowering",
+      "draft_visual_lead": "Poor pollination and spikelet sterility can occur without distinctive leaf symptoms; record flowering temperatures.",
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "stress_code": "COLD",
+      "name": "Cold stress",
+      "draft_visual_lead": "Seedling injury, discoloration, delayed growth or sterility may occur depending on stage and exposure.",
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    }
+  ],
+  "capture_profiles": [
+    {
+      "view_tag": "whole_plant",
+      "purpose": "growth habit, stunting, tillering, field context"
+    },
+    {
+      "view_tag": "upper_leaf",
+      "purpose": "young leaf symptoms, chlorosis, streaking"
+    },
+    {
+      "view_tag": "lower_leaf",
+      "purpose": "older leaf symptoms and lesion progression"
+    },
+    {
+      "view_tag": "leaf_upper_surface",
+      "purpose": "lesion morphology and distribution"
+    },
+    {
+      "view_tag": "leaf_underside",
+      "purpose": "lesion underside and visible sporulation/exudate"
+    },
+    {
+      "view_tag": "leaf_transmitted_light",
+      "purpose": "translucent interveinal streaks"
+    },
+    {
+      "view_tag": "lower_sheath_waterline",
+      "purpose": "sheath blight and lower sheath lesions"
+    },
+    {
+      "view_tag": "flag_leaf_sheath",
+      "purpose": "sheath rot and boot-stage symptoms"
+    },
+    {
+      "view_tag": "split_stem",
+      "purpose": "internal stem discoloration/rot"
+    },
+    {
+      "view_tag": "root_washed",
+      "purpose": "root health and root-zone stress"
+    },
+    {
+      "view_tag": "panicle_full",
+      "purpose": "panicle emergence, sterility, lodging"
+    },
+    {
+      "view_tag": "panicle_closeup",
+      "purpose": "false smut, panicle blight and neck symptoms"
+    },
+    {
+      "view_tag": "grain_closeup",
+      "purpose": "grain discoloration and fill"
+    }
+  ],
+  "laboratory_escalation": [
+    "Bacterial blight/streak and bacterial panicle blight: validated pathogen-specific laboratory assay where pathogen identity changes management.",
+    "RYMV/tungro: validated serological or molecular assay; do not use symptom-only species attribution.",
+    "Fungal disease where species identity, seed certification, quarantine or high-consequence treatment depends on it: microscopy/culture/molecular confirmation as appropriate.",
+    "Nutrient disorders: representative soil and/or plant tissue analysis, with sampling stage and laboratory method recorded.",
+    "Salinity, acidity and iron toxicity: soil and irrigation-water chemistry, including electrical conductivity and pH; additional analytes selected by agronomist.",
+    "Spikelet sterility: assess flowering-stage heat/water stress and pollination context; do not assume pathogen cause."
+  ]
+}
