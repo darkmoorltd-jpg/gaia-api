@@ -22,7 +22,7 @@ from app.services.capture_quality import compute_quality
 from app.services.l4_graphrag import build_candidate_pack
 from app.services.deepseek_vision import run_l5_visual_evidence
 from app.services.scan_service import deduct_scan
-from app.services.diagnostic_differentials import build_structured_differentials, maize_discovery_leads_for_view
+from app.services.diagnostic_differentials import build_structured_differentials, crop_discovery_leads_for_view
 
 router = APIRouter(prefix="/diagnostic-cases", tags=["diagnostic-cases"])
 BUCKET = "gaia-diagnostic-evidence"
@@ -68,6 +68,21 @@ BASE_REQUIRED_VIEWS = {
     "root": ["root_crown", "root_washed"],
     "whole_plant": ["whole_plant", "upper_blade"],
 }
+
+RICE_VIEW_ORGAN = {
+ "rice_whole_plant":"whole_plant","rice_upper_leaf":"leaf","rice_lower_leaf":"leaf","rice_leaf_upper_surface":"leaf",
+ "rice_leaf_underside":"leaf","rice_leaf_transmitted_light":"leaf","rice_lower_sheath_waterline":"sheath",
+ "rice_flag_leaf_sheath":"sheath","rice_split_stem":"stem","rice_root_washed":"root",
+ "rice_panicle_full":"panicle","rice_panicle_closeup":"panicle","rice_grain_closeup":"grain",
+}
+RICE_REQUIRED_VIEWS = {
+ "whole_plant":["rice_whole_plant","rice_upper_leaf"],"leaf":["rice_upper_leaf","rice_lower_leaf","rice_leaf_upper_surface"],
+ "sheath":["rice_lower_sheath_waterline","rice_flag_leaf_sheath"],"stem":["rice_lower_sheath_waterline","rice_split_stem"],
+ "root":["rice_whole_plant","rice_root_washed"],"panicle":["rice_panicle_full","rice_panicle_closeup"],
+ "grain":["rice_panicle_closeup","rice_grain_closeup"],
+}
+CROP_VIEW_ORGAN = {"maize":VIEW_ORGAN,"rice":RICE_VIEW_ORGAN}
+
 
 
 def _base_url() -> str:
@@ -227,8 +242,15 @@ async def add_case_image(
     case = _owned_case(case_id, user_id)
     if case["status"] in ("analyzing", "completed"):
         raise HTTPException(409, "This case is locked for analysis")
-    if view_tag not in VIEW_ORGAN:
-        raise HTTPException(422, "Unsupported diagnostic view")
+    crop_views = CROP_VIEW_ORGAN.get((case.get("crop_key") or "").lower())
+    if crop_views is not None:
+        if view_tag not in crop_views:
+            raise HTTPException(422, "Unsupported diagnostic view for this crop")
+        organ = crop_views[view_tag]
+    else:
+        if view_tag not in VIEW_ORGAN:
+            raise HTTPException(422, "Unsupported diagnostic view")
+        organ = VIEW_ORGAN[view_tag]
     current = _db_get("gaia_diagnostic_case_images", {
         "case_id": "eq." + case_id, "owner_user_id": "eq." + user_id,
         "select": "id,view_tag,sha256_hex", "limit": str(MAX_IMAGES_PER_CASE + 1),
@@ -264,7 +286,7 @@ async def add_case_image(
     try:
         row = _db_post("gaia_diagnostic_case_images", {
             "id": image_id, "case_id": case_id, "owner_user_id": user_id,
-            "view_tag": view_tag, "organ": VIEW_ORGAN[view_tag],
+            "view_tag": view_tag, "organ": organ,
             "bucket_id": BUCKET, "object_path": path, "mime_type": mime,
             "byte_size": len(contents), "sha256_hex": digest,
             "width": img.width, "height": img.height, "quality": quality,
@@ -277,21 +299,20 @@ async def add_case_image(
         "image_count": count, "status": "open", "analysis": None, "analysis_error": None,
         "updated_at": datetime.now(timezone.utc).isoformat(),
     })
-    return {"image_id": row["id"], "case_id": case_id, "view_tag": view_tag, "organ": VIEW_ORGAN[view_tag], "sha256": digest, "quality": quality}
+    return {"image_id": row["id"], "case_id": case_id, "view_tag": view_tag, "organ": organ, "sha256": digest, "quality": quality}
 
 
-def _required_views(candidates: list, images: list) -> list[str]:
+def _required_views(candidates: list, images: list, crop_key: str = "maize") -> list[str]:
     views = {item["view_tag"] for item in images}
+    crop = (crop_key or "maize").lower()
+    crop_views = CROP_VIEW_ORGAN.get(crop, VIEW_ORGAN)
+    base_required = RICE_REQUIRED_VIEWS if crop == "rice" else BASE_REQUIRED_VIEWS
+    organs = {item.get("organ") for item in images if item.get("organ") != "whole_plant"} or {"whole_plant"}
     required = set()
-    organs = {item.get("organ") for item in images if item.get("organ") != "whole_plant"}
-    if not organs:
-        organs = {"whole_plant"}
     for organ in organs:
-        required.update(BASE_REQUIRED_VIEWS.get(organ, []))
+        required.update(base_required.get(organ, []))
     for candidate in candidates:
-        for view in candidate.get("required_views") or []:
-            if view in VIEW_ORGAN:
-                required.add(view)
+        required.update(view for view in (candidate.get("required_views") or []) if view in crop_views)
     return sorted(required - views)
 
 
@@ -434,7 +455,7 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
             per_view.append({"image_id": record["id"], "view_tag": record["view_tag"], "analysis": None, "l4_candidate_count": pack.get("candidate_count", 0)})
 
         candidates = _merge_candidates(packs)
-        missing_views = _required_views(candidates, images)
+        missing_views = _required_views(candidates, images, case.get("crop_key", "maize"))
         if missing_views:
             result = {
                 "case_id": case_id, "status": "needs_more_evidence",
@@ -463,20 +484,20 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
         case_visual_candidates = {item["card_id"]: item for item in candidates if item.get("card_id")}
         for index, record in enumerate(images):
             raw = _download_object(record["object_path"])
-            view_leads = maize_discovery_leads_for_view(case["crop_key"], record["view_tag"])
+            view_leads = crop_discovery_leads_for_view(case["crop_key"], record["view_tag"])
             for lead in view_leads:
                 case_visual_candidates.setdefault(lead["card_id"], lead)
-            visual_candidates = candidates[:6] + view_leads[:6]
+            visual_candidates = candidates[:6] + view_leads[:10]
             per_view[index]["analysis"] = run_l5_visual_evidence(
                 image_bytes=raw, crop_key=case["crop_key"],
                 growth_stage=case.get("growth_stage"), view_tag=record["view_tag"],
                 region_code=case.get("region_code"), candidates=visual_candidates,
             )
 
-        maize_draft_leads_present = case["crop_key"].lower() == "maize"
+        draft_differential_leads_present = case["crop_key"].lower() in {"maize", "rice"}
         all_cards_validated = bool(case_visual_candidates) and all(
             c.get("evidence_status") == "validated" for c in case_visual_candidates.values()
-        ) and not maize_draft_leads_present
+        ) and not draft_differential_leads_present
         definitive_allowed = all_release_gates_open and all_cards_validated
         visual_evidence = _merge_visual_evidence(per_view, list(case_visual_candidates.values()))
         structured_differentials = build_structured_differentials(candidates, case.get("field_context") or {}, case.get("crop_key"))
@@ -523,7 +544,7 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
             "release_gate": {
                 "all_view_gates_open": all_release_gates_open,
                 "all_candidates_validated": all_cards_validated,
-                "draft_differential_leads_present": maize_draft_leads_present,
+                "draft_differential_leads_present": draft_differential_leads_present,
                 "diagnostic_claims_allowed": definitive_allowed,
             },
             "score_semantics": "Evidence counts describe model-reported observations across views; they are not probabilities or validated accuracy metrics.",
