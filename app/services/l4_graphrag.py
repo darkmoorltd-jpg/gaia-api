@@ -30,7 +30,7 @@ def _fetch_crop_cards(crop_key: str, growth_stage: Optional[str],
         if r.status_code != 200:
             print(f"[l4] kb_cards fetch HTTP {r.status_code}", flush=True)
             return []
-        rows = r.json()
+        rows = [c for c in r.json() if c.get("evidence_status") != "deprecated"]
         if growth_stage:
             rows = [c for c in rows if not c.get("growth_stages") or growth_stage in c["growth_stages"]]
         if view_tag:
@@ -52,7 +52,7 @@ def _fetch_universal_abiotic(limit: int = 100) -> list:
         )
         if r.status_code != 200:
             return []
-        return [c for c in r.json() if c.get("category") in UNIVERSAL_CATEGORIES]
+        return [c for c in r.json() if c.get("category") in UNIVERSAL_CATEGORIES and c.get("evidence_status") != "deprecated"]
     except Exception as e:
         print(f"[l4] _fetch_universal_abiotic failed: {e}", flush=True)
         return []
@@ -88,7 +88,7 @@ def _fetch_card_by_id(card_id: str) -> Optional[dict]:
             params={"card_id": "eq." + card_id, "select": "*", "limit": "1"},
             timeout=5,
         )
-        if r.status_code == 200 and r.json():
+        if r.status_code == 200 and r.json() and r.json()[0].get("evidence_status") != "deprecated":
             return r.json()[0]
     except Exception:
         pass
