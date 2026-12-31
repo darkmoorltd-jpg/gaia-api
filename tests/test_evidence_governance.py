@@ -1,0 +1,46 @@
+"""Unit tests for MZ-09 evidence-governance API authorization and payload validation."""
+from uuid import uuid4
+import pytest
+from fastapi import HTTPException
+
+from app.routers.evidence_governance import (
+    ClaimInput, ReviewInput, _require, _roles, _identity
+)
+
+
+def test_roles_only_read_server_controlled_app_metadata():
+    assert _roles({"app_metadata":{"roles":["gaia_evidence_reviewer"]},
+                   "user_metadata":{"roles":["gaia_evidence_admin"]}}) == {"gaia_evidence_reviewer"}
+
+
+def test_role_string_supported():
+    assert _roles({"app_metadata":{"role":"gaia_evidence_admin"}}) == {"gaia_evidence_admin"}
+
+
+def test_user_metadata_cannot_grant_privileges():
+    with pytest.raises(HTTPException) as exc:
+        _require({"user_metadata":{"roles":["gaia_evidence_admin"]}}, {"gaia_evidence_admin"})
+    assert exc.value.status_code == 403
+
+
+def test_claim_id_pattern_and_hash_required():
+    with pytest.raises(Exception):
+        ClaimInput(claim_id="not-a-claim",claim_version=1,claim_text="A sufficiently long claim statement",
+                   claim_type="occurrence",geographic_scope="Nigeria",content_hash="short")
+    item=ClaimInput(claim_id="MZ-CLM-1000",claim_version=1,
+                    claim_text="A sufficiently long claim statement",claim_type="occurrence",
+                    geographic_scope="Nigeria",content_hash="a"*32)
+    assert item.crop_key == "maize"
+
+
+def test_review_independence_must_be_explicit():
+    with pytest.raises(Exception):
+        ReviewInput(claim_id="MZ-CLM-1000",claim_version=1,decision="accept",
+                    rationale="This rationale is sufficiently long",independence_declared=False,
+                    claim_content_hash="a"*32)
+
+
+def test_missing_bearer_token_rejected():
+    with pytest.raises(HTTPException) as exc:
+        _identity(None)
+    assert exc.value.status_code == 401
