@@ -285,7 +285,25 @@ def run(manifest_path):
                             "property":prop,"depth":depth,"statistic":stat})
     grouped_qa=validate_grouped_qa(grouped_arrays)
     for result in results:
+        prop,depth,stat=result["property"],result["depth"],result["statistic"]
+        if prop in ("sand","silt","clay"):
+            relevant=grouped_qa.get(f"texture/{depth}",{"status":"partial"})
+        else:
+            relevant=grouped_qa.get(f"{prop}/{depth}/quantiles",{"status":"partial"})
+        qa_status="passed" if relevant.get("status")=="passed" else "partial"
+        asset_id=(result.get("registration") or {}).get("asset_id")
+        if not asset_id:
+            raise RuntimeError(f"registration did not return asset_id for {result['asset']}")
+        qa_payload={"grouped_validation":grouped_qa,"asset_validation":relevant,
+                    "qa_scope":"Nigeria subset; SoilGrids modelled estimate",
+                    "stac_and_object_readback":"passed"}
+        q=requests.post(f"{base}/rest/v1/rpc/gaia_soil_update_raster_qa",
+                        headers=api_headers(key),
+                        json={"p_asset_id":asset_id,"p_qa_report":qa_payload,"p_qa_status":qa_status},
+                        timeout=30)
+        q.raise_for_status()
         result["grouped_qa"]=grouped_qa
+        result["database_qa_update"]=q.json()
     return results
 
 if __name__=="__main__":
