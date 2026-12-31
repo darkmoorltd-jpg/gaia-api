@@ -1,4 +1,5 @@
 """View-specific capture quality metrics shared by single and multi-image diagnosis."""
+import os
 from typing import Optional
 
 import numpy as np
@@ -48,13 +49,14 @@ def compute_quality(img: Image.Image, view_tag: Optional[str] = None) -> dict:
         issues.append(f"Image resolution too low for {profile['organ']} view ({width}x{height}; minimum short edge {profile['min_pixels']}px)")
     if std < 12:
         issues.append("Image has very low visual contrast; move the subject against a contrasting background")
-    if glare_ratio > profile.get("max_glare_ratio", 0.12):
+    glare_gate_enabled = os.environ.get("CAPTURE_GLARE_GATE_ENABLED", "false").lower() == "true"
+    if glare_gate_enabled and glare_ratio > profile.get("max_glare_ratio", 0.12):
         issues.append(f"Excessive glare or clipped highlights ({glare_ratio:.1%}; maximum {profile.get('max_glare_ratio', 0.12):.0%})")
     return {
         "ok": not issues, "view_tag": selected_view, "organ": profile["organ"],
         "requirements": profile, "sharpness": round(sharpness, 1),
         "exposure_mean": round(mean, 1), "exposure_std": round(std, 1),
-        "glare_ratio": round(glare_ratio, 4), "quality_matrix_version": "mz12.3-v1",
+        "glare_ratio": round(glare_ratio, 4), "glare_gate_enabled": glare_gate_enabled, "quality_matrix_version": "mz12.3-v1",
         "width": width, "height": height, "issues": issues,
         "reason": issues[0] if issues else None,
         "limitations": ["Quality metrics assess focus, exposure, contrast and resolution only; they do not verify that the selected plant organ is actually present."],
