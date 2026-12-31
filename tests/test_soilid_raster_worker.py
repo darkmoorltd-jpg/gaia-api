@@ -43,3 +43,36 @@ def test_grouped_qa_marks_incomplete_groups_partial():
     report = validate_grouped_qa({("phh2o","0-5cm","Q50"): np.array([5.0])})
     assert report["phh2o/0-5cm/quantiles"]["status"] == "partial"
     assert report["texture/0-5cm"]["status"] == "partial"
+
+
+def test_private_bucket_preflight_accepts_private_bucket():
+    from app.workers.soilid_raster_worker import verify_private_bucket
+    class Response:
+        def raise_for_status(self): pass
+        def json(self): return {"id":"soilid-raster-assets","name":"soilid-raster-assets","public":False}
+    class Session:
+        def get(self,*args,**kwargs): return Response()
+    result=verify_private_bucket("https://example.supabase.co","service-key","soilid-raster-assets",Session())
+    assert result == {"bucket":"soilid-raster-assets","private":True}
+
+
+def test_private_bucket_preflight_rejects_public_bucket():
+    from app.workers.soilid_raster_worker import verify_private_bucket
+    class Response:
+        def raise_for_status(self): pass
+        def json(self): return {"id":"soilid-raster-assets","name":"soilid-raster-assets","public":True}
+    class Session:
+        def get(self,*args,**kwargs): return Response()
+    with pytest.raises(RuntimeError,match="not confirmed private"):
+        verify_private_bucket("https://example.supabase.co","service-key","soilid-raster-assets",Session())
+
+
+def test_private_bucket_preflight_rejects_wrong_bucket():
+    from app.workers.soilid_raster_worker import verify_private_bucket
+    class Response:
+        def raise_for_status(self): pass
+        def json(self): return {"id":"other","name":"other","public":False}
+    class Session:
+        def get(self,*args,**kwargs): return Response()
+    with pytest.raises(RuntimeError,match="does not match"):
+        verify_private_bucket("https://example.supabase.co","service-key","soilid-raster-assets",Session())
