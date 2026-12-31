@@ -1,0 +1,28 @@
+name: SoilID raster worker tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/workers/soilid_raster_worker.py"
+      - "tests/test_soilid_raster_worker.py"
+      - ".github/workflows/soilid-raster-worker-tests.yml"
+  pull_request:
+    paths:
+      - "app/workers/soilid_raster_worker.py"
+      - "tests/test_soilid_raster_worker.py"
+      - ".github/workflows/soilid-raster-worker-tests.yml"
+
+jobs:
+  soilid-worker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install worker test dependencies
+        run: python -m pip install numpy requests rasterio==1.4.3 pystac==1.14.1 pytest
+      - name: Run SoilID worker tests
+        run: python -m pytest -q tests/test_soilid_raster_worker.py
