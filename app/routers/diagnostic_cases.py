@@ -31,6 +31,7 @@ from app.services.groundnut_diagnostics import GROUNDNUT_VIEW_ORGAN, GROUNDNUT_R
 from app.services.yam_diagnostics import YAM_SPECIES, YAM_VIEW_ORGAN, YAM_REQUIRED_VIEWS
 from app.services.yam_taxonomy import resolve_yam_declaration
 from app.services.tomato_diagnostics import TOMATO_VIEW_ORGAN, TOMATO_REQUIRED_VIEWS
+from app.services.pepper_diagnostics import PEPPER_VIEW_ORGAN, PEPPER_REQUIRED_VIEWS
 
 router = APIRouter(prefix="/diagnostic-cases", tags=["diagnostic-cases"])
 BUCKET = "gaia-diagnostic-evidence"
@@ -100,7 +101,7 @@ RICE_REQUIRED_VIEWS = {
  "root":["rice_whole_plant","rice_root_washed"],"panicle":["rice_panicle_full","rice_panicle_closeup"],
  "grain":["rice_panicle_closeup","rice_grain_closeup"],
 }
-CROP_VIEW_ORGAN = {"maize":VIEW_ORGAN,"rice":RICE_VIEW_ORGAN,"cassava":CASSAVA_VIEW_ORGAN,"potato":POTATO_VIEW_ORGAN,"sweet_potato":SWEETPOTATO_VIEW_ORGAN,"soybean":SOYBEAN_VIEW_ORGAN,"groundnut":GROUNDNUT_VIEW_ORGAN,"yam":YAM_VIEW_ORGAN,"tomato":TOMATO_VIEW_ORGAN}
+CROP_VIEW_ORGAN = {"maize":VIEW_ORGAN,"rice":RICE_VIEW_ORGAN,"cassava":CASSAVA_VIEW_ORGAN,"potato":POTATO_VIEW_ORGAN,"sweet_potato":SWEETPOTATO_VIEW_ORGAN,"soybean":SOYBEAN_VIEW_ORGAN,"groundnut":GROUNDNUT_VIEW_ORGAN,"yam":YAM_VIEW_ORGAN,"tomato":TOMATO_VIEW_ORGAN,"pepper":PEPPER_VIEW_ORGAN}
 
 
 
