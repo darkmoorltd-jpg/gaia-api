@@ -1,6 +1,6 @@
 # MZ-12.3 — GAIA Diagnostic Workflow Engineering
 
-**Status:** Implemented on `main`; backend CI passed for the preceding integration commit. Final verification is pending for the last hardening commits and Android APK build.  
+**Status:** Implemented on `main`. The dedicated backend diagnostic-case suite passes on the current main head, and mobile validation (capture-matrix tests, TypeScript, Expo Android export) passes on the mobile implementation commit. The Android debug APK build is still running. Live mobile-to-staging E2E remains blocked because the staging Render API is suspended pending secure credentials and access controls.  
 **Scope:** Capture workflow, quality matrix, structured differentials, source traceability, and laboratory escalation.  
 **Release posture:** Provisional triage only. Definitive diagnosis remains disabled.
 
@@ -123,7 +123,7 @@ The Supabase security advisor also reports pre-existing issues outside this chan
 1. Dedicated diagnostic-case GitHub Actions workflow and final backend CI.
 2. Final mobile validation and Android APK build.
 3. Secure staging API service with staging-only credentials and restricted access. The mobile diagnostic API client now reads `EXPO_PUBLIC_GAIA_API_BASE_URL` (default remains the production API); set this to the secured staging URL in a staging build before live E2E. Do not point a production build at staging or enable the case engine on production.
-4. Live staging upload/download/analysis test with a consenting test account and non-sensitive sample images.
+4. Live staging upload/download/analysis test with a consenting test account and non-sensitive sample images (not yet performed).
 5. Verify source rows are loaded and accurately bound to the MZ-11.2 claims.
 6. Expert review of maize nutrient/abiotic content and diagnostic capture thresholds.
 7. Multi-view benchmark with independent adjudication, holdout split, and class-specific sensitivity/specificity/calibration analysis.
