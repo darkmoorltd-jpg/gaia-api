@@ -290,3 +290,110 @@ def l5_stats() -> dict:
         "total_tokens": L5_TOTAL_TOKENS,
         "model": DEEPSEEK_VISION_MODEL,
     }
+
+def run_l5_visual_evidence(
+    image_bytes: bytes,
+    crop_key: str,
+    growth_stage: Optional[str],
+    view_tag: Optional[str],
+    region_code: Optional[str],
+    candidates: List[Dict[str, Any]],
+) -> Optional[dict]:
+    """Extract per-image observations only; this function cannot select a diagnosis."""
+    global L5_CALL_COUNT, L5_TOTAL_TOKENS
+    api_key = os.environ.get("DEEPSEEK_API_KEY")
+    if not api_key or not candidates:
+        return None
+    candidate_ids = {str(c.get("card_id")) for c in candidates if c.get("card_id")}
+    if not candidate_ids:
+        return None
+    blocks = []
+    for c in candidates[:12]:
+        disc = c.get("discriminators") or {}
+        blocks.append({
+            "card_id": c.get("card_id"),
+            "name": c.get("common_name"),
+            "category": c.get("category"),
+            "visual_features_to_check": disc.get("for_traits") or [],
+            "features_that_would_contradict": disc.get("against_traits") or [],
+        })
+    system = (
+        "You are a visual evidence extraction assistant, NOT a diagnostic authority. "
+        "Inspect only the supplied photograph. Do not diagnose, rank candidates, assign "
+        "probabilities, choose a best candidate, or infer features that are not visible. "
+        "For each supplied candidate, report concrete visible observations that may support "
+        "or contradict its listed visual features. If the image does not show the relevant "
+        "organ or the feature is unclear, return no observation and set insufficient=true. "
+        "Never treat a missing view as negative evidence. Return JSON only."
+    )
+    user = {
+        "task": "single_view_visual_evidence_extraction",
+        "crop_key": crop_key,
+        "growth_stage": growth_stage,
+        "view_tag": view_tag,
+        "region_code": region_code,
+        "candidates": blocks,
+        "schema": {
+            "observations": [{
+                "card_id": "one supplied card_id",
+                "evidence_for": ["observable feature, not interpretation"],
+                "evidence_against": ["observable feature that contradicts a listed feature"],
+                "insufficient": "boolean",
+                "reason": "why this view is or is not informative"
+            }]
+        }
+    }
+    import base64
+    import requests
+    import time
+    started = time.time()
+    payload = {
+        "model": DEEPSEEK_VISION_MODEL,
+        "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": [
+                {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(image_bytes).decode("ascii")}},
+                {"type": "text", "text": json.dumps(user, ensure_ascii=False)},
+            ]},
+        ],
+        "temperature": 0,
+        "max_tokens": 1800,
+        "response_format": {"type": "json_object"},
+    }
+    try:
+        response = requests.post(
+            DEEPSEEK_API_URL,
+            headers={"Authorization": "Bearer " + api_key, "Content-Type": "application/json"},
+            json=payload, timeout=DEEPSEEK_TIMEOUT,
+        )
+        response.raise_for_status()
+        body = response.json()
+        usage = body.get("usage", {})
+        L5_CALL_COUNT += 1
+        L5_TOTAL_TOKENS += int(usage.get("total_tokens", 0))
+        content = body["choices"][0]["message"]["content"]
+        parsed = _extract_json(content)
+        if not isinstance(parsed, dict):
+            return None
+        valid = []
+        for item in parsed.get("observations") or []:
+            if not isinstance(item, dict) or item.get("card_id") not in candidate_ids:
+                continue
+            valid.append({
+                "card_id": item["card_id"],
+                "evidence_for": [str(x)[:500] for x in item.get("evidence_for", [])[:8]],
+                "evidence_against": [str(x)[:500] for x in item.get("evidence_against", [])[:8]],
+                "insufficient": bool(item.get("insufficient", False)),
+                "reason": str(item.get("reason") or "")[:1000],
+            })
+        return {
+            "observations": valid,
+            "model": DEEPSEEK_VISION_MODEL,
+            "elapsed_ms": int((time.time() - started) * 1000),
+            "tokens": usage,
+            "mode": "observation_only_no_diagnosis",
+        }
+    except Exception as exc:
+        print(f"[l5-observation] visual evidence extraction failed: {exc}", flush=True)
+        return None
+
