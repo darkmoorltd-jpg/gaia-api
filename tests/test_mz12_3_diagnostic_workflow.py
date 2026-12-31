@@ -1,4 +1,5 @@
 import io
+import os
 import unittest
 from unittest.mock import patch
 
@@ -257,6 +258,18 @@ class MZ123CaseAnalysisIntegrationTests(unittest.TestCase):
         self.assertEqual(len(result["structured_differentials"]["domains"]["nutrient_deficiency"]), 8)
         self.assertEqual(len(result["structured_differentials"]["domains"]["abiotic_stress"]), 6)
         self.assertFalse(result["release_gate"]["diagnostic_claims_allowed"])
+
+
+class MZ123StartupConfigurationTests(unittest.TestCase):
+    def test_logistics_router_import_does_not_require_service_role_secret(self):
+        with patch.dict(os.environ, {
+            "SUPABASE_URL": "https://ceyngigjjkdpejvqeuzq.supabase.co",
+            "SUPABASE_SERVICE_KEY": "",
+        }):
+            from app.routers import logistics
+            with self.assertRaises(HTTPException) as raised:
+                logistics._get_supabase_client()
+            self.assertEqual(raised.exception.status_code, 503)
 
 
 if __name__ == "__main__":
