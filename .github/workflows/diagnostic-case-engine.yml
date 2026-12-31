@@ -3,7 +3,7 @@ name: GAIA diagnostic case engine tests
 
 on:
   push:
-    branches: [main, feature/mz20-1-tomato-diagnostic-engine, feature/mz21-1-pepper-diagnostic-engine]
+    branches: [main, feature/mz20-1-tomato-diagnostic-engine, feature/mz21-1-pepper-diagnostic-engine, integration/crop-diagnostic-hardening]
     paths:
       - "app/main.py"
       - "app/routers/logistics.py"
