@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import os
 import hmac
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 
 import httpx
@@ -29,6 +29,15 @@ class NasaPowerIngestRequest(BaseModel):
     country_code: str | None = Field(default="NG", min_length=2, max_length=2)
     admin1_code: str | None = None
     admin2_code: str | None = None
+
+
+def _validate_date_window(start_date: date, end_date: date, today_utc: date) -> None:
+    if start_date > end_date:
+        raise HTTPException(422, "start_date must not be after end_date")
+    if end_date >= today_utc:
+        raise HTTPException(422, "end_date must be before today (UTC)")
+    if (end_date - start_date).days > 364:
+        raise HTTPException(422, "Maximum ingestion window is 365 calendar days")
 
 
 def _authorize_ingestion(provided_key: str | None) -> None:
@@ -64,12 +73,7 @@ async def ingest_nasa_power_daily(
     _authorize_ingestion(x_environmental_ingestion_key)
 
     today_utc = datetime.now(timezone.utc).date()
-    if payload.start_date > payload.end_date:
-        raise HTTPException(422, "start_date must not be after end_date")
-    if payload.end_date >= today_utc:
-        raise HTTPException(422, "end_date must be before today (UTC)")
-    if (payload.end_date - payload.start_date).days > 364:
-        raise HTTPException(422, "Maximum ingestion window is 365 calendar days")
+    _validate_date_window(payload.start_date, payload.end_date, today_utc)
 
     supabase_url = os.environ.get("SUPABASE_URL", "").rstrip("/")
     service_key = os.environ.get("SUPABASE_SERVICE_KEY", "")
