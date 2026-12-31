@@ -35,7 +35,7 @@ class MZ191YamCaptureTests(unittest.TestCase):
 
     def test_required_views_are_organ_scoped(self):
         expected = {
-            "leaf": {"yam_leaf_lower", "yam_leaf_lesion_closeup"},
+            "leaf": {"yam_leaf_lower", "yam_leaf_underside", "yam_leaf_lesion_closeup"},
             "tuber": {"yam_tuber_skin_closeup", "yam_tuber_eye_bud"},
             "tuber_flesh": {"yam_tuber_rot_margin", "yam_tuber_cross_section"},
             "root": {"yam_vine_base"},
