@@ -65,3 +65,12 @@ def test_governance_disabled_by_default(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         _identity("Bearer any-token")
     assert exc.value.status_code == 404
+
+
+def test_wrong_supabase_project_blocked_even_when_enabled(monkeypatch):
+    monkeypatch.setattr(governance, "GOVERNANCE_ENABLED", True)
+    monkeypatch.setattr(governance, "SUPABASE_PROJECT_REF", "pxvtvuwlpzwlkdoxjrep")
+    monkeypatch.setattr(governance, "GOVERNANCE_ALLOWED_PROJECT_REF", "ceyngigjjkdpejvqeuzq")
+    with pytest.raises(HTTPException) as exc:
+        _identity("Bearer any-token")
+    assert exc.value.status_code == 404
