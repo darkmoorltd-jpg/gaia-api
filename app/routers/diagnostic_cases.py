@@ -465,11 +465,13 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
     })
     distinct_views = sorted({x["view_tag"] for x in images})
     if len(distinct_views) < 2:
-        suggested_views = (["rice_upper_leaf", "rice_whole_plant"] if case.get("crop_key") == "rice" else
-                           (["groundnut_upper_leaf", "groundnut_whole_plant"] if case.get("crop_key") == "groundnut" else
-                            (["yam_leaf_upper", "yam_whole_vine"] if case.get("crop_key") == "yam" else
-                             (["eggplant_upper_leaf", "eggplant_whole_plant"] if case.get("crop_key") == "eggplant" else
-                             (["upper_blade", "underside_shade"] if "upper_blade" in distinct_views else ["upper_blade", "whole_plant"]))))
+        crop_key = case.get("crop_key")
+        suggested_views = {
+            "rice": ["rice_upper_leaf", "rice_whole_plant"],
+            "groundnut": ["groundnut_upper_leaf", "groundnut_whole_plant"],
+            "yam": ["yam_leaf_upper", "yam_whole_vine"],
+            "eggplant": ["eggplant_upper_leaf", "eggplant_whole_plant"],
+        }.get(crop_key, ["upper_blade", "underside_shade"] if "upper_blade" in distinct_views else ["upper_blade", "whole_plant"])
         raise HTTPException(422, {"status": "needs_more_evidence", "message": "At least two distinct crop-specific views are required.", "required_views": suggested_views})
     if len(images) > MAX_IMAGES_PER_CASE:
         raise HTTPException(422, "Too many images in case")
