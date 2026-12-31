@@ -1,7 +1,6 @@
 # ============================================================
-# L4 — VECTOR + GRAPHRAG CANDIDATE PACK
-# Reads kb_cards + kb_edges from Supabase.
-# Returns top-8 candidates with discriminators + look-alikes.
+# L4 — EVIDENCE-AWARE GRAPH CANDIDATE RETRIEVAL
+# Independent knowledge retrieval. This module does not diagnose.
 # ============================================================
 
 import os
@@ -15,90 +14,66 @@ HEADERS = {
     "Authorization": "Bearer " + SUPABASE_SERVICE_KEY,
     "Content-Type": "application/json",
 }
+UNIVERSAL_CATEGORIES = {"abiotic", "nutrient_def"}
 
 
 def _fetch_crop_cards(crop_key: str, growth_stage: Optional[str],
                       view_tag: Optional[str]) -> list:
-    """Fetch kb_cards for a crop, filtered by stage + view."""
+    """Fetch crop cards, then apply stage/view compatibility filters."""
     try:
         r = requests.get(
             SUPABASE_URL + "/rest/v1/kb_cards",
             headers=HEADERS,
-            params={
-                "crop_key": "eq." + crop_key.lower(),
-                "select": "*",
-                "limit": "60",
-            },
-            timeout=5,
+            params={"crop_key": "eq." + crop_key.lower(), "select": "*", "limit": "200"},
+            timeout=8,
         )
         if r.status_code != 200:
             print(f"[l4] kb_cards fetch HTTP {r.status_code}", flush=True)
             return []
         rows = r.json()
-
-        # Filter by growth stage — only cards that explicitly match OR are universal
         if growth_stage:
-            rows = [
-                c for c in rows
-                if not c.get("growth_stages") or growth_stage in c["growth_stages"]
-            ]
-
-        # Filter by view — only cards that don't require specific views OR match
+            rows = [c for c in rows if not c.get("growth_stages") or growth_stage in c["growth_stages"]]
         if view_tag:
-            rows = [
-                c for c in rows
-                if not c.get("required_views") or view_tag in c["required_views"]
-            ]
-
+            rows = [c for c in rows if not c.get("required_views") or view_tag in c["required_views"]]
         return rows
     except Exception as e:
         print(f"[l4] _fetch_crop_cards failed: {e}", flush=True)
         return []
 
 
-def _fetch_universal_abiotic(limit: int = 3) -> list:
-    """Fetch universal nutrient/abiotic cards (crop_key IS NULL)."""
+def _fetch_universal_abiotic(limit: int = 100) -> list:
+    """Fetch universal nutrient/abiotic cards; caller chooses balanced coverage."""
     try:
         r = requests.get(
             SUPABASE_URL + "/rest/v1/kb_cards",
             headers=HEADERS,
-            params={
-                "crop_key": "is.null",
-                "select": "*",
-                "limit": str(limit),
-            },
-            timeout=5,
+            params={"crop_key": "is.null", "select": "*", "limit": str(limit)},
+            timeout=8,
         )
         if r.status_code != 200:
             return []
-        return r.json()
+        return [c for c in r.json() if c.get("category") in UNIVERSAL_CATEGORIES]
     except Exception as e:
         print(f"[l4] _fetch_universal_abiotic failed: {e}", flush=True)
         return []
 
 
 def _fetch_edges(src_ids: list) -> dict:
-    """Fetch 1-hop edges from kb_edges for given card_ids."""
+    """Fetch one-hop graph edges from the selected source cards."""
     if not src_ids:
         return {}
     try:
-        params = {
-            "src_card_id": "in.(" + ",".join(src_ids) + ")",
-            "select": "*",
-            "limit": "100",
-        }
         r = requests.get(
             SUPABASE_URL + "/rest/v1/kb_edges",
             headers=HEADERS,
-            params=params,
-            timeout=5,
+            params={"src_card_id": "in.(" + ",".join(src_ids) + ")", "select": "*", "limit": "200"},
+            timeout=8,
         )
         if r.status_code != 200:
             return {}
-        edges = r.json()
         by_src = {}
-        for e in edges:
-            by_src.setdefault(e["src_card_id"], []).append(e)
+        for edge in r.json():
+            by_src.setdefault(edge["src_card_id"], []).append(edge)
         return by_src
     except Exception as e:
         print(f"[l4] _fetch_edges failed: {e}", flush=True)
@@ -111,7 +86,7 @@ def _fetch_card_by_id(card_id: str) -> Optional[dict]:
             SUPABASE_URL + "/rest/v1/kb_cards",
             headers=HEADERS,
             params={"card_id": "eq." + card_id, "select": "*", "limit": "1"},
-            timeout=3,
+            timeout=5,
         )
         if r.status_code == 200 and r.json():
             return r.json()[0]
@@ -120,23 +95,47 @@ def _fetch_card_by_id(card_id: str) -> Optional[dict]:
     return None
 
 
-def _score_card(card: dict) -> float:
-    """Simple heuristic — cards with richer discriminators score higher."""
-    s = 0.0
+def _score_card(card: dict, region_code: Optional[str] = None) -> float:
+    """Heuristic retrieval relevance only; never a diagnostic probability."""
+    score = 0.0
     disc = card.get("discriminators") or {}
     if disc.get("for_traits"):
-        s += 0.40
+        score += 0.40
     if disc.get("against_traits"):
-        s += 0.20
+        score += 0.20
     if disc.get("lab_confirm"):
-        s += 0.05
+        score += 0.05
     if card.get("eppo_code"):
-        s += 0.10
+        score += 0.10
     if card.get("quarantine_flag"):
-        s += 0.15
+        score += 0.15
     if card.get("mycotoxin_risk"):
-        s += 0.10
-    return s
+        score += 0.10
+
+    # Evidence status affects retrieval priority, not the truth of a diagnosis.
+    status = card.get("evidence_status") or "unreviewed"
+    score += {
+        "validated": 0.30,
+        "expert_reviewed": 0.20,
+        "sourced": 0.10,
+        "draft": -0.10,
+        "unreviewed": -0.20,
+        "deprecated": -1.00,
+    }.get(status, -0.20)
+
+    regions = card.get("region_codes") or []
+    if region_code and regions:
+        score += 0.25 if region_code in regions else -0.10
+    return score
+
+
+def _compatible(cards: list, growth_stage: Optional[str], view_tag: Optional[str]) -> list:
+    rows = cards
+    if growth_stage:
+        rows = [c for c in rows if not c.get("growth_stages") or growth_stage in c["growth_stages"]]
+    if view_tag:
+        rows = [c for c in rows if not c.get("required_views") or view_tag in c["required_views"]]
+    return rows
 
 
 def build_candidate_pack(
@@ -147,74 +146,73 @@ def build_candidate_pack(
     limit: int = 8,
 ) -> dict:
     """
-    L4 GraphRAG — returns a candidate pack.
-    Structure:
-    {
-      "crop_key": str,
-      "growth_stage": str | None,
-      "view_tag": str | None,
-      "region_code": str | None,
-      "candidate_count": int,
-      "candidates": [
-        {"card_id", "common_name", "category", "eppo_code",
-         "discriminators", "quarantine_flag", "mycotoxin_risk",
-         "required_views", "growth_stages", "score"}
-      ]
-    }
+    Return an evidence-aware candidate pack for downstream diagnostic reasoning.
+    The score is a retrieval heuristic, not model confidence or diagnostic accuracy.
     """
-    # 1. Crop-specific cards
-    cards = _fetch_crop_cards(crop_key, growth_stage, view_tag)
+    if not crop_key or not crop_key.strip():
+        raise ValueError("crop_key is required")
+    limit = max(1, min(int(limit), 30))
 
-    # 2. Universal nutrient/abiotic mimics — always present (chlorosis guardrail)
-    abiotic = _fetch_universal_abiotic(limit=3)
+    crop_cards = _fetch_crop_cards(crop_key, growth_stage, view_tag)
+    universal = _compatible(_fetch_universal_abiotic(limit=100), growth_stage, view_tag)
 
-    # 3. Score + sort
-    cards.sort(key=_score_card, reverse=True)
+    crop_cards.sort(key=lambda c: _score_card(c, region_code), reverse=True)
+    nutrient_cards = [c for c in universal if c.get("category") == "nutrient_def"]
+    abiotic_cards = [c for c in universal if c.get("category") == "abiotic"]
+    nutrient_cards.sort(key=lambda c: _score_card(c, region_code), reverse=True)
+    abiotic_cards.sort(key=lambda c: _score_card(c, region_code), reverse=True)
 
-    # 4. Take top 6 crop-specific + top 2 abiotic
-    selected = cards[:6] + abiotic[:2]
+    # Keep crop-specific coverage while reserving space for non-infectious mimics.
+    selected = crop_cards[:max(4, limit - 4)]
+    selected += nutrient_cards[:2] + abiotic_cards[:2]
 
-    # 5. Deduplicate
     seen = set()
     unique = []
-    for c in selected:
-        cid = c.get("card_id")
-        if cid and cid not in seen:
-            seen.add(cid)
-            unique.append(c)
+    for card in selected:
+        card_id = card.get("card_id")
+        if card_id and card_id not in seen:
+            seen.add(card_id)
+            unique.append(card)
 
-    # 6. Expand 1-hop edges (look-alikes, co-infections, mimics)
-    if unique:
-        src_ids = [c["card_id"] for c in unique[:6]]
-        edges_by_src = _fetch_edges(src_ids)
+    # One-hop differential graph expansion. Edges explain why candidates are linked.
+    source_ids = [c["card_id"] for c in unique[:max(6, limit - 2)]]
+    edges_by_src = _fetch_edges(source_ids)
+    for src_id, edges in edges_by_src.items():
+        for edge in edges:
+            if edge.get("edge_type") not in (
+                "confusable_with", "mimics_deficiency", "co_occurs_with"
+            ):
+                continue
+            dst_id = edge.get("dst_card_id")
+            if not dst_id or dst_id in seen:
+                continue
+            destination = _fetch_card_by_id(dst_id)
+            if destination:
+                destination["_via_edge"] = {
+                    "from": src_id,
+                    "type": edge.get("edge_type"),
+                    "differentiator": edge.get("key_differentiator"),
+                    "weight": edge.get("weight"),
+                }
+                unique.append(destination)
+                seen.add(dst_id)
 
-        for src_id, edges in edges_by_src.items():
-            for e in edges:
-                if e.get("edge_type") not in (
-                    "confusable_with", "mimics_deficiency", "co_occurs_with"
-                ):
-                    continue
-                dst_id = e.get("dst_card_id")
-                if dst_id and dst_id not in seen:
-                    dst = _fetch_card_by_id(dst_id)
-                    if dst:
-                        dst["_via_edge"] = {
-                            "from": src_id,
-                            "type": e.get("edge_type"),
-                            "differentiator": e.get("key_differentiator"),
-                        }
-                        unique.append(dst)
-                        seen.add(dst_id)
-
-    # 7. Final sort + cap
-    unique.sort(key=_score_card, reverse=True)
+    unique.sort(key=lambda c: _score_card(c, region_code), reverse=True)
     final = unique[:limit]
+    for card in final:
+        card["retrieval_score"] = round(_score_card(card, region_code), 4)
+        card["evidence_status"] = card.get("evidence_status") or "unreviewed"
 
     return {
-        "crop_key": crop_key,
+        "crop_key": crop_key.lower(),
         "growth_stage": growth_stage,
         "view_tag": view_tag,
         "region_code": region_code,
         "candidate_count": len(final),
         "candidates": final,
+        "score_semantics": "heuristic_retrieval_relevance_not_diagnostic_confidence",
+        "evidence_warning": (
+            "Legacy/unreviewed cards are retrieval leads, not verified diagnostic evidence."
+            if any(c.get("evidence_status") == "unreviewed" for c in final) else None
+        ),
     }
