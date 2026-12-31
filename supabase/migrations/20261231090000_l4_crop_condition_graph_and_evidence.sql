@@ -50,21 +50,33 @@ create index if not exists kb_card_sources_review_status_idx on public.kb_card_s
 create index if not exists kb_edges_src_type_idx on public.kb_edges(src_card_id, edge_type);
 create index if not exists kb_edges_dst_type_idx on public.kb_edges(dst_card_id, edge_type);
 
--- Every existing crop-specific card receives a deterministic crop -> condition edge.
--- These are structural catalogue relationships, not claims that the card's science
--- has been independently validated. Their review status remains pending_review.
-insert into public.kb_edges(src_card_id,dst_card_id,edge_type,weight,key_differentiator,review_status,relationship_basis)
-select 'crop:' || c.crop_key, c.card_id, 'crop_has_condition', 1.0,
+-- Crop nodes live in their own typed edge table because kb_edges intentionally
+-- references condition cards on both ends. This preserves those foreign keys.
+create table if not exists public.kb_crop_edges (
+  crop_key text not null references public.kb_crops(crop_key) on delete cascade,
+  card_id text not null references public.kb_cards(card_id) on delete cascade,
+  edge_type text not null default 'crop_has_condition'
+    check (edge_type = 'crop_has_condition'),
+  weight real not null default 1.0,
+  key_differentiator text not null,
+  review_status text not null default 'pending_review'
+    check (review_status in ('pending_review','accepted','rejected')),
+  relationship_basis text not null default 'canonical_crop_key',
+  created_at timestamptz not null default now(),
+  primary key(crop_key,card_id,edge_type)
+);
+
+insert into public.kb_crop_edges(crop_key,card_id,edge_type,weight,key_differentiator,review_status,relationship_basis)
+select c.crop_key, c.card_id, 'crop_has_condition', 1.0,
        'Catalogue association: this condition card is registered under this crop.',
        'pending_review','canonical_crop_key'
 from public.kb_cards c
+join public.kb_crops crop on crop.crop_key = c.crop_key
 where c.crop_key is not null and btrim(c.crop_key) <> ''
-  and not exists (
-    select 1 from public.kb_edges e
-    where e.src_card_id = 'crop:' || c.crop_key
-      and e.dst_card_id = c.card_id
-      and e.edge_type = 'crop_has_condition'
-  );
+on conflict (crop_key,card_id,edge_type) do nothing;
+
+create index if not exists kb_crop_edges_crop_key_idx on public.kb_crop_edges(crop_key);
+create index if not exists kb_crop_edges_card_id_idx on public.kb_crop_edges(card_id);
 
 -- Shared causal-agent links are deterministic catalogue relationships.
 -- They are not used as diagnostic proof; all remain pending review.
@@ -147,6 +159,10 @@ where disease.crop_key is not null and disease.category not in ('nutrient_def','
     where e.src_card_id=disease.card_id and e.dst_card_id=mimic.card_id
       and e.edge_type='mimics_deficiency'
   );
+
+alter table public.kb_crop_edges enable row level security;
+revoke all on public.kb_crop_edges from public, anon, authenticated;
+grant select, insert, update, delete on public.kb_crop_edges to service_role;
 
 alter table public.kb_card_sources enable row level security;
 revoke all on public.kb_card_sources from public, anon, authenticated;
