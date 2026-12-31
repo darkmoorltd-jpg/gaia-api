@@ -62,6 +62,8 @@ def main() -> int:
                 ids.add(card_id)
                 if category not in ALLOWED_CATEGORIES:
                     errors.append(f"{label}: unsupported category {category!r}.")
+                else:
+                    categories[category] += 1
                 if not isinstance(quarantine, bool) or not isinstance(mycotoxin, bool):
                     errors.append(f"{label}: quarantine and mycotoxin flags must be booleans.")
                 if not isinstance(stages, str) or not isinstance(views, str):
