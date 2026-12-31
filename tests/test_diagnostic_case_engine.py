@@ -10,7 +10,6 @@ from app.routers.diagnostic_cases import (
     _assert_engine_enabled,
     VIEW_ORGAN,
     RICE_VIEW_ORGAN,
-    _required_views,
 )
 
 
