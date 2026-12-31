@@ -103,15 +103,18 @@ class MZ123CaptureMatrixTests(unittest.TestCase):
         from pathlib import Path
         import re
         migration = Path("supabase/migrations/202612310006_mz12_3_capture_view_constraint_alignment.sql").read_text()
-        match = re.search(r"check\s*\(\s*view_tag\s+in\s*\((.*?)\)\s*\)", migration, re.S)
-        self.assertIsNotNone(match, "Could not locate the migration view_tag constraint")
-        database_views = set(re.findall(r"'([a-z_]+)'", match.group(1)))
-        self.assertEqual(database_views, set(diagnostic_cases.VIEW_ORGAN))
+        rice_migration = Path("supabase/migrations/202612310007_mz13_2_rice_capture_view_tags.sql").read_text()
+        matches = re.findall(r"check\s*\(\s*view_tag\s+in\s*\((.*?)\)\s*\)", migration + "\\n" + rice_migration, re.S)
+        self.assertEqual(len(matches), 2, "Could not locate both maize and rice view_tag constraints")
+        database_views = set().union(*(set(re.findall(r"'([a-z_]+)'", match)) for match in matches))
+        expected_views = set(diagnostic_cases.VIEW_ORGAN) | set(diagnostic_cases.RICE_VIEW_ORGAN)
+        self.assertEqual(database_views, expected_views)
 
     def test_every_capture_view_has_an_organ_and_explicit_thresholds(self):
-        self.assertEqual(set(CAPTURE_QUALITY_REQUIREMENTS), set(diagnostic_cases.VIEW_ORGAN))
+        expected = {**diagnostic_cases.VIEW_ORGAN, **diagnostic_cases.RICE_VIEW_ORGAN}
+        self.assertEqual(set(CAPTURE_QUALITY_REQUIREMENTS), set(expected))
         for view, profile in CAPTURE_QUALITY_REQUIREMENTS.items():
-            self.assertEqual(profile["organ"], diagnostic_cases.VIEW_ORGAN[view])
+            self.assertEqual(profile["organ"], expected[view])
             self.assertGreater(profile["min_pixels"], 0)
             self.assertGreater(profile["min_sharpness"], 0)
             self.assertGreater(profile["max_glare_ratio"], 0)
