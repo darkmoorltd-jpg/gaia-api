@@ -22,6 +22,21 @@ CASSAVA_VIEW_ORGAN = {
     "cassava_root_rot_closeup": "storage_root",
     "cassava_field_pattern": "field",
 }
+CASSAVA_CAPTURE_QUALITY_REQUIREMENTS = {
+    "cassava_whole_plant":{"organ":"whole_plant","min_pixels":400,"min_sharpness":25,"max_glare_ratio":0.15},
+    "cassava_upper_leaf":{"organ":"leaf","min_pixels":350,"min_sharpness":35,"max_glare_ratio":0.12},
+    "cassava_lower_leaf":{"organ":"leaf","min_pixels":350,"min_sharpness":35,"max_glare_ratio":0.12},
+    "cassava_leaf_closeup":{"organ":"leaf","min_pixels":400,"min_sharpness":45,"max_glare_ratio":0.08},
+    "cassava_petiole_axil":{"organ":"petiole","min_pixels":350,"min_sharpness":40,"max_glare_ratio":0.10},
+    "cassava_green_stem_external":{"organ":"stem","min_pixels":350,"min_sharpness":35,"max_glare_ratio":0.12},
+    "cassava_woody_stem_canker":{"organ":"stem","min_pixels":400,"min_sharpness":45,"max_glare_ratio":0.08},
+    "cassava_stem_cutting_buds":{"organ":"planting_material","min_pixels":400,"min_sharpness":45,"max_glare_ratio":0.08},
+    "cassava_root_system":{"organ":"root","min_pixels":400,"min_sharpness":35,"max_glare_ratio":0.12},
+    "cassava_storage_root_exterior":{"organ":"storage_root","min_pixels":400,"min_sharpness":40,"max_glare_ratio":0.10},
+    "cassava_storage_root_cross_section":{"organ":"storage_root","min_pixels":400,"min_sharpness":45,"max_glare_ratio":0.08},
+    "cassava_root_rot_closeup":{"organ":"storage_root","min_pixels":400,"min_sharpness":45,"max_glare_ratio":0.08},
+    "cassava_field_pattern":{"organ":"field","min_pixels":400,"min_sharpness":25,"max_glare_ratio":0.15},
+}
 CASSAVA_REQUIRED_VIEWS = {
     "whole_plant": ["cassava_whole_plant", "cassava_upper_leaf"],
     "leaf": ["cassava_upper_leaf", "cassava_lower_leaf", "cassava_leaf_closeup"],
