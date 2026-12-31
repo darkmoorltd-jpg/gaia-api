@@ -15,6 +15,7 @@ DIFFERENTIAL_DOMAINS = {
     "pest": "biotic_other",
     "nutrient_def": "nutrient_deficiency",
     "abiotic": "abiotic_stress",
+    "root_rot_syndrome": "infectious_disease",
 }
 
 CONTEXT_REQUIREMENTS = {
@@ -40,6 +41,10 @@ LAB_ESCALATION = {
     "viral": {
         "trigger": "Suspected viral mosaic/stripe/stunting or mixed-virus syndrome; symptoms overlap nutrient and herbicide injury.",
         "tests": ["Validated ELISA or RT-PCR panel selected for the crop, region and suspected virus complex."],
+    },
+    "root_rot_syndrome": {
+        "trigger": "Cassava storage-root decay with uncertain cause; field appearance cannot distinguish the causal organism or exclude noninfectious injury.",
+        "tests": ["Submit representative advancing lesion margins and unaffected comparison tissue to a qualified plant diagnostic laboratory for microscopy, isolation and/or a validated molecular panel selected by the laboratory; consider oomycete and bacterial causes as well as fungi."],
     },
     "nutrient_def": {
         "trigger": "A nutrient deficiency remains plausible or fertilizer action is being considered.",
