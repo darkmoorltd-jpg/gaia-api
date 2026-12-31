@@ -23,12 +23,13 @@ from app.services.l4_graphrag import build_candidate_pack
 from app.services.deepseek_vision import run_l5_visual_evidence
 from app.services.scan_service import deduct_scan
 from app.services.diagnostic_differentials import build_structured_differentials, crop_discovery_leads_for_view
+from app.services.cassava_diagnostics import CASSAVA_VIEW_ORGAN, CASSAVA_REQUIRED_VIEWS
 
 router = APIRouter(prefix="/diagnostic-cases", tags=["diagnostic-cases"])
 BUCKET = "gaia-diagnostic-evidence"
 MAX_IMAGE_BYTES = 15 * 1024 * 1024
 MAX_IMAGES_PER_CASE = 8
-ANALYSIS_VERSION = "mz13.2-crop-scoped-multiview-v1"
+ANALYSIS_VERSION = "mz14.1-cassava-crop-scoped-multiview-v1"
 
 
 class FieldContextPayload(BaseModel):
@@ -81,7 +82,7 @@ RICE_REQUIRED_VIEWS = {
  "root":["rice_whole_plant","rice_root_washed"],"panicle":["rice_panicle_full","rice_panicle_closeup"],
  "grain":["rice_panicle_closeup","rice_grain_closeup"],
 }
-CROP_VIEW_ORGAN = {"maize":VIEW_ORGAN,"rice":RICE_VIEW_ORGAN}
+CROP_VIEW_ORGAN = {"maize":VIEW_ORGAN,"rice":RICE_VIEW_ORGAN,"cassava":CASSAVA_VIEW_ORGAN}
 
 
 
@@ -306,7 +307,7 @@ def _required_views(candidates: list, images: list, crop_key: str = "maize") -> 
     views = {item["view_tag"] for item in images}
     crop = (crop_key or "maize").lower()
     crop_views = CROP_VIEW_ORGAN.get(crop, VIEW_ORGAN)
-    base_required = RICE_REQUIRED_VIEWS if crop == "rice" else BASE_REQUIRED_VIEWS
+    base_required = RICE_REQUIRED_VIEWS if crop == "rice" else (CASSAVA_REQUIRED_VIEWS if crop == "cassava" else BASE_REQUIRED_VIEWS)
     organs = {item.get("organ") for item in images if item.get("organ") != "whole_plant"} or {"whole_plant"}
     required = set()
     for organ in organs:
@@ -496,7 +497,7 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
                 region_code=case.get("region_code"), candidates=visual_candidates,
             )
 
-        draft_differential_leads_present = case["crop_key"].lower() in {"maize", "rice"}
+        draft_differential_leads_present = case["crop_key"].lower() in {"maize", "rice", "cassava"}
         all_cards_validated = bool(case_visual_candidates) and all(
             c.get("evidence_status") == "validated" for c in case_visual_candidates.values()
         ) and not draft_differential_leads_present
