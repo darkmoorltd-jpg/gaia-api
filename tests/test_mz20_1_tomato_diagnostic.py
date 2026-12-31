@@ -63,6 +63,9 @@ class MZ201TomatoCaptureTests(unittest.TestCase):
         self.assertFalse(diagnostic_cases._diagnostic_release_allowed("tomato", [{"diagnostic_release_gate":{"diagnostic_claims_allowed":True}}], {"x":{"evidence_status":"validated"}}))
         result=build_structured_differentials([],{"growth_stage":"fruiting"},"tomato")
         self.assertEqual(result["diagnostic_authority"],"none_provisional_differential_only")
+        escalation_text=" ".join(" ".join(x.get("recommended_tests",[])) for x in result["laboratory_escalations"]).lower()
+        self.assertIn("ralstonia",escalation_text)
+        self.assertIn("nematology",escalation_text)
 
     def test_migration_contains_all_tomato_tags(self):
         sql=Path("supabase/migrations/202612310016_mz20_1_tomato_capture_view_tags.sql").read_text(encoding="utf-8")
