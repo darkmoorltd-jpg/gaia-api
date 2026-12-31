@@ -326,6 +326,9 @@ def _merge_visual_evidence(per_view: list, candidates: list) -> list:
                 "supporting_evidence": [], "contradicting_evidence": [],
                 "views_assessed": [], "view_assessments": [], "source_refs": by_id[card_id].get("source_refs") or by_id[card_id].get("sources") or [],
                 "evidence_status": by_id[card_id].get("evidence_status", "unreviewed"),
+                "discovery_status": by_id[card_id].get("discovery_status", "retrieved_from_knowledge_base"),
+                "visual_assessment_allowed": by_id[card_id].get("visual_assessment_allowed", True),
+                "source_limitations": by_id[card_id].get("source_limitations"),
             })
             target["views_assessed"].append(view)
             target["view_assessments"].append({
