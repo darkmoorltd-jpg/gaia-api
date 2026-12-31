@@ -1,0 +1,367 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://darkmoor.ai/schemas/maize-claim-evidence-v1.json",
+  "title": "GAIA Maize Claim Evidence v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "claim_id",
+    "claim_version",
+    "crop_key",
+    "claim_text",
+    "claim_type",
+    "source_links",
+    "evidence_status",
+    "curator_disposition",
+    "geographic_scope",
+    "limitations"
+  ],
+  "properties": {
+    "claim_id": {
+      "type": "string",
+      "pattern": "^MZ-CLM-[0-9]{4,}$"
+    },
+    "claim_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "crop_key": {
+      "const": "maize"
+    },
+    "claim_text": {
+      "type": "string",
+      "minLength": 10
+    },
+    "claim_type": {
+      "enum": [
+        "taxonomy",
+        "occurrence",
+        "prevalence",
+        "relative_abundance",
+        "symptom",
+        "diagnostic_method",
+        "vector_competence",
+        "host_range",
+        "phenology",
+        "nutrient_response",
+        "management_efficacy",
+        "historical_status",
+        "other"
+      ]
+    },
+    "source_links": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source_id",
+          "access_level",
+          "passage_location",
+          "supports_claim"
+        ],
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "minLength": 3
+          },
+          "access_level": {
+            "enum": [
+              "full_text",
+              "partial_full_text",
+              "abstract",
+              "indexed_excerpt",
+              "metadata_only",
+              "secondary_summary"
+            ]
+          },
+          "passage_location": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "short_excerpt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          },
+          "supports_claim": {
+            "type": "boolean"
+          },
+          "source_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "study_context": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "country": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "admin_area": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "site": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "coordinates": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "study_start": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "study_end": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "host_variety": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "growth_stage": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "organ": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "production_system": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sampling_frame": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "unit_of_analysis": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sample_size": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "denominator": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "method": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "geographic_scope": {
+      "type": "string",
+      "minLength": 3
+    },
+    "temporal_scope": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "evidence_class": {
+      "enum": [
+        "field_observation",
+        "field_survey",
+        "controlled_experiment",
+        "diagnostic_validation",
+        "taxonomic_reference",
+        "systematic_review",
+        "narrative_review",
+        "extension_guidance",
+        "regulatory_standard",
+        "expert_opinion"
+      ]
+    },
+    "evidence_status": {
+      "enum": [
+        "discovered",
+        "source_located",
+        "passage_verified",
+        "curator_adjudicated",
+        "expert_review_pending",
+        "expert_reviewed",
+        "validated",
+        "hold_full_text",
+        "hold_conflict",
+        "hold_taxonomy",
+        "rejected_unsupported",
+        "deprecated"
+      ]
+    },
+    "curator_disposition": {
+      "enum": [
+        "pending",
+        "accept_scoped",
+        "accept_descriptive_only",
+        "restrict",
+        "hold_full_text",
+        "hold_conflict",
+        "hold_taxonomy",
+        "reject_unsupported"
+      ]
+    },
+    "curator_rationale": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "contradictions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "reviewer_decisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reviewer_role",
+          "decision",
+          "rationale",
+          "review_date",
+          "independence_declared"
+        ],
+        "properties": {
+          "reviewer_role": {
+            "type": "string"
+          },
+          "reviewer_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "credentials": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "institution": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decision": {
+            "enum": [
+              "accept",
+              "accept_with_restriction",
+              "revise",
+              "reject",
+              "unresolved"
+            ]
+          },
+          "rationale": {
+            "type": "string",
+            "minLength": 10
+          },
+          "review_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "independence_declared": {
+            "type": "boolean"
+          },
+          "conflict_declaration": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "claim_version_reviewed": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reviewer_signature_reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "content_hash": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "created_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    }
+  }
+}
