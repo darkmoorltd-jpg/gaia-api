@@ -69,10 +69,16 @@ on:
       - "supabase/migrations/202612310007_mz13_2_rice_capture_view_tags.sql"
       - ".github/workflows/diagnostic-case-engine.yml"
   pull_request:
+    branches: [main, feature/mz19-1-yam-diagnostic-engine]
     paths:
       - "app/main.py"
       - "app/routers/logistics.py"
       - "app/routers/diagnostic_cases.py"
+      - "app/services/tomato_diagnostics.py"
+      - "data/tomato/mz20_1_tomato_claim_packet_bundle_v1.0.0-draft.json"
+      - "tests/test_mz20_1_tomato_diagnostic.py"
+      - "supabase/migrations/202612310016_mz20_1_tomato_capture_view_tags.sql"
+      - "docs/TOMATO_MZ20_1_MULTI_IMAGE_CASE_ENGINE.md"
       - "app/services/capture_quality.py"
       - "app/services/diagnostic_differentials.py"
       - "app/services/cassava_diagnostics.py"
