@@ -92,6 +92,7 @@ class MZ161SweetpotatoMigrationTests(unittest.TestCase):
             "supabase/migrations/202612310008_mz14_1_cassava_capture_view_tags.sql",
             "supabase/migrations/202612310009_mz15_1_potato_capture_view_tags.sql",
             "supabase/migrations/202612310010_mz16_1_sweetpotato_capture_view_tags.sql",
+            "supabase/migrations/202612310011_mz17_1_soybean_capture_view_tags.sql",
         ]
         blocks = []
         for path in paths:
@@ -102,7 +103,7 @@ class MZ161SweetpotatoMigrationTests(unittest.TestCase):
         database_views = set().union(*(set(re.findall(r"'([a-z_]+)'", block)) for block in blocks))
         expected = (set(diagnostic_cases.VIEW_ORGAN) | set(diagnostic_cases.RICE_VIEW_ORGAN)
                     | set(diagnostic_cases.CASSAVA_VIEW_ORGAN) | set(diagnostic_cases.POTATO_VIEW_ORGAN)
-                    | set(SWEETPOTATO_VIEW_ORGAN))
+                    | set(SWEETPOTATO_VIEW_ORGAN) | set(diagnostic_cases.CROP_VIEW_ORGAN["soybean"]))
         self.assertEqual(database_views, expected)
 
 
