@@ -138,12 +138,12 @@ def upload_private(base,key,bucket,obj,path):
     return True
 
 def register_asset(base,key,row):
-    h=api_headers(key); h["Prefer"]="return=representation"
-    url=f"{base}/rest/v1/env_intel.soil_raster_assets"
-    r=requests.post(url,headers=h,json=row,timeout=30)
-    if r.status_code==409: return "duplicate"
+    # Private env_intel tables are never exposed directly; use the narrowly
+    # granted service_role RPC which enforces DB-level duplicate protection.
+    r=requests.post(f"{base}/rest/v1/rpc/gaia_soil_register_raster_asset",
+                    headers=api_headers(key),json={"p_asset":row},timeout=30)
     r.raise_for_status()
-    return "inserted"
+    return r.json()
 
 def run(manifest_path):
     base=os.environ["SUPABASE_URL"].rstrip("/")
@@ -151,7 +151,6 @@ def run(manifest_path):
     bucket=os.environ["SOILID_STORAGE_BUCKET"]
     if not bucket: raise RuntimeError("SOILID_STORAGE_BUCKET is required; bucket must be private")
     manifest=json.loads(Path(manifest_path).read_text())
-    source_id=upsert_source(base,key)
     session=requests.Session()
     results=[]
     for item in manifest["layers"]:
@@ -167,7 +166,7 @@ def run(manifest_path):
             object_key=f"soilid/derived/nigeria/soilgrids-2/{prop}/{depth}/{stat}/{digest}.tif"
             uploaded=upload_private(base,key,bucket,object_key,tif)
             # A conflict on immutable object path is acceptable only if content hash matches its path.
-            row={"source_id":source_id,"dataset_key":"isric_soilgrids_2",
+            row={"dataset_key":"isric_soilgrids_2",
                  "dataset_version":manifest.get("dataset_version","latest"),
                  "asset_key":f"{prop}/{depth}/{stat}/{digest}","asset_role":"nigeria_subset",
                  "property_code":prop,"statistic_code":stat,
@@ -191,8 +190,8 @@ def run(manifest_path):
                              "conversion_divisor":divisor,"isric_layer_documentation":DOC,
                              "source_band_scale":meta["band_scale"],"source_band_offset":meta["band_offset"],
                              "source_release":"latest alias; pin a dated release before production"}}
-            status=register_asset(base,key,row)
-            results.append({"asset":row["asset_key"],"status":status,"sha256":digest})
+            registered=register_asset(base,key,row)
+            results.append({"asset":row["asset_key"],"registration":registered,"sha256":digest})
     return results
 
 if __name__=="__main__":
