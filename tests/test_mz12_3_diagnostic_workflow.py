@@ -125,7 +125,8 @@ class MZ123CaptureMatrixTests(unittest.TestCase):
         image = Image.new("RGB", (512, 512), (80, 100, 60))
         draw = ImageDraw.Draw(image)
         draw.rectangle((0, 0, 255, 511), fill=(255, 255, 255))
-        result = compute_quality(image, "ear_kernel_closeup")
+        with patch.dict("os.environ", {"CAPTURE_GLARE_GATE_ENABLED": "true"}):
+            result = compute_quality(image, "ear_kernel_closeup")
         self.assertGreater(result["glare_ratio"], CAPTURE_QUALITY_REQUIREMENTS["ear_kernel_closeup"]["max_glare_ratio"])
         self.assertFalse(result["ok"])
         self.assertIn("glare", " ".join(result["issues"]).lower())
