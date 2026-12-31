@@ -187,6 +187,20 @@ def verify_object(base,key,bucket,obj,expected_sha,expected_size):
 def api_headers(key):
     return {"apikey":key,"Authorization":f"Bearer {key}","Content-Type":"application/json"}
 
+
+def verify_private_bucket(base,key,bucket,session=requests):
+    """Fail closed unless the configured Storage bucket exists and is private."""
+    url=f"{base}/storage/v1/bucket/{quote(bucket,safe='')}"
+    headers={"apikey":key,"Authorization":f"Bearer {key}"}
+    response=session.get(url,headers=headers,timeout=30)
+    response.raise_for_status()
+    metadata=response.json()
+    if metadata.get("id") != bucket and metadata.get("name") != bucket:
+        raise RuntimeError("Storage bucket response does not match configured bucket")
+    if metadata.get("public") is not False:
+        raise RuntimeError(f"Storage bucket {bucket!r} is not confirmed private; refusing ingestion")
+    return {"bucket":bucket,"private":True}
+
 def upsert_source(base,key):
     row={"source_key":"isric_soilgrids_2","source_name":"SoilGrids 2.0",
          "publisher":"ISRIC - World Soil Information","source_domain":"soil",
@@ -225,6 +239,7 @@ def run(manifest_path):
     if not bucket: raise RuntimeError("SOILID_STORAGE_BUCKET is required; bucket must be private")
     manifest=json.loads(Path(manifest_path).read_text())
     session=requests.Session()
+    bucket_check=verify_private_bucket(base,key,bucket,session=session)
     results=[]
     grouped_arrays={}
     for item in manifest["layers"]:
@@ -304,7 +319,7 @@ def run(manifest_path):
         q.raise_for_status()
         result["grouped_qa"]=grouped_qa
         result["database_qa_update"]=q.json()
-    return results
+    return {"storage_preflight":bucket_check,"assets":results}
 
 if __name__=="__main__":
     p=argparse.ArgumentParser()
