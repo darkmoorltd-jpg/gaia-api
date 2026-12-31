@@ -355,6 +355,8 @@ def build_structured_differentials(candidates: list[dict], field_context: dict |
                 "Draft discovery lead only; source scope is not a local diagnostic validation. "
                 "AI visual observations are provisional and cannot establish a deficiency or abiotic cause."
             )
+        if candidate.get("source_limitations"):
+            item["source_limitations"] = candidate["source_limitations"]
         groups[domain].append(item)
 
         rule = LAB_ESCALATION.get(category)
