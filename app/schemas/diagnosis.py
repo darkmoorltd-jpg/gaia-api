@@ -29,4 +29,7 @@ class DiagnosisResponse(BaseModel):
     species_anchor: Optional[dict] = None       # L2 Pl@ntNet
     l4_candidate_pack: Optional[dict] = None    # L4 Vector + GraphRAG
     l5_analysis: Optional[dict] = None          # L5 DeepSeek differential
+    diagnostic_status: Optional[str] = None
+    diagnostic_message: Optional[str] = None
+    diagnostic_release_gate: Optional[dict] = None
     model_provenance: Optional[dict] = None     # immutable build/artifact provenance
