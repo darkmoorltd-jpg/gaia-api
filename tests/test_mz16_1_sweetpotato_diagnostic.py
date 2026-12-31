@@ -73,6 +73,9 @@ class MZ161SweetpotatoEvidenceTests(unittest.TestCase):
         result = build_structured_differentials([], {"growth_stage": "storage_root_bulking"}, "sweet_potato")
         self.assertEqual(len(result["domains"]["nutrient_deficiency"]), 8)
         self.assertEqual(len(result["domains"]["abiotic_stress"]), 5)
+        pest = next(item for item in result["domains"]["biotic_other"] if item["category"] == "pest")
+        self.assertIn("species", pest["source_limitations"].lower())
+        self.assertTrue(any(item["category"] == "pest" for item in result["laboratory_escalations"]))
         self.assertEqual(result["diagnostic_authority"], "none_provisional_differential_only")
 
     def test_unreviewed_sweetpotato_claims_never_open_definitive_gate(self):
