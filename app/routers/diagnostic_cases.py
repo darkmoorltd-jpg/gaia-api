@@ -63,7 +63,7 @@ VIEW_ORGAN = {
 BASE_REQUIRED_VIEWS = {
     "ear": ["ear_husk_intact", "ear_husk_opened", "ear_kernel_closeup"],
     "tassel": ["tassel_full", "tassel_closeup"],
-    "leaf": ["upper_blade", "underside_shade", "whole_plant"],
+    "leaf": ["upper_blade", "underside_shade", "lower_leaf", "upper_whorl", "whole_plant"],
     "stalk": ["lower_stalk_external", "stalk_split"],
     "root": ["root_crown", "root_washed"],
     "whole_plant": ["whole_plant", "upper_blade"],
