@@ -1,0 +1,179 @@
+"""NASA POWER daily ingestion adapter.
+
+This adapter intentionally labels NASA POWER values as source-derived estimates,
+not ground-station measurements. Invoke only from a trusted scheduled/admin job.
+"""
+from __future__ import annotations
+
+import os
+import hmac
+from datetime import date, datetime, timedelta, timezone
+from typing import Any
+
+import httpx
+from fastapi import APIRouter, Header, HTTPException
+from pydantic import BaseModel, Field
+
+router = APIRouter(tags=["ClimateID Ingestion"])
+POWER_URL = "https://power.larc.nasa.gov/api/temporal/daily/point"
+PARAMETERS = (
+    "T2M,T2M_MAX,T2M_MIN,PRECTOTCORR,RH2M,WS2M,ALLSKY_SFC_SW_DWN"
+)
+
+
+class NasaPowerIngestRequest(BaseModel):
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    start_date: date
+    end_date: date
+    country_code: str | None = Field(default="NG", min_length=2, max_length=2)
+    admin1_code: str | None = None
+    admin2_code: str | None = None
+
+
+def _authorize_ingestion(provided_key: str | None) -> None:
+    expected = os.environ.get("ENV_INTEL_INGESTION_KEY", "")
+    if not expected:
+        raise HTTPException(503, "Environmental ingestion is not configured")
+    if not provided_key or not hmac.compare_digest(provided_key, expected):
+        raise HTTPException(401, "Invalid ingestion credential")
+
+
+async def _rpc(client: httpx.AsyncClient, supabase_url: str, service_key: str,
+               function_name: str, payload: dict[str, Any]):
+    response = await client.post(
+        f"{supabase_url}/rest/v1/rpc/{function_name}",
+        headers={
+            "apikey": service_key,
+            "Authorization": f"Bearer {service_key}",
+            "Content-Type": "application/json",
+        },
+        json=payload,
+    )
+    if response.status_code >= 400:
+        raise HTTPException(502, f"Environmental database operation failed ({function_name})")
+    return response.json()
+
+
+@router.post("/internal/environment/climate/nasa-power/ingest")
+async def ingest_nasa_power_daily(
+    payload: NasaPowerIngestRequest,
+    x_environmental_ingestion_key: str | None = Header(default=None),
+):
+    """Ingest at most 365 days of NASA POWER daily agricultural meteorology."""
+    _authorize_ingestion(x_environmental_ingestion_key)
+
+    today_utc = datetime.now(timezone.utc).date()
+    if payload.start_date > payload.end_date:
+        raise HTTPException(422, "start_date must not be after end_date")
+    if payload.end_date >= today_utc:
+        raise HTTPException(422, "end_date must be before today (UTC)")
+    if (payload.end_date - payload.start_date).days > 364:
+        raise HTTPException(422, "Maximum ingestion window is 365 calendar days")
+
+    supabase_url = os.environ.get("SUPABASE_URL", "").rstrip("/")
+    service_key = os.environ.get("SUPABASE_SERVICE_KEY", "")
+    if not supabase_url or not service_key:
+        raise HTTPException(503, "Environmental database is not configured")
+
+    params = {
+        "parameters": PARAMETERS,
+        "community": "AG",
+        "longitude": payload.longitude,
+        "latitude": payload.latitude,
+        "start": payload.start_date.strftime("%Y%m%d"),
+        "end": payload.end_date.strftime("%Y%m%d"),
+        "time-standard": "UTC",
+        "format": "JSON",
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=45) as client:
+            nasa_response = await client.get(POWER_URL, params=params)
+            nasa_response.raise_for_status()
+            nasa_data = nasa_response.json()
+            parameter_data = nasa_data.get("properties", {}).get("parameter", {})
+            parameter_meta = nasa_data.get("parameters", {})
+            if not parameter_data:
+                raise HTTPException(502, "NASA POWER returned no parameter data")
+
+            location = await _rpc(
+                client, supabase_url, service_key, "gaia_climate_register_location",
+                {
+                    "p_lat": payload.latitude,
+                    "p_lon": payload.longitude,
+                    "p_country_code": payload.country_code,
+                    "p_admin1_code": payload.admin1_code,
+                    "p_admin2_code": payload.admin2_code,
+                },
+            )
+
+            observations = []
+            for variable_code, day_values in parameter_data.items():
+                meta = parameter_meta.get(variable_code, {})
+                unit = meta.get("units") or meta.get("unit") or "unknown"
+                if not isinstance(day_values, dict):
+                    continue
+                for day_key, raw_value in day_values.items():
+                    if raw_value is None:
+                        continue
+                    try:
+                        value = float(raw_value)
+                        observed_day = datetime.strptime(day_key, "%Y%m%d").replace(tzinfo=timezone.utc)
+                    except (TypeError, ValueError):
+                        continue
+                    # NASA POWER uses -999 as a missing-data sentinel in some products.
+                    if value == -999:
+                        continue
+                    observations.append({
+                        "variable_code": variable_code,
+                        "value": value,
+                        "unit": unit,
+                        "observed_at": observed_day.isoformat(),
+                        "source_record_key": (
+                            f"{payload.latitude:.6f}:{payload.longitude:.6f}:{day_key}"
+                        ),
+                        "metadata": {
+                            "community": "AG",
+                            "time_standard": "UTC",
+                            "parameter_long_name": meta.get("longname") or meta.get("long_name"),
+                            "spatial_resolution": meta.get("spatial_resolution"),
+                            "evidence_class": "gridded_source_estimate",
+                        },
+                    })
+
+            if not observations:
+                raise HTTPException(502, "NASA POWER returned no usable daily observations")
+
+            ingestion = await _rpc(
+                client, supabase_url, service_key, "gaia_climate_ingest_power_batch",
+                {
+                    "p_climate_location_id": location["location_id"],
+                    "p_observations": observations,
+                    "p_source_version": nasa_data.get("header", {}).get("api", {}).get("version"),
+                },
+            )
+
+        return {
+            "ok": True,
+            "source": "NASA POWER Daily API",
+            "climate_id": location["climate_id"],
+            "location_id": location["location_id"],
+            "requested_period": {
+                "start": payload.start_date.isoformat(),
+                "end": payload.end_date.isoformat(),
+            },
+            "ingestion": ingestion,
+            "evidence_note": (
+                "These are gridded NASA POWER source-derived estimates, not "
+                "farm weather-station measurements. Quality status remains unreviewed."
+            ),
+        }
+    except HTTPException:
+        raise
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(502, f"NASA POWER request failed with HTTP {exc.response.status_code}")
+    except httpx.TimeoutException:
+        raise HTTPException(504, "NASA POWER request timed out")
+    except Exception:
+        raise HTTPException(502, "NASA POWER ingestion failed")
