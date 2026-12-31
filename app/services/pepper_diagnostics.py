@@ -113,4 +113,17 @@ def pepper_discovery_leads_for_view(view_tag):
                 "source_refs": [], "source_limitations": "Draft lead only; verify exposure history and measured soil/water properties.",
                 "required_views": lead["views"],
             })
+    for lead in bundle.get("pest_discovery_leads", []):
+        if view_tag in lead["views"]:
+            leads.append({
+                "card_id": "pepper:pest_" + lead["code"],
+                "common_name": "Possible " + lead["name"].lower(),
+                "label": "Possible " + lead["name"].lower(),
+                "category": "pest", "evidence_status": "draft",
+                "discovery_status": "draft_quarantined_observation_lead",
+                "visual_assessment_allowed": True, "quarantine_flag": True,
+                "discriminators": {"for_traits": [lead["note"]], "against_traits": ["A specimen-based identification or alternative abiotic/infectious explanation has not been excluded."]},
+                "source_refs": [], "source_limitations": "Unreviewed entomology lead only. Do not infer insect species or prescribe control from an image.",
+                "required_views": lead["views"],
+            })
     return leads
