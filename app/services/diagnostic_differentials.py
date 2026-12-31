@@ -192,6 +192,7 @@ def maize_discovery_leads_for_view(crop_key: str, view_tag: str) -> list[dict]:
             "discriminators": lead["discriminators"],
             "discovery_status": "not_seeded_not_expert_reviewed",
             "visual_assessment_allowed": True,
+            "source_limitations": "Draft discovery lead only; source scope is not a local diagnostic validation. AI observations are provisional and cannot establish a deficiency or abiotic cause.",
             "retrieval_score": None,
         }
         for lead in MAIZE_DISCOVERY_LEADS
