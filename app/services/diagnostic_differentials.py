@@ -13,6 +13,7 @@ from app.services.soybean_diagnostics import soybean_discovery_leads_for_view
 from app.services.groundnut_diagnostics import groundnut_discovery_leads_for_view
 from app.services.yam_diagnostics import YAM_VIEW_ORGAN, yam_discovery_leads_for_view
 from app.services.tomato_diagnostics import tomato_discovery_leads_for_view
+from app.services.pepper_diagnostics import pepper_discovery_leads_for_view
 
 DIFFERENTIAL_DOMAINS = {
     "fungal": "infectious_disease",
@@ -282,6 +283,7 @@ def crop_discovery_leads_for_view(crop_key,view_tag):
     if crop=="groundnut": return groundnut_discovery_leads_for_view(view_tag)
     if crop=="yam": return yam_discovery_leads_for_view(view_tag)
     if crop=="tomato": return tomato_discovery_leads_for_view(view_tag)
+    if crop=="pepper": return pepper_discovery_leads_for_view(view_tag)
     return []
 
 def _present(context: dict, key: str) -> bool:
