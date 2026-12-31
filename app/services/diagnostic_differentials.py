@@ -10,6 +10,7 @@ from app.services.cassava_diagnostics import cassava_discovery_leads_for_view
 from app.services.potato_diagnostics import potato_discovery_leads_for_view
 from app.services.sweetpotato_diagnostics import sweetpotato_discovery_leads_for_view
 from app.services.soybean_diagnostics import soybean_discovery_leads_for_view
+from app.services.groundnut_diagnostics import groundnut_discovery_leads_for_view
 
 DIFFERENTIAL_DOMAINS = {
     "fungal": "infectious_disease",
@@ -276,6 +277,7 @@ def crop_discovery_leads_for_view(crop_key,view_tag):
     if crop=="potato": return potato_discovery_leads_for_view(view_tag)
     if crop=="sweet_potato": return sweetpotato_discovery_leads_for_view(view_tag)
     if crop=="soybean": return soybean_discovery_leads_for_view(view_tag)
+    if crop=="groundnut": return groundnut_discovery_leads_for_view(view_tag)
     return []
 
 def _present(context: dict, key: str) -> bool:
@@ -332,6 +334,12 @@ def build_structured_differentials(candidates: list[dict], field_context: dict |
                 if lead["card_id"] not in existing_ids:
                     candidate_rows.append(lead)
                     existing_ids.add(lead["card_id"])
+    elif (crop_key or "").lower() == "groundnut":
+        for view in ["groundnut_whole_plant","groundnut_seedling","groundnut_upper_leaf","groundnut_lower_leaf","groundnut_leaf_underside","groundnut_leaf_lesion_closeup","groundnut_rust_pustule_closeup","groundnut_stem_base","groundnut_stem_cross_section","groundnut_root_system","groundnut_root_nodules","groundnut_peg_attachment","groundnut_peg_closeup","groundnut_pod_cluster","groundnut_pod_shell_closeup","groundnut_kernel_closeup","groundnut_field_pattern"]:
+            for lead in groundnut_discovery_leads_for_view(view):
+                if lead["card_id"] not in existing_ids:
+                    candidate_rows.append(lead)
+                    existing_ids.add(lead["card_id"])
     groups: dict[str, list] = {
         "infectious_disease": [], "nutrient_deficiency": [], "abiotic_stress": [], "biotic_other": []
     }
@@ -370,6 +378,10 @@ def build_structured_differentials(candidates: list[dict], field_context: dict |
         rule = LAB_ESCALATION.get(category)
         if (crop_key or "").lower() == "soybean" and category == "oomycete":
             rule = {"trigger":"Soybean seedling blight or root/stem rot with wilt, basal discoloration, or poorly drained field pattern; visual signs are nonspecific.", "tests":["Submit seedling, root and basal stem samples to a qualified plant diagnostic laboratory for isolation and a validated Phytophthora sojae assay selected by the laboratory; distinguish oomycete disease from waterlogging and other root pathogens."]}
+        if (crop_key or "").lower() == "groundnut" and category == "root_rot_syndrome":
+            rule = {"trigger":"Groundnut stem, root, peg or pod rot with uncertain cause; visual appearance cannot establish the pathogen.", "tests":["Submit advancing stem/root/pod lesion margins and unaffected comparison tissue for microscopy, isolation and validated molecular identification selected by a qualified plant diagnostic laboratory; consider Athelia rolfsii and alternative fungal, bacterial and abiotic causes."]}
+        if (crop_key or "").lower() == "groundnut" and category == "fungal" and candidate.get("mycotoxin_risk"):
+            rule = {"trigger":"Groundnut seed/kernel discoloration, mould-like growth, drought/insect injury or storage conditions raise aflatoxin concern.", "tests":["Submit a representative, properly sampled groundnut lot to an accredited laboratory for validated aflatoxin quantification (for example HPLC or LC-MS/MS); visual inspection cannot establish aflatoxin presence or concentration.", "Use separate fungal identification testing where species attribution is needed; do not infer Aspergillus species from image appearance."]}
         if rule and (
             category in ("nutrient_def", "abiotic")
             or candidate.get("quarantine_flag")
