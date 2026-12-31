@@ -7,9 +7,12 @@ from __future__ import annotations
 from typing import Any
 from functools import lru_cache
 from app.services.cassava_diagnostics import cassava_discovery_leads_for_view
+from app.services.potato_diagnostics import potato_discovery_leads_for_view
 
 DIFFERENTIAL_DOMAINS = {
     "fungal": "infectious_disease",
+    "oomycete": "infectious_disease",
+    "bacterial_complex": "infectious_disease",
     "bacterial": "infectious_disease",
     "viral": "infectious_disease",
     "pest": "biotic_other",
@@ -291,6 +294,12 @@ def build_structured_differentials(candidates: list[dict], field_context: dict |
     elif (crop_key or "").lower() == "cassava":
         for view in ["cassava_whole_plant","cassava_upper_leaf","cassava_lower_leaf","cassava_green_stem_external","cassava_storage_root_exterior","cassava_storage_root_cross_section","cassava_stem_cutting_buds","cassava_root_system","cassava_field_pattern"]:
             for lead in cassava_discovery_leads_for_view(view):
+                if lead["card_id"] not in existing_ids:
+                    candidate_rows.append(lead)
+                    existing_ids.add(lead["card_id"])
+    elif (crop_key or "").lower() == "potato":
+        for view in ["potato_whole_plant","potato_upper_leaf","potato_lower_leaf","potato_stem_base","potato_tuber_exterior","potato_tuber_cross_section","potato_seed_tuber_sprouts","potato_root_system","potato_field_pattern"]:
+            for lead in potato_discovery_leads_for_view(view):
                 if lead["card_id"] not in existing_ids:
                     candidate_rows.append(lead)
                     existing_ids.add(lead["card_id"])
