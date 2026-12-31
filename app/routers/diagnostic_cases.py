@@ -344,7 +344,7 @@ def _merge_visual_evidence(per_view: list, candidates: list) -> list:
     for value in merged.values():
         value["support_count"] = len(value["supporting_evidence"])
         value["contradiction_count"] = len(value["contradicting_evidence"])
-    return sorted(merged.values(), key=lambda x: (x["support_count"] - x["contradiction_count"], x["support_count"]), reverse=True)
+    return sorted(merged.values(), key=lambda x: x["card_id"])
 
 
 @router.patch("/{case_id}/context")
