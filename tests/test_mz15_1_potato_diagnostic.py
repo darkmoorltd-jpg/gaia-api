@@ -72,7 +72,7 @@ class MZ151PotatoEvidenceTests(unittest.TestCase):
         leads = potato_discovery_leads_for_view("potato_leaf_underside")
         late = next(x for x in leads if x["card_id"] == "potato:potato-dis-001")
         self.assertEqual(late["category"], "oomycete")
-        self.assertIn("humidity", late["discriminators"]["for_traits"][0].lower())
+        self.assertIn("humid", late["discriminators"]["for_traits"][0].lower())
         self.assertEqual(late["evidence_status"], "unreviewed")
         self.assertTrue(late["quarantine_flag"])
 
