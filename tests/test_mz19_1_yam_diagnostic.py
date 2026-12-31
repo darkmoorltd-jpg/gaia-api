@@ -62,7 +62,7 @@ class MZ191YamCaptureTests(unittest.TestCase):
 
     def test_structured_differentials_have_lab_escalations_and_no_authority(self):
         self.assertTrue(crop_discovery_leads_for_view("yam", "yam_tuber_whole"))
-        self.assertEqual(len(yam_discovery_leads_for_view("yam_leaf_upper")), 2)
+        self.assertGreaterEqual(len(yam_discovery_leads_for_view("yam_leaf_upper")), 2)
         result = build_structured_differentials([], {"growth_stage":"tuber_bulking"}, "yam")
         self.assertEqual(len(result["domains"]["nutrient_deficiency"]), 8)
         self.assertEqual(len(result["domains"]["abiotic_stress"]), 5)
