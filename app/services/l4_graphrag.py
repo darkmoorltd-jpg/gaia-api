@@ -51,6 +51,29 @@ def _fetch_universal_abiotic(limit: int = 100) -> list:
     }) if card.get("category") in UNIVERSAL_CATEGORIES]
 
 
+def _fetch_crop_edges(crop_key: str) -> list:
+    """Fetch typed links from the canonical crop registry node."""
+    try:
+        response = requests.get(
+            SUPABASE_URL + "/rest/v1/kb_crop_edges",
+            headers=HEADERS,
+            params={
+                "crop_key": "eq." + crop_key,
+                "select": "*",
+                "limit": "500",
+            },
+            timeout=8,
+        )
+        if response.status_code != 200:
+            print(f"[l4] kb_crop_edges fetch HTTP {response.status_code}", flush=True)
+            return []
+        return [edge for edge in (response.json() or [])
+                if edge.get("review_status") != "rejected"]
+    except Exception as exc:
+        print(f"[l4] crop-edge fetch failed: {exc}", flush=True)
+        return []
+
+
 def _fetch_edges(src_ids: list) -> dict:
     """Fetch graph edges for crop nodes and condition-card nodes."""
     if not src_ids:
@@ -171,8 +194,7 @@ def build_candidate_pack(
     # Resolve via the canonical crop node first. The card query is retained as a
     # compatibility fallback for legacy rows and for universal diagnostic mimics.
     crop_node = "crop:" + crop_key
-    graph_edges = _fetch_edges([crop_node])
-    crop_edge_rows = graph_edges.get(crop_node, [])
+    crop_edge_rows = _fetch_crop_edges(crop_key)
     linked_ids = [
         edge.get("dst_card_id") for edge in crop_edge_rows
         if edge.get("edge_type") == "crop_has_condition" and edge.get("dst_card_id")
