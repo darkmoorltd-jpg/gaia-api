@@ -317,6 +317,21 @@ def _required_views(candidates: list, images: list, crop_key: str = "maize") -> 
     return sorted(required - views)
 
 
+def _diagnostic_release_allowed(crop_key: str, packs: list, visual_candidates: dict) -> bool:
+    """Fail closed for any crop with draft discovery leads or unvalidated claims."""
+    crop = (crop_key or "").lower()
+    draft_leads_present = crop in {"maize", "rice", "cassava"}
+    all_view_gates_open = bool(packs) and all(
+        (pack.get("diagnostic_release_gate") or {}).get("diagnostic_claims_allowed") is True
+        for pack in packs
+    )
+    all_candidates_validated = bool(visual_candidates) and all(
+        candidate.get("evidence_status") == "validated"
+        for candidate in visual_candidates.values()
+    ) and not draft_leads_present
+    return all_view_gates_open and all_candidates_validated
+
+
 def _merge_candidates(packs: list) -> list:
     merged: dict[str, dict] = {}
     for pack in packs:
@@ -501,7 +516,7 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
         all_cards_validated = bool(case_visual_candidates) and all(
             c.get("evidence_status") == "validated" for c in case_visual_candidates.values()
         ) and not draft_differential_leads_present
-        definitive_allowed = all_release_gates_open and all_cards_validated
+        definitive_allowed = _diagnostic_release_allowed(case["crop_key"], packs, case_visual_candidates)
         visual_evidence = _merge_visual_evidence(per_view, list(case_visual_candidates.values()))
         structured_differentials = build_structured_differentials(candidates, case.get("field_context") or {}, case.get("crop_key"))
         any_observations = any(
