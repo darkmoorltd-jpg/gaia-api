@@ -1,0 +1,324 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://darkmoor.ai/schemas/gaia-l4-knowledge-card-v2.json",
+  "title": "GAIA L4 Knowledge Card v2",
+  "type": "object",
+  "required": [
+    "identity",
+    "symptoms",
+    "differential",
+    "diagnostics",
+    "management",
+    "quality"
+  ],
+  "properties": {
+    "identity": {
+      "type": "object",
+      "required": [
+        "accepted_name"
+      ],
+      "properties": {
+        "accepted_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "synonyms": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "taxonomy": {
+          "type": "object"
+        },
+        "causal_agent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "host_range": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "symptoms": {
+      "type": "object",
+      "properties": {
+        "by_organ": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "by_growth_stage": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "severity_stages": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "onset_and_progression": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "visual_traits": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "differential": {
+      "type": "object",
+      "properties": {
+        "lookalikes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "condition"
+            ],
+            "properties": {
+              "condition": {
+                "type": "string"
+              },
+              "supporting_evidence": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "contradicting_evidence": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "distinguishing_test": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": true
+          }
+        },
+        "mixed_condition_notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "epidemiology": {
+      "type": "object",
+      "properties": {
+        "lifecycle": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "transmission": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "vectors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "favourable_conditions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "seasonality": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "geography": {
+      "type": "object",
+      "properties": {
+        "documented_regions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "climate_context": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "prevalence_notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "management": {
+      "type": "object",
+      "properties": {
+        "prevention": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "cultural_controls": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "biological_controls": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "chemical_controls": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ipm": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "resistance_stewardship": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "safety_and_label_caveats": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "diagnostics": {
+      "type": "object",
+      "required": [
+        "field_checks"
+      ],
+      "properties": {
+        "field_checks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sampling_protocol": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "laboratory_confirmation": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "quality": {
+      "type": "object",
+      "required": [
+        "evidence_status",
+        "known_gaps"
+      ],
+      "properties": {
+        "evidence_status": {
+          "enum": [
+            "unreviewed",
+            "draft",
+            "sourced",
+            "expert_reviewed",
+            "validated",
+            "deprecated"
+          ]
+        },
+        "known_gaps": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "reviewer_role": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reviewed_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "content_version": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}
