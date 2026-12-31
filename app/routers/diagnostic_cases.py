@@ -33,7 +33,7 @@ router = APIRouter(prefix="/diagnostic-cases", tags=["diagnostic-cases"])
 BUCKET = "gaia-diagnostic-evidence"
 MAX_IMAGE_BYTES = 15 * 1024 * 1024
 MAX_IMAGES_PER_CASE = 8
-ANALYSIS_VERSION = "mz16.1-sweetpotato-crop-scoped-multiview-v1"
+ANALYSIS_VERSION = "mz18.1-crop-scoped-multiview-v1"
 
 
 class FieldContextPayload(BaseModel):
