@@ -124,10 +124,7 @@ class MZ123CaptureMatrixTests(unittest.TestCase):
         rice_migration = Path("supabase/migrations/202612310007_mz13_2_rice_capture_view_tags.sql").read_text()
         cassava_migration = Path("supabase/migrations/202612310008_mz14_1_cassava_capture_view_tags.sql").read_text()
         potato_migration = Path("supabase/migrations/202612310009_mz15_1_potato_capture_view_tags.sql").read_text()
-        matches = re.findall(r"check\s*\(\s*view_tag\s+in\s*\((.*?)\)\s*\)", migration + "
-" + rice_migration + "
-" + cassava_migration + "
-" + potato_migration, re.S)
+        matches = re.findall(r"check\s*\(\s*view_tag\s+in\s*\((.*?)\)\s*\)", migration + "\n" + rice_migration + "\n" + cassava_migration + "\n" + potato_migration, re.S)
         self.assertEqual(len(matches), 4, "Could not locate maize, rice, cassava and potato view_tag constraints")
         database_views = set().union(*(set(re.findall(r"'([a-z_]+)'", match)) for match in matches))
         from app.services.cassava_diagnostics import CASSAVA_VIEW_ORGAN
