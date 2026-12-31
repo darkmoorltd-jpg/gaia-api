@@ -29,6 +29,7 @@ from app.services.sweetpotato_diagnostics import SWEETPOTATO_VIEW_ORGAN, SWEETPO
 from app.services.soybean_diagnostics import SOYBEAN_VIEW_ORGAN, SOYBEAN_REQUIRED_VIEWS
 from app.services.groundnut_diagnostics import GROUNDNUT_VIEW_ORGAN, GROUNDNUT_REQUIRED_VIEWS
 from app.services.yam_diagnostics import YAM_SPECIES, YAM_VIEW_ORGAN, YAM_REQUIRED_VIEWS
+from app.services.yam_taxonomy import resolve_yam_declaration
 
 router = APIRouter(prefix="/diagnostic-cases", tags=["diagnostic-cases"])
 BUCKET = "gaia-diagnostic-evidence"
@@ -241,13 +242,19 @@ def create_case(
     if not crop or len(crop) > 80:
         raise HTTPException(422, "Invalid crop_key")
     selected_yam_species = _validate_yam_species(crop, yam_species)
+    yam_taxonomy = resolve_yam_declaration(selected_yam_species) if selected_yam_species else None
+    if crop == "yam" and not yam_taxonomy:
+        raise HTTPException(500, "Yam taxonomy registry could not resolve the declared species")
     row = _db_post("gaia_diagnostic_cases", {
         "owner_user_id": user_id, "crop_key": crop,
         "yam_species": selected_yam_species,
+        "yam_taxon_concept_id": yam_taxonomy["concept_id"] if yam_taxonomy else None,
         "growth_stage": growth_stage, "region_code": region_code,
         "status": "open", "analysis_version": ANALYSIS_VERSION,
     })
-    return {"case_id": row["id"], "status": row["status"], "crop_key": row["crop_key"], "yam_species": row.get("yam_species"), "created_at": row.get("created_at")}
+    return {"case_id": row["id"], "status": row["status"], "crop_key": row["crop_key"], "yam_species": row.get("yam_species"),
+            "yam_taxon_concept_id": row.get("yam_taxon_concept_id"),
+            "yam_taxonomy": yam_taxonomy, "created_at": row.get("created_at")}
 
 
 @router.post("/{case_id}/images", status_code=201)
@@ -499,6 +506,7 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
             result = {
                 "case_id": case_id, "status": "needs_more_evidence",
                 "crop_key": case.get("crop_key"), "yam_species": case.get("yam_species"),
+                "yam_taxon_concept_id": case.get("yam_taxon_concept_id"),
                 "diagnostic_status": "provisional_triage",
                 "message": "Required diagnostic views are missing. No definitive conclusion was attempted.",
                 "required_views": missing_views, "available_views": distinct_views,
@@ -574,6 +582,7 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
             "case_id": case_id,
             "crop_key": case.get("crop_key"),
             "yam_species": case.get("yam_species"),
+            "yam_taxon_concept_id": case.get("yam_taxon_concept_id"),
             "status": status,
             "diagnostic_status": "provisional_triage",
             "message": ("Some submitted views did not yield usable observations. Retake: " + ", ".join(retake_views) + ". Other observations remain provisional and are not a diagnosis.") if retake_views else ("Per-view visual observations were aggregated into one evidence case. GAIA has not issued a diagnosis; case-level diagnostic adjudication remains disabled pending independent review and multi-view benchmark approval." if any_observations else "GAIA abstained: visual evidence extraction was unavailable. Retrieved records remain leads, not diagnoses; no scan was charged where the observation service returned no usable evidence."),
