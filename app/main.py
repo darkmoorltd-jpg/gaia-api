@@ -798,26 +798,47 @@ async def diagnose(
                 "discriminators": {"for_traits": [], "against_traits": []},
             }]
 
-        # L5 visual evidence extraction runs even while the evidence-release gate is
-        # closed. It reports observations only; it cannot diagnose, rank, or assign
-        # probabilities to unreviewed catalogue records.
+        # L5 image analysis is available for provisional farmer-facing assistance
+        # even when knowledge cards have not completed expert evidence review.
+        # The release gate controls whether GAIA may call a result validated,
+        # not whether the image can be analyzed. Crop identity conflicts still abstain.
         l5_analysis = None
-        if diagnostic_allowed:
+        if not crop_identity_conflict:
             try:
                 l5_analysis = run_l5_differential(
                     image_bytes=contents,
                     crop_key=effective_crop,
                     growth_stage=growth_stage,
-                    view_tag=view_tag,
+                    view_tag=view_tag or "upper_blade",
                     region_code=region_code,
                     candidates=candidates,
                     species_anchor=species_anchor,
                 )
                 if l5_analysis:
-                    print(f"[l5] best={l5_analysis.get('best_candidate_id')} delta={l5_analysis.get('confidence_delta', 0)}", flush=True)
+                    l5_analysis["mode"] = (
+                        "validated_differential" if diagnostic_allowed
+                        else "provisional_ai_differential_unreviewed_knowledge"
+                    )
+                    l5_analysis["diagnostic_claims_allowed"] = bool(diagnostic_allowed)
+                    l5_analysis["knowledge_review_warning"] = (
+                        None if diagnostic_allowed
+                        else "AI-generated provisional assessment using knowledge records that have not completed expert evidence review."
+                    )
+                    print(
+                        f"[l5] mode={l5_analysis['mode']} "
+                        f"best={l5_analysis.get('best_candidate_id')}",
+                        flush=True,
+                    )
             except Exception as e:
                 print(f"[l5] differential failed: {e}", flush=True)
         else:
+            l5_analysis = {
+                "mode": "abstain_crop_identity_conflict",
+                "diagnostic_claims_allowed": False,
+                "reason": "The image species anchor conflicts with the selected crop. Confirm the crop and upload again.",
+            }
+
+        if not l5_analysis or not l5_analysis.get("differential"):
             try:
                 visual = run_l5_visual_evidence(
                     image_bytes=contents,
@@ -826,7 +847,7 @@ async def diagnose(
                     view_tag=view_tag or "upper_blade",
                     region_code=region_code,
                     candidates=candidates,
-                )
+                ) if not crop_identity_conflict else None
                 missing_views = sorted({
                     required_view
                     for card in candidates
@@ -839,7 +860,8 @@ async def diagnose(
                     if (card.get("discriminators") or {}).get("lab_confirm")
                 })
                 l5_analysis = {
-                    "mode": "observation_only_no_diagnosis",
+                    **(l5_analysis or {}),
+                    "mode": "observation_only_no_diagnosis" if not crop_identity_conflict else "abstain_crop_identity_conflict",
                     "visual_evidence": visual,
                     "competing_explanations": [
                         {
@@ -857,7 +879,7 @@ async def diagnose(
                         or not (visual.get("observations") if isinstance(visual, dict) else [])
                         or all(item.get("insufficient", True) for item in visual.get("observations", []))
                     ),
-                    "diagnostic_claims_allowed": False,
+                    "diagnostic_claims_allowed": bool(diagnostic_allowed),
                 }
             except Exception as e:
                 print(f"[l5] visual evidence failed: {e}", flush=True)
@@ -872,10 +894,11 @@ async def diagnose(
                     "error": "visual_evidence_unavailable",
                 }
 
-        # Build predictions. Never convert heuristic retrieval into a diagnosis.
+        # L5 visual differential is the farmer-facing provisional answer.
+        # Retrieval scores are never presented as diagnostic confidence.
         predictions = []
-        if not diagnostic_allowed:
-            predictions = [{"label": "Provisional triage only", "confidence": 0.0}]
+        if crop_identity_conflict:
+            predictions = [{"label": "Crop identity mismatch — retake or confirm crop", "confidence": 0.0}]
         elif l5_analysis and l5_analysis.get("differential"):
             card_by_id = {c["card_id"]: c for c in candidates}
             for d in sorted(l5_analysis["differential"], key=lambda x: x.get("match_score", 0), reverse=True):
@@ -885,12 +908,10 @@ async def diagnose(
                     "confidence": float(d.get("match_score", 0)),
                 })
         elif candidates:
-            for c in candidates[:5]:
-                score_pct = round(float(c.get("score", 0)) * 60, 2)  # lower confidence — no L5
-                predictions.append({
-                    "label": c.get("common_name", c.get("card_id", "Unknown")),
-                    "confidence": score_pct,
-                })
+            predictions = [{
+                "label": c.get("common_name", c.get("card_id", "Possible condition")),
+                "confidence": 0.0,
+            } for c in candidates[:5]]
 
         if not predictions:
             predictions = [{"label": "Unknown", "confidence": 0}]
@@ -907,10 +928,15 @@ async def diagnose(
 
         # Recommendations from L5 reasoning (falls back to L4 card info)
         recommendations = None
-        if not diagnostic_allowed:
-            recommendations = "GAIA has not issued a confirmed diagnosis. The knowledge records returned for this crop are still unreviewed. Treat any candidate conditions as leads only; inspect the visual observations, capture the listed missing views, and seek the listed laboratory confirmation where indicated."
+        if crop_identity_conflict:
+            recommendations = "The detected plant identity conflicts with the selected crop. Confirm that this is maize and upload a clear image again."
         elif l5_analysis and l5_analysis.get("reasoning"):
-            recommendations = l5_analysis["reasoning"]
+            recommendations = l5_analysis["reasoning"] + (
+                "\\n\\nProvisional AI assessment: the knowledge cards used have not completed expert evidence review. Treat this as decision support, not a laboratory-confirmed diagnosis."
+                if not diagnostic_allowed else ""
+            )
+        elif not diagnostic_allowed:
+            recommendations = "GAIA could not produce a reliable visual differential from this image. Upload a close-up of the affected leaf, including both upper and lower surfaces. The knowledge records are still awaiting expert review."
         elif candidates:
             top_card = candidates[0]
             parts = []
@@ -943,8 +969,17 @@ async def diagnose(
             "scansRemaining": remaining,
             "recommendations": recommendations,
             "l4_candidate_pack": l4_pack,
-            "diagnostic_status": "diagnostic_allowed" if diagnostic_allowed else "provisional_triage",
-            "diagnostic_message": None if diagnostic_allowed else "No confirmed diagnosis: the evidence release gate is closed because one or more retrieved records are not validated.",
+            "diagnostic_status": (
+                "crop_identity_conflict" if crop_identity_conflict else
+                "diagnostic_allowed" if diagnostic_allowed else
+                "provisional_ai_analysis" if l5_analysis and l5_analysis.get("differential") else
+                "provisional_triage"
+            ),
+            "diagnostic_message": (
+                "Crop identity conflict: confirm the crop before relying on this result." if crop_identity_conflict else
+                None if diagnostic_allowed else
+                "Provisional AI assessment is enabled. Knowledge cards have not completed expert review; use the result as decision support and confirm uncertain cases with an agronomist or lab."
+            ),
             "diagnostic_release_gate": diagnostic_gate,
             "capture_quality": capture_quality,
             "recommended_capture_views": (
