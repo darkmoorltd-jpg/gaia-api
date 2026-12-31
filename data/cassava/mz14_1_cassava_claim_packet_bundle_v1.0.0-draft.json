@@ -1,0 +1,348 @@
+{
+  "schema_version": "1.0.0",
+  "crop_key": "cassava",
+  "scientific_name": "Manihot esculenta",
+  "packet_status": "draft_quarantine",
+  "diagnostic_eligibility": "not_eligible",
+  "release_policy": {
+    "independent_expert_review_required": true,
+    "local_occurrence_requires_evidence": true,
+    "visual_observation_is_not_lab_confirmation": true,
+    "no_disease_ranking_or_probability": true
+  },
+  "source_registry": [
+    {
+      "id": "IITA-CASSAVA-MANUAL",
+      "organization": "International Institute of Tropical Agriculture",
+      "title": "Cassava in Tropical Africa: A Reference Manual",
+      "url": "https://biblio.iita.org/documents/U90ManIitaCassavaNothomNodev.pdf-52ca5ad61b1fba9127fc406b6a6982a2.pdf",
+      "scope": "Cassava mosaic, bacterial blight and anthracnose symptom scoring; historical technical reference."
+    },
+    {
+      "id": "IITA-NIGERIA-GUIDE",
+      "organization": "IITA",
+      "title": "Growing Cassava Commercially in Nigeria: An Illustrated Guide",
+      "url": "https://www.iita.org/wp-content/uploads/2016/06/Growing_cassava_commercially_in_Nigeria_an_illustrated_guide.pdf",
+      "scope": "Nigeria-oriented overview of major cassava diseases."
+    },
+    {
+      "id": "IITA-STARTING-CASSAVA-FARM",
+      "organization": "IITA",
+      "title": "Starting a Cassava Farm — IPM Field Guide",
+      "url": "https://biblio.iita.org/documents/U00ManJamesStartingNothomDev.pdf-1ed1f0404f6982d815802e70f171ce4b.pdf",
+      "scope": "Cassava mosaic, bacterial blight, anthracnose and bud necrosis field symptoms."
+    },
+    {
+      "id": "IITA-ROOT-ROT-REVIEW",
+      "organization": "IITA / Phytopathology",
+      "title": "Cassava root rots: a complex and poorly understood disease group",
+      "url": "https://biblio.iita.org/documents/Bandyopadhyay%2C_Cassava_Fusarium_paper_in_Phytopathology.pdf-88fc6f38ce9c4d0124bf5d3b861f51e8.pdf",
+      "scope": "Root rot complexity, underground symptoms and limits of causal attribution."
+    },
+    {
+      "id": "NAERLS-CASSAVA",
+      "organization": "National Agricultural Extension and Research Liaison Services",
+      "title": "Disease and Management of Cassava",
+      "url": "https://kms.naerls.gov.ng/variety/viewdisease/140",
+      "scope": "Nigeria extension disease overview."
+    },
+    {
+      "id": "IITA-CASSAVA-EVALUATION",
+      "organization": "IITA",
+      "title": "Descriptors for Cassava Evaluation",
+      "url": "https://my.iita.org/accession2/descriptors.jspx;jsessionid=B8534D698BE4F68965B504CA1B31D507?id=42",
+      "scope": "Cassava mosaic and bacterial blight field scoring descriptors."
+    }
+  ],
+  "disease_claim_packets": [
+    {
+      "claim_id": "CASSAVA-DIS-001",
+      "name": "Cassava mosaic disease",
+      "category": "viral",
+      "visual_claim": "Mosaic chlorosis with leaflet distortion, narrowing or reduced leaf size may be observed; severity varies by cultivar and plant age.",
+      "views": [
+        "cassava_upper_leaf",
+        "cassava_lower_leaf",
+        "cassava_leaf_closeup",
+        "cassava_whole_plant"
+      ],
+      "differentials": [
+        "nutrient disorder",
+        "mite injury",
+        "herbicide injury"
+      ],
+      "sources": [
+        "IITA-CASSAVA-MANUAL",
+        "IITA-NIGERIA-GUIDE",
+        "IITA-CASSAVA-EVALUATION"
+      ],
+      "limitations": "Visual symptoms do not identify the virus species or confirm infection; use an appropriate validated assay where confirmation matters.",
+      "status": "draft_quarantine",
+      "evidence_status": "unreviewed",
+      "expert_review_required": true
+    },
+    {
+      "claim_id": "CASSAVA-DIS-002",
+      "name": "Cassava bacterial blight",
+      "category": "bacterial",
+      "visual_claim": "Angular, sometimes water-soaked leaf lesions may coalesce into blight; wilting, defoliation, stem/petiole gum exudation and shoot dieback may occur.",
+      "views": [
+        "cassava_lower_leaf",
+        "cassava_leaf_closeup",
+        "cassava_petiole_axil",
+        "cassava_green_stem_external",
+        "cassava_whole_plant"
+      ],
+      "differentials": [
+        "other leaf spots",
+        "anthracnose",
+        "water stress"
+      ],
+      "sources": [
+        "IITA-CASSAVA-MANUAL",
+        "IITA-NIGERIA-GUIDE",
+        "NAERLS-CASSAVA"
+      ],
+      "limitations": "Do not infer Xanthomonas species/pathovar from appearance alone; bacterial isolation or validated molecular testing may be required.",
+      "status": "draft_quarantine",
+      "evidence_status": "unreviewed",
+      "expert_review_required": true
+    },
+    {
+      "claim_id": "CASSAVA-DIS-003",
+      "name": "Cassava anthracnose disease",
+      "category": "fungal",
+      "visual_claim": "Canker-like lesions may occur on green or woody stems and around petiole attachment points; petiole distortion, wilting and defoliation may accompany severe damage.",
+      "views": [
+        "cassava_green_stem_external",
+        "cassava_woody_stem_canker",
+        "cassava_petiole_axil",
+        "cassava_whole_plant"
+      ],
+      "differentials": [
+        "mechanical injury",
+        "other stem cankers",
+        "insect damage"
+      ],
+      "sources": [
+        "IITA-CASSAVA-MANUAL",
+        "IITA-NIGERIA-GUIDE"
+      ],
+      "limitations": "Canker morphology is not species confirmation; isolate or use a validated assay for pathogen attribution.",
+      "status": "draft_quarantine",
+      "evidence_status": "unreviewed",
+      "expert_review_required": true
+    },
+    {
+      "claim_id": "CASSAVA-DIS-004",
+      "name": "Cassava root rot syndrome",
+      "category": "fungal",
+      "visual_claim": "Storage-root tissue breakdown, discoloration, softening or dry/corky decay may be visible after lifting and cutting roots; above-ground symptoms can be absent or nonspecific.",
+      "views": [
+        "cassava_storage_root_exterior",
+        "cassava_storage_root_cross_section",
+        "cassava_root_rot_closeup",
+        "cassava_root_system",
+        "cassava_whole_plant"
+      ],
+      "differentials": [
+        "post-harvest deterioration",
+        "mechanical damage",
+        "waterlogging or other root-zone stress"
+      ],
+      "sources": [
+        "IITA-ROOT-ROT-REVIEW",
+        "NAERLS-CASSAVA"
+      ],
+      "limitations": "Root rot is a syndrome with multiple possible causes. Do not name a causal organism from a photograph; collect representative tissue for laboratory investigation.",
+      "status": "draft_quarantine",
+      "evidence_status": "unreviewed",
+      "expert_review_required": true
+    },
+    {
+      "claim_id": "CASSAVA-DIS-005",
+      "name": "Cassava bud necrosis / planting-material bud damage",
+      "category": "fungal",
+      "visual_claim": "Necrotic or fungal-looking patches around axillary buds on stem cuttings may be associated with reduced bud viability.",
+      "views": [
+        "cassava_stem_cutting_buds",
+        "cassava_green_stem_external"
+      ],
+      "differentials": [
+        "desiccation",
+        "mechanical damage",
+        "insect injury"
+      ],
+      "sources": [
+        "IITA-STARTING-CASSAVA-FARM"
+      ],
+      "limitations": "A visual patch does not establish fungal identity or cutting viability; inspect multiple buds and assess sprouting under controlled conditions.",
+      "status": "draft_quarantine",
+      "evidence_status": "unreviewed",
+      "expert_review_required": true
+    }
+  ],
+  "nutrient_discovery_leads": [
+    {
+      "code": "N",
+      "name": "Nitrogen deficiency",
+      "visual_lead": "General chlorosis, often more visible on older foliage; nonspecific.",
+      "views": [
+        "cassava_lower_leaf",
+        "cassava_whole_plant"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "code": "P",
+      "name": "Phosphorus deficiency",
+      "visual_lead": "Reduced growth and possible foliage colour changes; nonspecific.",
+      "views": [
+        "cassava_whole_plant",
+        "cassava_root_system"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "code": "K",
+      "name": "Potassium deficiency",
+      "visual_lead": "Marginal chlorosis or necrosis may occur; nonspecific.",
+      "views": [
+        "cassava_lower_leaf",
+        "cassava_whole_plant"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "code": "S",
+      "name": "Sulfur deficiency",
+      "visual_lead": "General paling may affect newer growth; nonspecific.",
+      "views": [
+        "cassava_upper_leaf",
+        "cassava_lower_leaf"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "code": "Zn",
+      "name": "Zinc deficiency",
+      "visual_lead": "Small leaves, shortened internodes or chlorosis may occur; nonspecific.",
+      "views": [
+        "cassava_upper_leaf",
+        "cassava_leaf_closeup"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "code": "Fe",
+      "name": "Iron deficiency",
+      "visual_lead": "Interveinal chlorosis of young leaves may occur; nonspecific.",
+      "views": [
+        "cassava_upper_leaf",
+        "cassava_leaf_closeup"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "code": "Mg",
+      "name": "Magnesium deficiency",
+      "visual_lead": "Interveinal chlorosis may affect older leaves; nonspecific.",
+      "views": [
+        "cassava_lower_leaf",
+        "cassava_leaf_closeup"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "code": "Ca",
+      "name": "Calcium deficiency",
+      "visual_lead": "Growing points or young tissues may be affected; nonspecific.",
+      "views": [
+        "cassava_upper_leaf",
+        "cassava_whole_plant"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    }
+  ],
+  "abiotic_stress_leads": [
+    {
+      "code": "DROUGHT",
+      "name": "Water deficit",
+      "visual_lead": "Wilting, leaf drooping or reduced growth; distinguish from root disease and seasonal leaf shedding.",
+      "views": [
+        "cassava_whole_plant",
+        "cassava_upper_leaf",
+        "cassava_field_pattern"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "code": "WATERLOGGING",
+      "name": "Waterlogging / poor drainage",
+      "visual_lead": "Root-zone injury, yellowing or decline may occur; assess drainage and duration.",
+      "views": [
+        "cassava_whole_plant",
+        "cassava_root_system",
+        "cassava_field_pattern"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "code": "SALINITY",
+      "name": "Salinity stress",
+      "visual_lead": "Poor establishment, stunting or leaf-edge injury may occur; measure soil/water EC.",
+      "views": [
+        "cassava_whole_plant",
+        "cassava_leaf_closeup",
+        "cassava_field_pattern"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "code": "ACIDITY",
+      "name": "Soil acidity / chemical constraint",
+      "visual_lead": "Root restriction and nutrient/toxicity interactions may occur; require soil analysis.",
+      "views": [
+        "cassava_root_system",
+        "cassava_whole_plant"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "code": "COMPACTION",
+      "name": "Soil compaction",
+      "visual_lead": "Restricted or deformed root architecture may occur; requires physical soil assessment.",
+      "views": [
+        "cassava_root_system",
+        "cassava_field_pattern"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    }
+  ]
+}
