@@ -154,7 +154,7 @@ app.include_router(identity_document_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -300,7 +300,7 @@ async def health():
             "DEEPSEEK_API_KEY": bool(os.environ.get("DEEPSEEK_API_KEY")),
             "PLANTNET_API_KEY": bool(os.environ.get("PLANTNET_API_KEY")),
         },
-        "uaia_receipt_signing": signing_key_status(),
+        "diagnostic_case_engine": {\n            "enabled": diagnostic_engine_enabled,\n            "project_ref": project_ref,\n            "project_allowlisted": bool(project_ref and project_ref == diagnostic_allowed_ref),\n            "storage_configured": bool(supabase_url and os.environ.get("SUPABASE_SERVICE_KEY")),\n            "deepseek_configured": bool(os.environ.get("DEEPSEEK_API_KEY")),\n            "definitive_diagnosis_enabled": False,\n        },\n        "uaia_receipt_signing": signing_key_status(),
         "l5_stats": l5_stats(),
     }
 
