@@ -23,3 +23,23 @@ def test_texture_flags_bad_composition():
     arrays={"sand":np.array([70.,70.]),"silt":np.array([20.,20.]),"clay":np.array([10.,5.])}
     with pytest.raises(ValueError,match="texture closure"):
         validate_texture(arrays)
+
+def test_grouped_quantile_and_texture_qa():
+    from app.workers.soilid_raster_worker import validate_grouped_qa
+    layers = {
+        ("phh2o","0-5cm","Q05"): np.array([4.0,5.0]),
+        ("phh2o","0-5cm","Q50"): np.array([5.0,6.0]),
+        ("phh2o","0-5cm","Q95"): np.array([6.0,7.0]),
+        ("sand","0-5cm","Q50"): np.array([40.0]),
+        ("silt","0-5cm","Q50"): np.array([35.0]),
+        ("clay","0-5cm","Q50"): np.array([25.0]),
+    }
+    report = validate_grouped_qa(layers)
+    assert report["phh2o/0-5cm/quantiles"]["status"] == "passed"
+    assert report["texture/0-5cm"]["status"] == "passed"
+
+def test_grouped_qa_marks_incomplete_groups_partial():
+    from app.workers.soilid_raster_worker import validate_grouped_qa
+    report = validate_grouped_qa({("phh2o","0-5cm","Q50"): np.array([5.0])})
+    assert report["phh2o/0-5cm/quantiles"]["status"] == "partial"
+    assert report["texture/0-5cm"]["status"] == "partial"
