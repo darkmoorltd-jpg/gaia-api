@@ -17,7 +17,7 @@ from app.routers.yam_morphology import router as yam_morphology_router
 
 from app.services.auth import verify_supabase_token
 from app.services.scan_service import deduct_scan
-from app.services.deepseek_vision import run_l5_differential, l5_stats
+from app.services.deepseek_vision import run_l5_differential, run_l5_visual_evidence, l5_stats
 from app.services.l4_graphrag import build_candidate_pack
 from app.schemas.diagnosis import DiagnosisResponse, PredictionItem
 from app.services.model_provenance import model_provenance
@@ -733,8 +733,9 @@ async def diagnose(
                 "discriminators": {"for_traits": [], "against_traits": []},
             }]
 
-        # L5: DeepSeek Vision differential is disabled unless L4's release gate allows claims.
-        # Unreviewed legacy records may be surfaced only as unverified candidates.
+        # L5 visual evidence extraction runs even while the evidence-release gate is
+        # closed. It reports observations only; it cannot diagnose, rank, or assign
+        # probabilities to unreviewed catalogue records.
         l5_analysis = None
         if diagnostic_allowed:
             try:
@@ -750,7 +751,61 @@ async def diagnose(
                 if l5_analysis:
                     print(f"[l5] best={l5_analysis.get('best_candidate_id')} delta={l5_analysis.get('confidence_delta', 0)}", flush=True)
             except Exception as e:
-                print(f"[l5] failed: {e}", flush=True)
+                print(f"[l5] differential failed: {e}", flush=True)
+        else:
+            try:
+                visual = run_l5_visual_evidence(
+                    image_bytes=contents,
+                    crop_key=effective_crop,
+                    growth_stage=growth_stage,
+                    view_tag=view_tag or "upper_blade",
+                    region_code=region_code,
+                    candidates=candidates,
+                )
+                missing_views = sorted({
+                    required_view
+                    for card in candidates
+                    for required_view in (card.get("required_views") or [])
+                    if required_view != (view_tag or "upper_blade")
+                })
+                follow_up_tests = sorted({
+                    str((card.get("discriminators") or {}).get("lab_confirm"))
+                    for card in candidates
+                    if (card.get("discriminators") or {}).get("lab_confirm")
+                })
+                l5_analysis = {
+                    "mode": "observation_only_no_diagnosis",
+                    "visual_evidence": visual,
+                    "competing_explanations": [
+                        {
+                            "card_id": card.get("card_id"),
+                            "name": card.get("common_name"),
+                            "category": card.get("category"),
+                            "evidence_status": card.get("evidence_status") or "unreviewed",
+                        }
+                        for card in candidates
+                    ],
+                    "missing_views": missing_views,
+                    "follow_up_tests": follow_up_tests,
+                    "insufficient_evidence": (
+                        visual is None
+                        or not (visual.get("observations") if isinstance(visual, dict) else [])
+                        or all(item.get("insufficient", True) for item in visual.get("observations", []))
+                    ),
+                    "diagnostic_claims_allowed": False,
+                }
+            except Exception as e:
+                print(f"[l5] visual evidence failed: {e}", flush=True)
+                l5_analysis = {
+                    "mode": "observation_only_no_diagnosis",
+                    "visual_evidence": None,
+                    "competing_explanations": [],
+                    "missing_views": [],
+                    "follow_up_tests": [],
+                    "insufficient_evidence": True,
+                    "diagnostic_claims_allowed": False,
+                    "error": "visual_evidence_unavailable",
+                }
 
         # Build predictions. Never convert heuristic retrieval into a diagnosis.
         predictions = []
@@ -788,7 +843,7 @@ async def diagnose(
         # Recommendations from L5 reasoning (falls back to L4 card info)
         recommendations = None
         if not diagnostic_allowed:
-            recommendations = "GAIA has not issued a confirmed diagnosis. The knowledge records returned for this crop are still unreviewed. Treat any candidate conditions as leads only; capture the required additional views and seek laboratory confirmation where indicated."
+            recommendations = "GAIA has not issued a confirmed diagnosis. The knowledge records returned for this crop are still unreviewed. Treat any candidate conditions as leads only; inspect the visual observations, capture the listed missing views, and seek the listed laboratory confirmation where indicated."
         elif l5_analysis and l5_analysis.get("reasoning"):
             recommendations = l5_analysis["reasoning"]
         elif candidates:

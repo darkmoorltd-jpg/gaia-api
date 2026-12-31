@@ -97,7 +97,13 @@ def reason_about_farm(payload: ReasonRequest, authorization: str | None = Header
             raise HTTPException(404, "plot_not_found_or_access_denied")
         plot = plots[0]
 
-    farmer_user_id = agent_link.get("farmer_user_id") if agent_link else user_id\n    crop_records = db_get("farmer_crops", {\n        "select": "crop,planting_date,expected_yield,season",\n        "user_id": f"eq.{farmer_user_id}", "order": "planting_date.desc", "limit": "20",\n    })\n\n    weather_rows = db_get("farm_weather_cache", {
+    farmer_user_id = agent_link.get("farmer_user_id") if agent_link else user_id
+    crop_records = db_get("farmer_crops", {
+        "select": "crop,planting_date,expected_yield,season",
+        "user_id": f"eq.{farmer_user_id}", "order": "planting_date.desc", "limit": "20",
+    })
+
+    weather_rows = db_get("farm_weather_cache", {
         "select": "current_weather,daily_forecast,fetched_at,fetch_source",
         "farm_id": f"eq.{payload.farm_id}", "limit": "1",
     })
