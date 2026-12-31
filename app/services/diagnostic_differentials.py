@@ -200,6 +200,55 @@ def maize_discovery_leads_for_view(crop_key: str, view_tag: str) -> list[dict]:
     ]
 
 
+
+RICE_NUTRIENT_VIEWS={"N":["rice_lower_leaf","rice_whole_plant"],"P":["rice_whole_plant","rice_lower_leaf"],"K":["rice_lower_leaf"],"S":["rice_upper_leaf","rice_whole_plant"],"Zn":["rice_upper_leaf","rice_whole_plant"],"Fe":["rice_upper_leaf","rice_whole_plant"],"Mg":["rice_lower_leaf"],"Ca":["rice_upper_leaf","rice_root_washed"]}
+RICE_ABIOTIC_VIEWS={"DROUGHT":["rice_whole_plant","rice_lower_leaf"],"WATERLOGGING":["rice_whole_plant","rice_root_washed"],"SALINITY":["rice_whole_plant","rice_lower_leaf"],"ACIDITY":["rice_whole_plant","rice_root_washed"],"IRON_TOXICITY":["rice_lower_leaf","rice_whole_plant"],"HERBICIDE":["rice_upper_leaf","rice_whole_plant"],"HEAT":["rice_panicle_full","rice_panicle_closeup"],"COLD":["rice_whole_plant","rice_panicle_full"]}
+RICE_DISEASE_VIEWS={
+"rice_upper_leaf":["RICE-DIS-001","RICE-DIS-002","RICE-DIS-003","RICE-DIS-005","RICE-DIS-006","RICE-DIS-007","RICE-DIS-013"],
+"rice_lower_leaf":["RICE-DIS-001","RICE-DIS-002","RICE-DIS-003","RICE-DIS-005","RICE-DIS-006","RICE-DIS-007","RICE-DIS-013"],
+"rice_leaf_upper_surface":["RICE-DIS-001","RICE-DIS-005","RICE-DIS-013"],"rice_leaf_underside":["RICE-DIS-001","RICE-DIS-003","RICE-DIS-005","RICE-DIS-013"],
+"rice_leaf_transmitted_light":["RICE-DIS-003"],"rice_lower_sheath_waterline":["RICE-DIS-004","RICE-DIS-010"],
+"rice_flag_leaf_sheath":["RICE-DIS-008"],"rice_split_stem":["RICE-DIS-010"],
+"rice_panicle_full":["RICE-DIS-001","RICE-DIS-006","RICE-DIS-007","RICE-DIS-009","RICE-DIS-012"],
+"rice_panicle_closeup":["RICE-DIS-001","RICE-DIS-009","RICE-DIS-012"],"rice_grain_closeup":["RICE-DIS-005","RICE-DIS-009","RICE-DIS-012"],
+"rice_whole_plant":["RICE-DIS-001","RICE-DIS-002","RICE-DIS-004","RICE-DIS-006","RICE-DIS-007","RICE-DIS-011"]}
+def _rice_bundle():
+    import json
+    from pathlib import Path
+    p=Path(__file__).resolve().parents[2]/"data"/"rice"/"mz13_1_rice_claim_packet_bundle_v1.0.0-draft.json"
+    try: return json.loads(p.read_text(encoding="utf-8"))
+    except (OSError,ValueError): return {}
+def rice_discovery_leads_for_view(view_tag):
+    bundle=_rice_bundle(); leads=[]; wanted=set(RICE_DISEASE_VIEWS.get(view_tag,[]))
+    for claim in bundle.get("disease_claim_packets",[]):
+        if claim.get("claim_id") not in wanted: continue
+        e=claim.get("etiology","")
+        cat="viral" if e in {"viral","viral_complex"} else ("bacterial" if e in {"bacterial","bacterial_complex"} else "fungal")
+        leads.append({"card_id":"rice:"+claim["claim_id"].lower(),"common_name":claim.get("name"),"label":claim.get("name"),"category":cat,
+          "evidence_status":"unreviewed","discovery_status":"draft_quarantined_claim_packet","visual_assessment_allowed":True,
+          "discriminators":{"for_traits":[claim.get("bounded_visual_claim","")],"against_traits":claim.get("differential_leads","").split("; ")},
+          "source_refs":claim.get("source_refs",[]),"source_limitations":claim.get("limitations"),"required_views":[view_tag],"quarantine_flag":True})
+    for lead in bundle.get("nutrient_discovery_leads",[]):
+        views=RICE_NUTRIENT_VIEWS.get(lead.get("nutrient_code"),[])
+        if view_tag in views:
+            leads.append({"card_id":"rice:nutrient_def_"+lead["nutrient_code"].lower(),"common_name":"Possible "+lead.get("name","nutrient deficiency").lower(),
+              "category":"nutrient_def","evidence_status":"draft","discovery_status":"not_seeded_not_expert_reviewed","visual_assessment_allowed":True,
+              "discriminators":{"for_traits":[lead.get("draft_visual_lead","")],"against_traits":["A discrete pathogen-like lesion or laboratory-confirmed infectious cause."]},
+              "source_refs":[],"source_limitations":"Unreviewed discovery lead; visual signs cannot establish nutrient status. Soil/tissue analysis required.","required_views":views})
+    for lead in bundle.get("abiotic_stress_leads",[]):
+        views=RICE_ABIOTIC_VIEWS.get(lead.get("stress_code"),[])
+        if view_tag in views:
+            leads.append({"card_id":"rice:abiotic_"+lead["stress_code"].lower(),"common_name":"Possible "+lead.get("name","abiotic stress").lower(),
+              "category":"abiotic","evidence_status":"draft","discovery_status":"not_seeded_not_expert_reviewed","visual_assessment_allowed":True,
+              "discriminators":{"for_traits":[lead.get("draft_visual_lead","")],"against_traits":["A competing infectious cause or contradictory field measurements."]},
+              "source_refs":[],"source_limitations":"Unreviewed discovery lead; confirm with field history and soil/water/tissue measurements.","required_views":views})
+    return leads
+def crop_discovery_leads_for_view(crop_key,view_tag):
+    crop=(crop_key or "").lower()
+    if crop=="maize": return maize_discovery_leads_for_view(crop,view_tag)
+    if crop=="rice": return rice_discovery_leads_for_view(view_tag)
+    return []
+
 def _present(context: dict, key: str) -> bool:
     value = context.get(key)
     if value is None:
@@ -224,6 +273,12 @@ def build_structured_differentials(candidates: list[dict], field_context: dict |
                     "discriminators": lead.get("discriminators") or {}, "discovery_status": "not_seeded_not_expert_reviewed",
                     "visual_assessment_allowed": True,
                 })
+    elif (crop_key or "").lower() == "rice":
+        for view in ["rice_whole_plant","rice_upper_leaf","rice_lower_leaf","rice_root_washed","rice_panicle_full","rice_lower_sheath_waterline"]:
+            for lead in rice_discovery_leads_for_view(view):
+                if lead["card_id"] not in existing_ids:
+                    candidate_rows.append(lead)
+                    existing_ids.add(lead["card_id"])
     groups: dict[str, list] = {
         "infectious_disease": [], "nutrient_deficiency": [], "abiotic_stress": [], "biotic_other": []
     }
