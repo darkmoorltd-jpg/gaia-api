@@ -5,16 +5,16 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 CAPTURE_QUALITY_REQUIREMENTS = {
-    "ear_husk_intact": {"organ": "ear", "min_pixels": 400, "min_sharpness": 35},
-    "ear_husk_opened": {"organ": "ear", "min_pixels": 400, "min_sharpness": 40},
-    "ear_kernel_closeup": {"organ": "ear", "min_pixels": 400, "min_sharpness": 45},
-    "ear_base": {"organ": "ear", "min_pixels": 350, "min_sharpness": 35},
-    "ear_tip": {"organ": "ear", "min_pixels": 350, "min_sharpness": 40},
+    "ear_husk_intact": {"organ": "ear", "min_pixels": 400, "min_sharpness": 35, "max_glare_ratio": 0.12},
+    "ear_husk_opened": {"organ": "ear", "min_pixels": 400, "min_sharpness": 40, "max_glare_ratio": 0.10},
+    "ear_kernel_closeup": {"organ": "ear", "min_pixels": 400, "min_sharpness": 45, "max_glare_ratio": 0.08},
+    "ear_base": {"organ": "ear", "min_pixels": 350, "min_sharpness": 35, "max_glare_ratio": 0.12},
+    "ear_tip": {"organ": "ear", "min_pixels": 350, "min_sharpness": 40, "max_glare_ratio": 0.10},
     "tassel_full": {"organ": "tassel", "min_pixels": 400, "min_sharpness": 35},
-    "tassel_closeup": {"organ": "tassel", "min_pixels": 400, "min_sharpness": 45},
+    "tassel_closeup": {"organ": "tassel", "min_pixels": 400, "min_sharpness": 45, "max_glare_ratio": 0.08},
     "upper_blade": {"organ": "leaf", "min_pixels": 350, "min_sharpness": 35},
     "underside_shade": {"organ": "leaf", "min_pixels": 350, "min_sharpness": 40},
-    "whole_plant": {"organ": "whole_plant", "min_pixels": 400, "min_sharpness": 25},
+    "whole_plant": {"organ": "whole_plant", "min_pixels": 400, "min_sharpness": 25, "max_glare_ratio": 0.15},
     "lower_stalk_external": {"organ": "stalk", "min_pixels": 350, "min_sharpness": 35},
     "stalk_split": {"organ": "stalk", "min_pixels": 400, "min_sharpness": 45},
     "root_crown": {"organ": "root", "min_pixels": 350, "min_sharpness": 35},
@@ -31,6 +31,9 @@ def compute_quality(img: Image.Image, view_tag: Optional[str] = None) -> dict:
     sharpness = float(edge_arr.var())
     mean = float(arr.mean())
     std = float(arr.std())
+    rgb = np.asarray(work.convert("RGB"), dtype=np.uint8)
+    channel_spread = rgb.max(axis=2).astype(np.int16) - rgb.min(axis=2).astype(np.int16)
+    glare_ratio = float(np.mean((rgb.min(axis=2) >= 245) & (channel_spread <= 18)))
     width, height = img.size
     selected_view = view_tag or "upper_blade"
     profile = CAPTURE_QUALITY_REQUIREMENTS.get(selected_view, CAPTURE_QUALITY_REQUIREMENTS["upper_blade"])
@@ -45,10 +48,13 @@ def compute_quality(img: Image.Image, view_tag: Optional[str] = None) -> dict:
         issues.append(f"Image resolution too low for {profile['organ']} view ({width}x{height}; minimum short edge {profile['min_pixels']}px)")
     if std < 12:
         issues.append("Image has very low visual contrast; move the subject against a contrasting background")
+    if glare_ratio > profile.get("max_glare_ratio", 0.12):
+        issues.append(f"Excessive glare or clipped highlights ({glare_ratio:.1%}; maximum {profile.get('max_glare_ratio', 0.12):.0%})")
     return {
         "ok": not issues, "view_tag": selected_view, "organ": profile["organ"],
         "requirements": profile, "sharpness": round(sharpness, 1),
         "exposure_mean": round(mean, 1), "exposure_std": round(std, 1),
+        "glare_ratio": round(glare_ratio, 4), "quality_matrix_version": "mz12.3-v1",
         "width": width, "height": height, "issues": issues,
         "reason": issues[0] if issues else None,
         "limitations": ["Quality metrics assess focus, exposure, contrast and resolution only; they do not verify that the selected plant organ is actually present."],
