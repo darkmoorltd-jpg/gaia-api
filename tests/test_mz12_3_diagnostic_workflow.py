@@ -19,7 +19,7 @@ class MZ123HttpCaseFlowTests(unittest.TestCase):
         client = TestClient(app)
         user_id = "11111111-1111-4111-8111-111111111111"
         case_id = "22222222-2222-4222-8222-222222222222"
-        case_row = {"id": case_id, "owner_user_id": user_id, "crop_key": "maize", "growth_stage": "V4_V8", "region_code": "NG", "field_context": {}, "status": "open"}
+        case_row = {"id": case_id, "owner_user_id": user_id, "crop_key": "maize", "growth_stage": "V4_V8", "region_code": "NG", "field_context": {}, "status": "open", "created_at": "2026-12-31T00:00:00Z"}
         stored_rows = []
         object_store = {}
 
@@ -180,7 +180,7 @@ class MZ123StructuredDifferentialTests(unittest.TestCase):
         ]
         result = build_structured_differentials(candidates, {"field_pattern": "patchy"}, "maize")
         self.assertEqual(len(result["domains"]["nutrient_deficiency"]), 8)
-        self.assertEqual(len(result["domains"]["abiotic_stress"]), 6)
+        self.assertEqual(len(result["domains"]["abiotic_stress"]), 7)\n        self.assertEqual(sum(item["discovery_status"] == "not_seeded_not_expert_reviewed" for item in result["domains"]["abiotic_stress"]), 6)
         self.assertIn("soil_test", result["domains"]["nutrient_deficiency"][0]["missing_context"])
         self.assertTrue(result["laboratory_escalations"])
         discovery_lead = next(item for item in result["domains"]["nutrient_deficiency"] if item["discovery_status"] == "not_seeded_not_expert_reviewed")
@@ -205,7 +205,7 @@ class MZ123CaseAnalysisIntegrationTests(unittest.TestCase):
             {"card_id": "maize:nutrient_def_nitrogen", "common_name": "Nitrogen deficiency", "category": "nutrient_def", "evidence_status": "unreviewed", "source_refs": ["SRC-N"]},
             {"card_id": "maize:drought", "common_name": "Drought stress", "category": "abiotic", "evidence_status": "unreviewed", "source_refs": ["SRC-D"]},
         ]
-        case = {"id": "case-1", "owner_user_id": "user-1", "crop_key": "maize", "growth_stage": "V4_V8", "region_code": "NG", "field_context": {"field_pattern": "patchy", "weather_history": "dry spell"}}
+        case = {"id": "case-1", "owner_user_id": "user-1", "crop_key": "maize", "growth_stage": "V4_V8", "region_code": "NG", "status": "open", "field_context": {"field_pattern": "patchy", "weather_history": "dry spell"}}
         pack = {"candidates": candidates, "candidate_count": 3, "diagnostic_release_gate": {"diagnostic_claims_allowed": False}}
         observation = {"observations": [
             {"card_id": "maize:gls", "evidence_for": ["elongated lesions"], "evidence_against": [], "insufficient": False},
@@ -230,7 +230,7 @@ class MZ123CaseAnalysisIntegrationTests(unittest.TestCase):
         self.assertEqual(vision.call_count, 5)
         self.assertEqual(len(result["visual_evidence"]), 3)
         self.assertEqual(len(result["structured_differentials"]["domains"]["nutrient_deficiency"]), 8)
-        self.assertEqual(len(result["structured_differentials"]["domains"]["abiotic_stress"]), 6)
+        self.assertEqual(len(result["structured_differentials"]["domains"]["abiotic_stress"]), 7)
         self.assertFalse(result["release_gate"]["diagnostic_claims_allowed"])
 
 
