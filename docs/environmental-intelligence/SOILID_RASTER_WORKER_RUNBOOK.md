@@ -16,7 +16,7 @@ The worker is an explicit operator-run job, not an API endpoint. It reads a revi
 python -m app.workers.soilid_raster_worker --manifest path/to/soilid-nigeria.json
 ```
 
-The initial example is deliberately one layer only. Expand in controlled batches after checking storage capacity and the source release.
+The current Nigeria smoke manifest contains six layers: pH Q0.05/Q0.5/Q0.95 at 0–5 cm, plus median sand/silt/clay at 0–5 cm. This is a controlled grouped-QA smoke batch, not a full SoilGrids ingestion. Expand in controlled batches after checking storage capacity and the pinned source release.
 
 ## QA boundaries
 
