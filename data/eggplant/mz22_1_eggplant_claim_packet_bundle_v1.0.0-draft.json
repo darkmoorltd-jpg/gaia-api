@@ -1,0 +1,390 @@
+{
+  "milestone": "MZ-22.1",
+  "crop": "eggplant",
+  "scientific_name": "Solanum melongena",
+  "taxonomic_scope": [
+    "Solanum melongena (farmer-declared crop identity)"
+  ],
+  "version": "1.0.0",
+  "status": "draft_unreviewed_discovery_leads_not_diagnostic_authority",
+  "identity_policy": "Crop identity is farmer-declared metadata. Images do not confirm species, cultivar or variety.",
+  "source_limitations": "International extension and research sources are discovery references, not proof of prevalence or diagnostic performance in Nigeria. Local plant-pathology, entomology and agronomy review is mandatory.",
+  "disease_claim_packets": [
+    {
+      "claim_id": "EGG-DIS-001",
+      "name": "Bacterial wilt syndrome",
+      "category": "bacterial_complex",
+      "visual_claim": "Progressive or sudden wilt, sometimes with foliage remaining green; inspect lower stem and vascular tissue. Do not infer Ralstonia species from appearance.",
+      "differentials": "Verticillium wilt, Fusarium wilt, Phytophthora root rot, drought, root injury.",
+      "views": [
+        "eggplant_whole_plant",
+        "eggplant_stem_base_external",
+        "eggplant_stem_cross_section",
+        "eggplant_root_washed"
+      ],
+      "sources": [
+        "UF_IFAS_EGGPLANT_DISEASE_GUIDE",
+        "UCANR_EGGPLANT_IPM",
+        "KSU_PEPPER_EGGPLANT_DISEASE_GUIDE",
+        "KERALA_CAU_BRINJAL_GUIDE"
+      ],
+      "limitations": "Draft discovery lead only. Visual similarity does not establish causal organism, species or diagnosis. Laboratory or qualified field confirmation is required where identity changes management."
+    },
+    {
+      "claim_id": "EGG-DIS-002",
+      "name": "Phomopsis blight and fruit rot-like lesion complex",
+      "category": "fungal_complex",
+      "visual_claim": "Circular to irregular leaf or stem lesions and sunken fruit lesions may occur; lesion margins and fruit tissue need close inspection.",
+      "differentials": "Anthracnose, Alternaria, bacterial soft rot, sunscald, mechanical injury.",
+      "views": [
+        "eggplant_leaf_lesion_closeup",
+        "eggplant_stem_base_external",
+        "eggplant_fruit_lesion_closeup",
+        "eggplant_fruit_cross_section"
+      ],
+      "sources": [
+        "UF_IFAS_EGGPLANT_DISEASE_GUIDE",
+        "UCANR_EGGPLANT_IPM",
+        "KSU_PEPPER_EGGPLANT_DISEASE_GUIDE",
+        "KERALA_CAU_BRINJAL_GUIDE"
+      ],
+      "limitations": "Draft discovery lead only. Visual similarity does not establish causal organism, species or diagnosis. Laboratory or qualified field confirmation is required where identity changes management."
+    },
+    {
+      "claim_id": "EGG-DIS-003",
+      "name": "Phytophthora blight / root, crown and fruit rot syndrome",
+      "category": "oomycete",
+      "visual_claim": "Water-soaked lesions, crown or root decay, rapid wilt, collapse or soft fruit rot may be seen in wet conditions.",
+      "differentials": "Pythium, bacterial wilt, other root rots, waterlogging and fruit secondary decay.",
+      "views": [
+        "eggplant_whole_plant",
+        "eggplant_stem_base_external",
+        "eggplant_root_washed",
+        "eggplant_fruit_lesion_closeup",
+        "eggplant_field_pattern"
+      ],
+      "sources": [
+        "UF_IFAS_EGGPLANT_DISEASE_GUIDE",
+        "UCANR_EGGPLANT_IPM",
+        "KSU_PEPPER_EGGPLANT_DISEASE_GUIDE",
+        "KERALA_CAU_BRINJAL_GUIDE"
+      ],
+      "limitations": "Draft discovery lead only. Visual similarity does not establish causal organism, species or diagnosis. Laboratory or qualified field confirmation is required where identity changes management."
+    },
+    {
+      "claim_id": "EGG-DIS-004",
+      "name": "Verticillium-like wilt syndrome",
+      "category": "fungal_complex",
+      "visual_claim": "Stunting, lower-leaf yellowing, vascular discoloration and progressive wilt may be observed.",
+      "differentials": "Bacterial wilt, Fusarium wilt, nutrient disorders, drought and root damage.",
+      "views": [
+        "eggplant_whole_plant",
+        "eggplant_lower_leaf",
+        "eggplant_stem_cross_section",
+        "eggplant_root_washed"
+      ],
+      "sources": [
+        "UF_IFAS_EGGPLANT_DISEASE_GUIDE",
+        "UCANR_EGGPLANT_IPM",
+        "KSU_PEPPER_EGGPLANT_DISEASE_GUIDE",
+        "KERALA_CAU_BRINJAL_GUIDE"
+      ],
+      "limitations": "Draft discovery lead only. Visual similarity does not establish causal organism, species or diagnosis. Laboratory or qualified field confirmation is required where identity changes management."
+    },
+    {
+      "claim_id": "EGG-DIS-005",
+      "name": "Anthracnose-like fruit rot complex",
+      "category": "fungal_complex",
+      "visual_claim": "Sunken fruit lesions may expand and develop dark or salmon-toned sporulation under humid conditions.",
+      "differentials": "Phomopsis fruit rot, Phytophthora, bacterial soft rot, sunscald and physical injury.",
+      "views": [
+        "eggplant_fruit_cluster",
+        "eggplant_ripe_fruit",
+        "eggplant_fruit_lesion_closeup",
+        "eggplant_fruit_cross_section"
+      ],
+      "sources": [
+        "UF_IFAS_EGGPLANT_DISEASE_GUIDE",
+        "UCANR_EGGPLANT_IPM",
+        "KSU_PEPPER_EGGPLANT_DISEASE_GUIDE",
+        "KERALA_CAU_BRINJAL_GUIDE"
+      ],
+      "limitations": "Draft discovery lead only. Visual similarity does not establish causal organism, species or diagnosis. Laboratory or qualified field confirmation is required where identity changes management."
+    },
+    {
+      "claim_id": "EGG-DIS-006",
+      "name": "Cercospora-like leaf spot complex",
+      "category": "fungal_complex",
+      "visual_claim": "Discrete tan to brown leaf spots, sometimes with darker margins, may coalesce and cause leaf loss.",
+      "differentials": "Phomopsis, Alternaria, bacterial leaf spot, spray injury and nutrient stress.",
+      "views": [
+        "eggplant_upper_leaf",
+        "eggplant_lower_leaf",
+        "eggplant_leaf_underside",
+        "eggplant_leaf_lesion_closeup"
+      ],
+      "sources": [
+        "UF_IFAS_EGGPLANT_DISEASE_GUIDE",
+        "UCANR_EGGPLANT_IPM",
+        "KSU_PEPPER_EGGPLANT_DISEASE_GUIDE",
+        "KERALA_CAU_BRINJAL_GUIDE"
+      ],
+      "limitations": "Draft discovery lead only. Visual similarity does not establish causal organism, species or diagnosis. Laboratory or qualified field confirmation is required where identity changes management."
+    },
+    {
+      "claim_id": "EGG-DIS-007",
+      "name": "Seedling damping-off syndrome",
+      "category": "mixed_soilborne_complex",
+      "visual_claim": "Seedlings may fail to emerge, collapse at the soil line or show water-soaked stem constriction and root decay.",
+      "differentials": "Poor emergence, waterlogging, salt injury, insect cutting and transplant damage.",
+      "views": [
+        "eggplant_seedling",
+        "eggplant_stem_base_external",
+        "eggplant_root_washed",
+        "eggplant_transplant_plug"
+      ],
+      "sources": [
+        "UF_IFAS_EGGPLANT_DISEASE_GUIDE",
+        "UCANR_EGGPLANT_IPM",
+        "KSU_PEPPER_EGGPLANT_DISEASE_GUIDE",
+        "KERALA_CAU_BRINJAL_GUIDE"
+      ],
+      "limitations": "Draft discovery lead only. Visual similarity does not establish causal organism, species or diagnosis. Laboratory or qualified field confirmation is required where identity changes management."
+    },
+    {
+      "claim_id": "EGG-DIS-008",
+      "name": "Powdery mildew-like foliar symptom complex",
+      "category": "fungal_complex",
+      "visual_claim": "Pale patches or superficial powdery growth may occur on leaf surfaces; confirm signs and distribution.",
+      "differentials": "Downy mildew-like disorders, dust residues, spray deposits, mites and abiotic chlorosis.",
+      "views": [
+        "eggplant_upper_leaf",
+        "eggplant_lower_leaf",
+        "eggplant_leaf_underside",
+        "eggplant_leaf_lesion_closeup"
+      ],
+      "sources": [
+        "UF_IFAS_EGGPLANT_DISEASE_GUIDE",
+        "UCANR_EGGPLANT_IPM",
+        "KSU_PEPPER_EGGPLANT_DISEASE_GUIDE",
+        "KERALA_CAU_BRINJAL_GUIDE"
+      ],
+      "limitations": "Draft discovery lead only. Visual similarity does not establish causal organism, species or diagnosis. Laboratory or qualified field confirmation is required where identity changes management."
+    }
+  ],
+  "nutrient_discovery_leads": [
+    {
+      "code": "nitrogen",
+      "name": "nitrogen deficiency",
+      "views": [
+        "eggplant_lower_leaf",
+        "eggplant_upper_leaf",
+        "eggplant_whole_plant"
+      ],
+      "visual_lead": "Possible nutrient-related symptom pattern only. Leaf age, symptom distribution, crop stage, soil pH, root health and water conditions are essential context. Confirm with representative soil and tissue analysis before any nutrient conclusion."
+    },
+    {
+      "code": "phosphorus",
+      "name": "phosphorus deficiency",
+      "views": [
+        "eggplant_lower_leaf",
+        "eggplant_upper_leaf",
+        "eggplant_whole_plant"
+      ],
+      "visual_lead": "Possible nutrient-related symptom pattern only. Leaf age, symptom distribution, crop stage, soil pH, root health and water conditions are essential context. Confirm with representative soil and tissue analysis before any nutrient conclusion."
+    },
+    {
+      "code": "potassium",
+      "name": "potassium deficiency",
+      "views": [
+        "eggplant_lower_leaf",
+        "eggplant_upper_leaf",
+        "eggplant_whole_plant"
+      ],
+      "visual_lead": "Possible nutrient-related symptom pattern only. Leaf age, symptom distribution, crop stage, soil pH, root health and water conditions are essential context. Confirm with representative soil and tissue analysis before any nutrient conclusion."
+    },
+    {
+      "code": "calcium",
+      "name": "calcium deficiency",
+      "views": [
+        "eggplant_lower_leaf",
+        "eggplant_upper_leaf",
+        "eggplant_whole_plant"
+      ],
+      "visual_lead": "Possible nutrient-related symptom pattern only. Leaf age, symptom distribution, crop stage, soil pH, root health and water conditions are essential context. Confirm with representative soil and tissue analysis before any nutrient conclusion."
+    },
+    {
+      "code": "magnesium",
+      "name": "magnesium deficiency",
+      "views": [
+        "eggplant_lower_leaf",
+        "eggplant_upper_leaf",
+        "eggplant_whole_plant"
+      ],
+      "visual_lead": "Possible nutrient-related symptom pattern only. Leaf age, symptom distribution, crop stage, soil pH, root health and water conditions are essential context. Confirm with representative soil and tissue analysis before any nutrient conclusion."
+    },
+    {
+      "code": "iron",
+      "name": "iron deficiency",
+      "views": [
+        "eggplant_lower_leaf",
+        "eggplant_upper_leaf",
+        "eggplant_whole_plant"
+      ],
+      "visual_lead": "Possible nutrient-related symptom pattern only. Leaf age, symptom distribution, crop stage, soil pH, root health and water conditions are essential context. Confirm with representative soil and tissue analysis before any nutrient conclusion."
+    },
+    {
+      "code": "boron",
+      "name": "boron deficiency",
+      "views": [
+        "eggplant_lower_leaf",
+        "eggplant_upper_leaf",
+        "eggplant_whole_plant"
+      ],
+      "visual_lead": "Possible nutrient-related symptom pattern only. Leaf age, symptom distribution, crop stage, soil pH, root health and water conditions are essential context. Confirm with representative soil and tissue analysis before any nutrient conclusion."
+    },
+    {
+      "code": "zinc",
+      "name": "zinc deficiency",
+      "views": [
+        "eggplant_lower_leaf",
+        "eggplant_upper_leaf",
+        "eggplant_whole_plant"
+      ],
+      "visual_lead": "Possible nutrient-related symptom pattern only. Leaf age, symptom distribution, crop stage, soil pH, root health and water conditions are essential context. Confirm with representative soil and tissue analysis before any nutrient conclusion."
+    }
+  ],
+  "abiotic_stress_leads": [
+    {
+      "code": "waterlogging",
+      "name": "waterlogging",
+      "views": [
+        "eggplant_whole_plant",
+        "eggplant_upper_leaf",
+        "eggplant_field_pattern"
+      ],
+      "visual_lead": "Possible abiotic stress lead only. Require exposure history and measured soil, irrigation or weather data; exclude infectious and root-related causes."
+    },
+    {
+      "code": "drought_or_irregular_irrigation",
+      "name": "drought or irregular irrigation",
+      "views": [
+        "eggplant_whole_plant",
+        "eggplant_upper_leaf",
+        "eggplant_field_pattern"
+      ],
+      "visual_lead": "Possible abiotic stress lead only. Require exposure history and measured soil, irrigation or weather data; exclude infectious and root-related causes."
+    },
+    {
+      "code": "salinity_or_sodicity",
+      "name": "salinity or sodicity",
+      "views": [
+        "eggplant_whole_plant",
+        "eggplant_upper_leaf",
+        "eggplant_field_pattern"
+      ],
+      "visual_lead": "Possible abiotic stress lead only. Require exposure history and measured soil, irrigation or weather data; exclude infectious and root-related causes."
+    },
+    {
+      "code": "sunscald_or_heat_injury",
+      "name": "sunscald or heat injury",
+      "views": [
+        "eggplant_whole_plant",
+        "eggplant_upper_leaf",
+        "eggplant_field_pattern"
+      ],
+      "visual_lead": "Possible abiotic stress lead only. Require exposure history and measured soil, irrigation or weather data; exclude infectious and root-related causes."
+    },
+    {
+      "code": "herbicide_or_spray_injury",
+      "name": "herbicide or spray injury",
+      "views": [
+        "eggplant_whole_plant",
+        "eggplant_upper_leaf",
+        "eggplant_field_pattern"
+      ],
+      "visual_lead": "Possible abiotic stress lead only. Require exposure history and measured soil, irrigation or weather data; exclude infectious and root-related causes."
+    },
+    {
+      "code": "temperature_stress",
+      "name": "temperature stress",
+      "views": [
+        "eggplant_whole_plant",
+        "eggplant_upper_leaf",
+        "eggplant_field_pattern"
+      ],
+      "visual_lead": "Possible abiotic stress lead only. Require exposure history and measured soil, irrigation or weather data; exclude infectious and root-related causes."
+    }
+  ],
+  "pest_discovery_leads": [
+    {
+      "code": "fruit_and_shoot_borer",
+      "name": "Eggplant fruit and shoot borer-type damage",
+      "views": [
+        "eggplant_leaf_curl_detail",
+        "eggplant_fruit_cluster",
+        "eggplant_fruit_lesion_closeup",
+        "eggplant_calyx_attachment"
+      ],
+      "note": "Observation lead only. A photograph cannot establish pest species or causal identity; inspect specimens and roots and obtain qualified confirmation where management depends on identification."
+    },
+    {
+      "code": "flea_beetle_feeding",
+      "name": "Flea-beetle-like shot-hole feeding",
+      "views": [
+        "eggplant_upper_leaf",
+        "eggplant_lower_leaf",
+        "eggplant_leaf_underside"
+      ],
+      "note": "Observation lead only. A photograph cannot establish pest species or causal identity; inspect specimens and roots and obtain qualified confirmation where management depends on identification."
+    },
+    {
+      "code": "aphid_colony",
+      "name": "Aphid-like sap-feeding colony",
+      "views": [
+        "eggplant_leaf_underside",
+        "eggplant_leaf_curl_detail",
+        "eggplant_whole_plant"
+      ],
+      "note": "Observation lead only. A photograph cannot establish pest species or causal identity; inspect specimens and roots and obtain qualified confirmation where management depends on identification."
+    },
+    {
+      "code": "whitefly_colony",
+      "name": "Whitefly-like colony and honeydew",
+      "views": [
+        "eggplant_leaf_underside",
+        "eggplant_whole_plant",
+        "eggplant_field_pattern"
+      ],
+      "note": "Observation lead only. A photograph cannot establish pest species or causal identity; inspect specimens and roots and obtain qualified confirmation where management depends on identification."
+    },
+    {
+      "code": "mite_injury",
+      "name": "Mite-like stippling or bronzing",
+      "views": [
+        "eggplant_leaf_underside",
+        "eggplant_upper_leaf",
+        "eggplant_leaf_curl_detail"
+      ],
+      "note": "Observation lead only. A photograph cannot establish pest species or causal identity; inspect specimens and roots and obtain qualified confirmation where management depends on identification."
+    },
+    {
+      "code": "root_knot_symptom",
+      "name": "Root-knot nematode-like root galling observation",
+      "views": [
+        "eggplant_root_washed",
+        "eggplant_whole_plant",
+        "eggplant_field_pattern"
+      ],
+      "note": "Observation lead only. A photograph cannot establish pest species or causal identity; inspect specimens and roots and obtain qualified confirmation where management depends on identification."
+    }
+  ],
+  "release_policy": {
+    "diagnostic_authority": "none_provisional_differential_only",
+    "treatment_authority": false,
+    "pesticide_recommendations": false,
+    "definitive_pathogen_or_pest_species_attribution": false,
+    "independent_review_required": true,
+    "benchmark_required": true
+  }
+}
