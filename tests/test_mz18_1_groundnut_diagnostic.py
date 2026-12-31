@@ -93,7 +93,7 @@ class MZ181GroundnutMigrationTests(unittest.TestCase):
         blocks = []
         for path in paths:
             sql = Path(path).read_text()
-            matches = re.findall(r"check\\s*\\(\\s*view_tag\\s+in\\s*\\((.*?)\\)\\s*\\)", sql, re.S)
+            matches = re.findall(r"check\s*\(\s*view_tag\s+in\s*\((.*?)\)\s*\)", sql, re.S)
             self.assertEqual(len(matches), 1, path)
             blocks.extend(matches)
         database_views = set().union(*(set(re.findall(r"'([a-z_]+)'", block)) for block in blocks))
