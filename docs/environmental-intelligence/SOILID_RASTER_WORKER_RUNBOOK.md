@@ -29,3 +29,18 @@ No silent reprojection/resampling occurs. Missing CRS, empty coverage, unexpecte
 Object keys include the derived raster SHA-256. Uploads use no-upsert semantics. Database uniqueness is enforced by the private table constraint and the `gaia_soil_register_raster_asset` RPC. The RPC is executable only by `service_role`; anon and authenticated roles were verified to have no EXECUTE privilege.
 
 A duplicate database registration returns `status=duplicate`. A duplicate object upload is not permission to overwrite the existing object.
+
+
+## Automated staging execution
+
+The GitHub Actions workflow `.github/workflows/soilid-raster-worker-tests.yml` runs unit tests on relevant pushes. A manual `workflow_dispatch` can run the Nigeria staging manifest after tests pass.
+
+Configure these repository/environment secrets in the protected GitHub Actions environment named `soilid-staging`:
+
+- `SOILID_STAGING_SUPABASE_URL`: exactly `https://ceyngigjjkdpejvqeuzq.supabase.co`
+- `SOILID_STAGING_SUPABASE_SERVICE_KEY`: staging project's service-role key only
+- `SOILID_STAGING_STORAGE_BUCKET`: name of an already-created private Supabase Storage bucket
+
+Never use the production service-role key. The workflow explicitly rejects a Supabase URL other than the staging project. Then use Actions → SoilID raster worker tests and staging ingestion → Run workflow, and set `run_staging_ingestion=true`.
+
+The worker performs authenticated Storage read-back and SHA-256/byte-count verification before DB registration. Grouped quantile and texture QA results are persisted through the service-role-only QA RPC. Assets remain `mapped_estimate`; a passing technical QA result does not convert modelled SoilGrids data into field measurements.
