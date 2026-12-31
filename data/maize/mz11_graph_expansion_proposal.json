@@ -1,0 +1,499 @@
+{
+  "schema_version": "1.0",
+  "benchmark": "MZ-11",
+  "crop_key": "maize",
+  "status": "proposal_only_no_database_writes",
+  "sources": [
+    {
+      "id": "IITA_MAIZE_OVERVIEW",
+      "url": "https://iita.org/maize/",
+      "supports": [
+        "sub_saharan_africa_disease_groups",
+        "abiotic_constraint_discovery"
+      ],
+      "limits": "Broad overview only; not country/state occurrence or symptom-level claims."
+    },
+    {
+      "id": "EPPO_SETOTU",
+      "url": "https://gd.eppo.int/taxon/SETOTU",
+      "supports": [
+        "nclb_preferred_name",
+        "nclb_eppo_code"
+      ]
+    },
+    {
+      "id": "EPPO_COCHHE",
+      "url": "https://gd.eppo.int/taxon/COCHHE",
+      "supports": [
+        "sclb_preferred_name",
+        "sclb_synonym",
+        "sclb_eppo_code"
+      ]
+    },
+    {
+      "id": "EPPO_DIPDMA",
+      "url": "https://gd.eppo.int/taxon/DIPDMA",
+      "supports": [
+        "stenocarpella_maydis_taxon",
+        "maize_host"
+      ]
+    },
+    {
+      "id": "EPPO_DIPDMC",
+      "url": "https://gd.eppo.int/taxon/DIPDMC",
+      "supports": [
+        "stenocarpella_macrospora_taxon",
+        "maize_host"
+      ]
+    },
+    {
+      "id": "IITA_AFRICAN_VIRUSES_2019",
+      "url": "https://biblio.iita.org/documents/S19InbkLeggVirusesNothomNodev.pdf-a4b8f6e6b08541c3f56f0b7c9b1e2e0a.pdf",
+      "supports": [
+        "msv_ssa_context",
+        "mln_mcmv_scmv_east_africa_context"
+      ],
+      "limits": "Historical/secondary chapter; not current country-level surveillance."
+    },
+    {
+      "id": "FAO_TROPICAL_NUTRIENTS",
+      "url": "https://www.fao.org/fileadmin/templates/nr/kagera/Documents/LADA_manuals/part2_h.pdf",
+      "supports": [
+        "general_maize_nutrient_symptom_discovery"
+      ],
+      "limits": "Not sufficient for local tissue thresholds or prescriptions."
+    }
+  ],
+  "p0_corrections": [
+    {
+      "card_id": "maize:nclb",
+      "accepted_name": "Exserohilum turcicum",
+      "eppo_code": "SETOTU",
+      "status": "taxonomy_correction_candidate",
+      "source_ids": [
+        "EPPO_SETOTU"
+      ]
+    },
+    {
+      "card_id": "maize:sclb",
+      "accepted_name": "Bipolaris maydis",
+      "synonyms": [
+        "Cochliobolus heterostrophus"
+      ],
+      "eppo_code": "COCHHE",
+      "status": "taxonomy_correction_candidate",
+      "source_ids": [
+        "EPPO_COCHHE"
+      ]
+    },
+    {
+      "card_id": "maize:mln",
+      "syndrome_model": "MCMV plus a cereal-infecting potyvirus; partner is epidemiology-dependent",
+      "status": "syndrome_model_correction_required",
+      "source_ids": [
+        "IITA_AFRICAN_VIRUSES_2019"
+      ]
+    },
+    {
+      "card_id": "maize:ear_rot_diplodia",
+      "taxa": [
+        {
+          "name": "Stenocarpella maydis",
+          "eppo_code": "DIPDMA"
+        },
+        {
+          "name": "Stenocarpella macrospora",
+          "eppo_code": "DIPDMC",
+          "synonym": "Diplodia macrospora"
+        }
+      ],
+      "status": "species_split_and_lab_mismatch_hold",
+      "source_ids": [
+        "EPPO_DIPDMA",
+        "EPPO_DIPDMC"
+      ]
+    },
+    {
+      "card_id": "maize:bacterial_stalk_rot",
+      "status": "isolate_specific_taxonomy_hold",
+      "source_ids": []
+    }
+  ],
+  "disease_discovery_candidates": [
+    {
+      "candidate_id": "maize:downy_mildew_complex",
+      "label": "Maize downy mildew",
+      "agents": "Peronosclerospora spp. complex to resolve",
+      "status": "historical_Nigeria_current_status_unknown",
+      "evidence_needed": [
+        "current Nigerian surveillance",
+        "species-level taxonomy",
+        "diagnostic protocol",
+        "expert review"
+      ],
+      "source_ids": [
+        "IITA_MAIZE_OVERVIEW"
+      ]
+    },
+    {
+      "candidate_id": "maize:stenocarpella_macrospora_disease",
+      "label": "Stenocarpella macrospora-associated maize disease",
+      "agents": "Stenocarpella macrospora",
+      "status": "taxon_verified_occurrence_not_established",
+      "evidence_needed": [
+        "Africa/Nigeria occurrence",
+        "symptom and organ source",
+        "diagnostic protocol"
+      ],
+      "source_ids": [
+        "EPPO_DIPDMC"
+      ]
+    },
+    {
+      "candidate_id": "maize:yellow_leaf_blight_didymella",
+      "label": "Yellow leaf blight of maize",
+      "agents": "Didymella maydis",
+      "status": "taxonomy_discovery_lead_only",
+      "evidence_needed": [
+        "primary disease description",
+        "Africa occurrence",
+        "differential and diagnostic protocol"
+      ],
+      "source_ids": []
+    }
+  ],
+  "proposed_edges": [
+    {
+      "src_card_id": "maize:nclb",
+      "dst_card_id": "maize:sclb",
+      "edge_type": "confusable_with",
+      "key_differentiator": "Compare lesion morphology and pathogen confirmation.",
+      "status": "proposed_unreviewed",
+      "weight": null,
+      "source_ids": []
+    },
+    {
+      "src_card_id": "maize:nclb",
+      "dst_card_id": "maize:gls",
+      "edge_type": "confusable_with",
+      "key_differentiator": "Compare lesion geometry relative to veins and progression.",
+      "status": "proposed_unreviewed",
+      "weight": null,
+      "source_ids": []
+    },
+    {
+      "src_card_id": "maize:sclb",
+      "dst_card_id": "maize:gls",
+      "edge_type": "confusable_with",
+      "key_differentiator": "Leaf lesion differential; image alone cannot establish species.",
+      "status": "proposed_unreviewed",
+      "weight": null,
+      "source_ids": []
+    },
+    {
+      "src_card_id": "maize:common_rust",
+      "dst_card_id": "maize:southern_rust",
+      "edge_type": "confusable_with",
+      "key_differentiator": "Compare pustule size, density, distribution and leaf surface.",
+      "status": "proposed_unreviewed",
+      "weight": null,
+      "source_ids": []
+    },
+    {
+      "src_card_id": "maize:msv",
+      "dst_card_id": "universal:nutrient_def",
+      "edge_type": "mimics_deficiency",
+      "key_differentiator": "Use symptom pattern, context and virus assay.",
+      "status": "proposed_unreviewed",
+      "weight": null,
+      "source_ids": []
+    },
+    {
+      "src_card_id": "maize:msv",
+      "dst_card_id": "universal:herbicide_drift",
+      "edge_type": "mimics_abiotic_stress",
+      "key_differentiator": "Use field pattern, spray history and virus assay.",
+      "status": "proposed_unreviewed",
+      "weight": null,
+      "source_ids": []
+    },
+    {
+      "src_card_id": "maize:mln",
+      "dst_card_id": "maize:msv",
+      "edge_type": "confusable_with",
+      "key_differentiator": "Viral syndromes require pathogen-specific tests.",
+      "status": "proposed_unreviewed",
+      "weight": null,
+      "source_ids": []
+    },
+    {
+      "src_card_id": "maize:ear_rot_fusarium",
+      "dst_card_id": "maize:ear_rot_gibberella",
+      "edge_type": "confusable_with",
+      "key_differentiator": "Resolve species boundaries and mycotoxin claims.",
+      "status": "proposed_unreviewed",
+      "weight": null,
+      "source_ids": []
+    },
+    {
+      "src_card_id": "maize:ear_rot_fusarium",
+      "dst_card_id": "maize:ear_rot_aspergillus",
+      "edge_type": "confusable_with",
+      "key_differentiator": "Visual mould morphology is not a toxin assay.",
+      "status": "proposed_unreviewed",
+      "weight": null,
+      "source_ids": []
+    },
+    {
+      "src_card_id": "maize:ear_rot_diplodia",
+      "dst_card_id": "maize:ear_rot_fusarium",
+      "edge_type": "confusable_with",
+      "key_differentiator": "Ear rot symptoms overlap; laboratory confirmation required.",
+      "status": "proposed_unreviewed",
+      "weight": null,
+      "source_ids": []
+    },
+    {
+      "src_card_id": "maize:charcoal_rot",
+      "dst_card_id": "maize:anthracnose_stalk",
+      "edge_type": "confusable_with",
+      "key_differentiator": "Split stalk and inspect diagnostic structures.",
+      "status": "proposed_unreviewed",
+      "weight": null,
+      "source_ids": []
+    },
+    {
+      "src_card_id": "maize:bacterial_stalk_rot",
+      "dst_card_id": "maize:charcoal_rot",
+      "edge_type": "confusable_with",
+      "key_differentiator": "Wet/soft bacterial decay versus dry microsclerotia needs tissue/lab examination.",
+      "status": "proposed_unreviewed",
+      "weight": null,
+      "source_ids": []
+    }
+  ],
+  "nutrient_candidates": [
+    {
+      "card_id": "maize:nutrient_def_nitrogen",
+      "category": "nutrient_def",
+      "nutrient": "nitrogen",
+      "status": "candidate_not_seeded",
+      "requirements": [
+        "maize-specific soil/tissue interpretation",
+        "growth stage",
+        "soil pH/context",
+        "local calibration",
+        "expert review"
+      ]
+    },
+    {
+      "card_id": "maize:nutrient_def_phosphorus",
+      "category": "nutrient_def",
+      "nutrient": "phosphorus",
+      "status": "candidate_not_seeded",
+      "requirements": [
+        "maize-specific soil/tissue interpretation",
+        "growth stage",
+        "soil pH/context",
+        "local calibration",
+        "expert review"
+      ]
+    },
+    {
+      "card_id": "maize:nutrient_def_potassium",
+      "category": "nutrient_def",
+      "nutrient": "potassium",
+      "status": "candidate_not_seeded",
+      "requirements": [
+        "maize-specific soil/tissue interpretation",
+        "growth stage",
+        "soil pH/context",
+        "local calibration",
+        "expert review"
+      ]
+    },
+    {
+      "card_id": "maize:nutrient_def_sulfur",
+      "category": "nutrient_def",
+      "nutrient": "sulfur",
+      "status": "candidate_not_seeded",
+      "requirements": [
+        "maize-specific soil/tissue interpretation",
+        "growth stage",
+        "soil pH/context",
+        "local calibration",
+        "expert review"
+      ]
+    },
+    {
+      "card_id": "maize:nutrient_def_zinc",
+      "category": "nutrient_def",
+      "nutrient": "zinc",
+      "status": "candidate_not_seeded",
+      "requirements": [
+        "maize-specific soil/tissue interpretation",
+        "growth stage",
+        "soil pH/context",
+        "local calibration",
+        "expert review"
+      ]
+    },
+    {
+      "card_id": "maize:nutrient_def_magnesium",
+      "category": "nutrient_def",
+      "nutrient": "magnesium",
+      "status": "candidate_not_seeded",
+      "requirements": [
+        "maize-specific soil/tissue interpretation",
+        "growth stage",
+        "soil pH/context",
+        "local calibration",
+        "expert review"
+      ]
+    },
+    {
+      "card_id": "maize:nutrient_def_iron",
+      "category": "nutrient_def",
+      "nutrient": "iron",
+      "status": "candidate_not_seeded",
+      "requirements": [
+        "maize-specific soil/tissue interpretation",
+        "growth stage",
+        "soil pH/context",
+        "local calibration",
+        "expert review"
+      ]
+    },
+    {
+      "card_id": "maize:nutrient_def_calcium",
+      "category": "nutrient_def",
+      "nutrient": "calcium",
+      "status": "candidate_not_seeded",
+      "requirements": [
+        "maize-specific soil/tissue interpretation",
+        "growth stage",
+        "soil pH/context",
+        "local calibration",
+        "expert review"
+      ]
+    }
+  ],
+  "abiotic_candidates": [
+    {
+      "card_id": "maize:abiotic_drought_heat",
+      "category": "abiotic",
+      "stress": "drought_heat",
+      "status": "candidate_not_seeded",
+      "requirements": [
+        "field pattern/history",
+        "soil/weather evidence",
+        "lookalike differential",
+        "local validation"
+      ]
+    },
+    {
+      "card_id": "maize:abiotic_waterlogging_flooding",
+      "category": "abiotic",
+      "stress": "waterlogging_flooding",
+      "status": "candidate_not_seeded",
+      "requirements": [
+        "field pattern/history",
+        "soil/weather evidence",
+        "lookalike differential",
+        "local validation"
+      ]
+    },
+    {
+      "card_id": "maize:abiotic_soil_acidity",
+      "category": "abiotic",
+      "stress": "soil_acidity",
+      "status": "candidate_not_seeded",
+      "requirements": [
+        "field pattern/history",
+        "soil/weather evidence",
+        "lookalike differential",
+        "local validation"
+      ]
+    },
+    {
+      "card_id": "maize:abiotic_salinity",
+      "category": "abiotic",
+      "stress": "salinity",
+      "status": "candidate_not_seeded",
+      "requirements": [
+        "field pattern/history",
+        "soil/weather evidence",
+        "lookalike differential",
+        "local validation"
+      ]
+    },
+    {
+      "card_id": "maize:abiotic_compaction_poor_aeration",
+      "category": "abiotic",
+      "stress": "compaction_poor_aeration",
+      "status": "candidate_not_seeded",
+      "requirements": [
+        "field pattern/history",
+        "soil/weather evidence",
+        "lookalike differential",
+        "local validation"
+      ]
+    },
+    {
+      "card_id": "maize:abiotic_herbicide_phytotoxicity",
+      "category": "abiotic",
+      "stress": "herbicide_phytotoxicity",
+      "status": "candidate_not_seeded",
+      "requirements": [
+        "field pattern/history",
+        "soil/weather evidence",
+        "lookalike differential",
+        "local validation"
+      ]
+    }
+  ],
+  "benchmark_spec": {
+    "name": "GAIA-MAIZE-IMAGE-HOLDOUT",
+    "version": "0.1.0",
+    "status": "specification_only_no_images_no_adjudicated_cases",
+    "required_fields": [
+      "image_sha256",
+      "consent_provenance",
+      "country_state_site",
+      "capture_date",
+      "variety",
+      "growth_stage",
+      "organ",
+      "view",
+      "image_quality",
+      "field_observations",
+      "soil_weather_management_context",
+      "reference_diagnosis",
+      "confirmation_method",
+      "lab_report_reference",
+      "adjudicator_ids",
+      "conflict_declarations",
+      "split"
+    ],
+    "adjudication_states": [
+      "pending",
+      "expert_adjudicated",
+      "rejected"
+    ],
+    "split_rule": "Group by farm/site/season/variety; near-duplicate captures from one plant must not cross splits.",
+    "minimum_review": "Two independent qualified adjudicators for high-impact cases; record disagreement resolution.",
+    "metrics": [
+      "recall_at_k",
+      "differential_coverage",
+      "unsupported_candidate_rate",
+      "evidence_traceability",
+      "per_class_sensitivity",
+      "per_class_specificity",
+      "precision",
+      "calibration_error",
+      "abstention_coverage",
+      "subgroup_performance"
+    ],
+    "prohibited": "Model-generated labels are never expert ground truth."
+  }
+}
