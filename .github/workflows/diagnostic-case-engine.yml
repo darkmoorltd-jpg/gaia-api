@@ -45,6 +45,12 @@ on:
       - "tests/test_mz14_1_cassava_diagnostic.py"
       - "supabase/migrations/202612310008_mz14_1_cassava_capture_view_tags.sql"
       - "app/services/deepseek_vision.py"
+      - "app/services/yam_diagnostics.py"
+      - "tests/test_mz19_1_yam_diagnostic.py"
+      - "supabase/migrations/202612310013_mz19_1_yam_capture_view_tags.sql"
+      - "supabase/migrations/202612310014_mz19_2_yam_species_case_metadata.sql"
+      - "docs/YAM_MZ19_1_MULTI_IMAGE_CASE_ENGINE.md"
+      - "docs/YAM_MZ19_2_SPECIES_AWARE_CASE_REGISTRATION.md"
       - "tests/test_diagnostic_case_engine.py"
       - "tests/test_mz12_3_diagnostic_workflow.py"
       - "supabase/migrations/202612310007_mz13_2_rice_capture_view_tags.sql"
@@ -92,4 +98,4 @@ jobs:
       - name: Compile all application modules
         run: python -m compileall -q app
       - name: Run multi-image diagnostic case and HTTP E2E tests
-        run: python -m unittest tests.test_diagnostic_case_engine tests.test_mz12_3_diagnostic_workflow tests.test_mz14_1_cassava_diagnostic tests.test_mz15_1_potato_diagnostic tests.test_mz16_1_sweetpotato_diagnostic tests.test_mz17_1_soybean_diagnostic tests.test_mz18_1_groundnut_diagnostic -v
+        run: python -m unittest tests.test_diagnostic_case_engine tests.test_mz12_3_diagnostic_workflow tests.test_mz14_1_cassava_diagnostic tests.test_mz15_1_potato_diagnostic tests.test_mz16_1_sweetpotato_diagnostic tests.test_mz17_1_soybean_diagnostic tests.test_mz18_1_groundnut_diagnostic tests.test_mz19_1_yam_diagnostic -v
