@@ -126,6 +126,10 @@ class MZ123CaptureMatrixTests(unittest.TestCase):
         image = Image.new("RGB", (512, 512), (80, 100, 60))
         draw = ImageDraw.Draw(image)
         draw.rectangle((0, 0, 255, 511), fill=(255, 255, 255))
+        for x in range(256, 512, 16):
+            for y in range(0, 512, 16):
+                shade = 40 if ((x // 16 + y // 16) % 2) else 180
+                draw.rectangle((x, y, x + 15, y + 15), fill=(shade, shade, shade))
         with patch.dict("os.environ", {}, clear=True):
             result = compute_quality(image, "ear_kernel_closeup")
         self.assertGreater(result["glare_ratio"], CAPTURE_QUALITY_REQUIREMENTS["ear_kernel_closeup"]["max_glare_ratio"])
@@ -136,6 +140,10 @@ class MZ123CaptureMatrixTests(unittest.TestCase):
         image = Image.new("RGB", (512, 512), (80, 100, 60))
         draw = ImageDraw.Draw(image)
         draw.rectangle((0, 0, 255, 511), fill=(255, 255, 255))
+        for x in range(256, 512, 16):
+            for y in range(0, 512, 16):
+                shade = 40 if ((x // 16 + y // 16) % 2) else 180
+                draw.rectangle((x, y, x + 15, y + 15), fill=(shade, shade, shade))
         with patch.dict("os.environ", {"CAPTURE_GLARE_GATE_ENABLED": "true"}):
             result = compute_quality(image, "ear_kernel_closeup")
         self.assertGreater(result["glare_ratio"], CAPTURE_QUALITY_REQUIREMENTS["ear_kernel_closeup"]["max_glare_ratio"])
