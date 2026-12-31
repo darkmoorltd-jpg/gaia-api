@@ -73,7 +73,7 @@ def validate_texture(arrays, nodata=None, tolerance=3.0):
             "max_abs_closure_error_pp":float(np.nanmax(err[valid])) if n else None,
             "cells_over_tolerance":int(bad.sum())}
 
-def inspect_and_clip(url, output, aoi, expected_resolution=250):
+def inspect_and_clip(url, output, aoi, expected_resolution_m=250):
     """Extract Nigeria bounds while retaining source CRS/grid; no reprojection/resampling."""
     vsi="/vsicurl/"+url
     with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".vrt,.tif,.tiff"):
@@ -90,8 +90,17 @@ def inspect_and_clip(url, output, aoi, expected_resolution=250):
             if nodata is not None: valid &= data!=nodata
             if not valid.any(): raise ValueError("Nigeria subset contains no valid cells")
             rx,ry=abs(src.transform.a),abs(src.transform.e)
-            if abs(rx-expected_resolution)>max(1,expected_resolution*0.02) or abs(ry-expected_resolution)>max(1,expected_resolution*0.02):
-                raise ValueError(f"unexpected native pixel size {rx} x {ry}; expected ~{expected_resolution}m")
+            if src.crs.is_geographic:
+                expected_deg=expected_resolution_m/111320.0
+                tolerance=max(0.00001,expected_deg*0.03)
+                if abs(rx-expected_deg)>tolerance or abs(ry-expected_deg)>tolerance:
+                    raise ValueError(f"unexpected geographic pixel size {rx} x {ry}; expected ~{expected_deg} degrees for nominal {expected_resolution_m} m")
+            else:
+                axis=src.crs.axis_info
+                unit_to_m=float(axis[0].unit_conversion_factor) if axis else 1.0
+                expected_native=expected_resolution_m/unit_to_m
+                if abs(rx-expected_native)>max(1,expected_native*0.02) or abs(ry-expected_native)>max(1,expected_native*0.02):
+                    raise ValueError(f"unexpected projected pixel size {rx} x {ry}; expected ~{expected_native} native units")
             scales=src.scales or (1.0,)
             offsets=src.offsets or (0.0,)
             scale=float(scales[0]); offset=float(offsets[0])
@@ -104,13 +113,15 @@ def inspect_and_clip(url, output, aoi, expected_resolution=250):
                            compress="DEFLATE",tiled=True,bigtiff="IF_SAFER")
             with rasterio.open(output,"w",**profile) as dst:
                 dst.write(data,1); dst.update_tags(1,**tags)
+            native_bounds=list(rasterio.windows.bounds(win,src.transform))
+            wgs84_bounds=transform_bounds(src.crs,"EPSG:4326",*native_bounds,densify_pts=21)
             return {"crs":src.crs.to_string(),"pixel_x":rx,"pixel_y":ry,
                     "width":int(win.width),"height":int(win.height),
                     "nodata":str(nodata) if nodata is not None else None,
                     "geotransform":list(rasterio.windows.transform(win,src.transform))[:6],
                     "band_scale":scale,"band_offset":offset,
                     "valid_fraction":float(valid.sum()/valid.size),
-                    "bounds":list(rasterio.windows.bounds(win,src.transform))}
+                    "native_bounds":native_bounds,"bounds_wgs84":list(wgs84_bounds)}
 
 
 def stac_item(row, stac_href):
@@ -121,7 +132,7 @@ def stac_item(row, stac_href):
               datetime=datetime.fromisoformat(row["processed_at"].replace("Z","+00:00")),
               properties={"title":row["asset_key"],"platform":"ISRIC SoilGrids 2.0",
                           "license":"CC-BY-4.0","proj:code":row["native_crs"],
-                          "gsd":max(abs(row["pixel_size_x"]),abs(row["pixel_size_y"])),
+                          "gsd":250,
                           "soil:property":row["property_code"],"soil:statistic":row["statistic_code"],
                           "soil:depth_top_cm":row["depth_top_cm"],"soil:depth_bottom_cm":row["depth_bottom_cm"],
                           "gaia:evidence_status":"mapped_estimate","gaia:sha256":row["sha256"],
@@ -214,9 +225,9 @@ def run(manifest_path):
                  "source_uri":source_url,"object_uri":f"supabase://{bucket}/{object_key}",
                  "sha256":digest,"byte_size":size,"media_type":"image/tiff",
                  "coverage_geojson":{"type":"Polygon","coordinates":[[
-                     [meta["bounds"][0],meta["bounds"][1]],[meta["bounds"][2],meta["bounds"][1]],
-                     [meta["bounds"][2],meta["bounds"][3]],[meta["bounds"][0],meta["bounds"][3]],
-                     [meta["bounds"][0],meta["bounds"][1]]]]},
+                     [meta["bounds_wgs84"][0],meta["bounds_wgs84"][1]],[meta["bounds_wgs84"][2],meta["bounds_wgs84"][1]],
+                     [meta["bounds_wgs84"][2],meta["bounds_wgs84"][3]],[meta["bounds_wgs84"][0],meta["bounds_wgs84"][3]],
+                     [meta["bounds_wgs84"][0],meta["bounds_wgs84"][1]]]]},
                  "processed_at":datetime.now(timezone.utc).isoformat(),
                  "evidence_status":"mapped_estimate","qa_status":"partial",
                  "qa_report":{"metadata":meta,"layer_checks":"single-layer checks only; quantile/texture group checks require companion layers",
