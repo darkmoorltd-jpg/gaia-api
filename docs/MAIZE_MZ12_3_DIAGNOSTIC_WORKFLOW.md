@@ -31,7 +31,7 @@ The API and mobile app now define matching capture profiles for 16 views.
 
 - Ear: intact husk, opened husk, kernel close-up. Base and tip are optional follow-up views.
 - Tassel: full tassel and close-up.
-- Leaf: upper surface, underside, and whole-plant context.
+- Leaf: upper surface, underside, older/lower leaf, newest whorl, and whole-plant context. The age-comparison views help distinguish symptoms that begin on older versus newer growth.
 - Stalk: external lower stalk and split stalk.
 - Root: crown and washed root.
 
@@ -60,7 +60,7 @@ For maize cases, the API therefore adds 8 nutrient and 6 abiotic *discovery lead
 - `discovery_status=not_seeded_not_expert_reviewed`;
 - `visual_assessment_allowed=true` for provisional observation extraction only; they are not diagnostic authorities.
 
-The visual features are treated as candidate signs to inspect, not proof of deficiency or stress. Sources carry scope limitations; local field measurements and lab confirmation remain necessary. The leads are not seeded as validated KB cards and do not contain fertilizer prescriptions.
+The visual features are treated as candidate signs to inspect, not proof of deficiency or stress. View routing is explicit: older-leaf nutrient patterns are inspected on `lower_leaf`; newer-growth nutrient patterns on `upper_whorl`; drought/heat on whole-plant and leaf views; root-zone stress on root and whole-plant views; herbicide injury on leaf and whole-plant views. Sources carry scope limitations; local field measurements and lab confirmation remain necessary. The leads are not seeded as validated KB cards and do not contain fertilizer prescriptions.
 
 ### Farmer/field context
 
@@ -73,7 +73,7 @@ A case can persist:
 - fertilizer/manure history;
 - herbicide and spray history.
 
-The API reports missing context for nutrient and abiotic candidates. Field-reported context is not treated as verified laboratory evidence.
+The API reports missing context for nutrient and abiotic candidates. Maize leaf cases require all five leaf/context views before analysis so the engine can compare older and newer growth. Field-reported context is not treated as verified laboratory evidence.
 
 ## 3. Laboratory and field escalation
 
