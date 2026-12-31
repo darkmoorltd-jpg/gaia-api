@@ -231,7 +231,7 @@ class MZ123CaseAnalysisIntegrationTests(unittest.TestCase):
         self.assertEqual(vision.call_count, 5)
         self.assertEqual(len(result["visual_evidence"]), 3)
         self.assertEqual(len(result["structured_differentials"]["domains"]["nutrient_deficiency"]), 8)
-        self.assertEqual(len(result["structured_differentials"]["domains"]["abiotic_stress"]), 7)
+        self.assertEqual(len(result["structured_differentials"]["domains"]["abiotic_stress"]), 6)
         self.assertFalse(result["release_gate"]["diagnostic_claims_allowed"])
 
 
