@@ -19,7 +19,7 @@ from PIL import Image
 from app.services.auth import verify_supabase_token
 from app.services.capture_quality import compute_quality
 from app.services.l4_graphrag import build_candidate_pack
-from app.services.deepseek_vision import run_l5_differential
+from app.services.deepseek_vision import run_l5_differential, run_l5_visual_evidence
 from app.services.scan_service import deduct_scan
 
 router = APIRouter(prefix="/diagnostic-cases", tags=["diagnostic-cases"])
@@ -290,7 +290,8 @@ def _merge_visual_evidence(per_view: list, candidates: list) -> list:
     for item in per_view:
         view = item["view_tag"]
         analysis = item.get("analysis") or {}
-        for diff in analysis.get("differential") or []:
+        observations = analysis.get("observations") or analysis.get("differential") or []
+        for diff in observations:
             card_id = diff.get("card_id")
             if card_id not in by_id:
                 continue
@@ -400,28 +401,42 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
         all_cards_validated = bool(candidates) and all(c.get("evidence_status") == "validated" for c in candidates)
         definitive_allowed = all_release_gates_open and all_cards_validated
 
+        # Observation extraction is allowed while diagnosis is gated, because it
+        # reports view-bound visual observations only and cannot select a diagnosis.
+        for index, record in enumerate(images):
+            raw = _download_object(record["object_path"])
+            per_view[index]["analysis"] = run_l5_visual_evidence(
+                image_bytes=raw, crop_key=case["crop_key"],
+                growth_stage=case.get("growth_stage"), view_tag=record["view_tag"],
+                region_code=case.get("region_code"), candidates=candidates,
+            )
+
+        diagnostic_results = []
         if definitive_allowed:
-            for index, record in enumerate(images):
+            for record in images:
                 raw = _download_object(record["object_path"])
-                analysis = run_l5_differential(
-                    image_bytes=raw, crop_key=case["crop_key"],
-                    growth_stage=case.get("growth_stage"), view_tag=record["view_tag"],
-                    region_code=case.get("region_code"), candidates=candidates,
-                )
-                per_view[index]["analysis"] = analysis
+                diagnostic_results.append({
+                    "image_id": record["id"], "view_tag": record["view_tag"],
+                    "analysis": run_l5_differential(
+                        image_bytes=raw, crop_key=case["crop_key"],
+                        growth_stage=case.get("growth_stage"), view_tag=record["view_tag"],
+                        region_code=case.get("region_code"), candidates=candidates,
+                    ),
+                })
 
         visual_evidence = _merge_visual_evidence(per_view, candidates)
-        any_l5 = any(item.get("analysis") for item in per_view)
-        status = "completed" if definitive_allowed and any_l5 else "abstained"
+        any_observations = any(item.get("analysis") for item in per_view)
+        any_diagnostic = any(item.get("analysis") for item in diagnostic_results)
+        status = "completed" if definitive_allowed and any_diagnostic else "abstained"
         result = {
             "case_id": case_id,
             "status": status,
             "diagnostic_status": "diagnostic_allowed" if status == "completed" else "provisional_triage",
-            "message": "Multi-view evidence was aggregated across the submitted images." if any_l5 else "GAIA abstained: the scientific release gate is closed or one or more candidate records are not validated. These are retrieval leads, not diagnoses.",
+            "message": "Multi-view evidence was aggregated across the submitted images." if any_observations else "GAIA abstained: visual evidence extraction was unavailable or the scientific release gate is closed. Retrieved records remain leads, not diagnoses.",
             "crop_key": case["crop_key"], "growth_stage": case.get("growth_stage"),
             "available_views": distinct_views, "image_count": len(images),
             "candidate_count": len(candidates), "candidates": candidates,
-            "visual_evidence": visual_evidence, "per_view_analysis": per_view,
+            "visual_evidence": visual_evidence, "per_view_analysis": per_view, "diagnostic_results": diagnostic_results,
             "release_gate": {
                 "all_view_gates_open": all_release_gates_open,
                 "all_candidates_validated": all_cards_validated,
