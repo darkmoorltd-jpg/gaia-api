@@ -49,6 +49,25 @@ LAB_ESCALATION = {
     },
 }
 
+
+MAIZE_DISCOVERY_LEADS = [
+    *[
+        {"card_id": f"maize:nutrient_def_{nutrient}", "label": f"Possible {nutrient.title()} deficiency", "category": "nutrient_def", "source_refs": ["FAO_TROPICAL_NUTRIENTS"]}
+        for nutrient in ("nitrogen", "phosphorus", "potassium", "sulfur", "zinc", "magnesium", "iron", "calcium")
+    ],
+    *[
+        {"card_id": f"maize:abiotic_{stress}", "label": label, "category": "abiotic", "source_refs": ["IITA_MAIZE_OVERVIEW"]}
+        for stress, label in (
+            ("drought_heat", "Drought / heat stress"),
+            ("waterlogging_flooding", "Waterlogging / flooding"),
+            ("soil_acidity", "Soil acidity"),
+            ("salinity", "Soil salinity"),
+            ("compaction_poor_aeration", "Compaction / poor aeration"),
+            ("herbicide_phytotoxicity", "Herbicide phytotoxicity / drift"),
+        )
+    ],
+]
+
 def _present(context: dict, key: str) -> bool:
     value = context.get(key)
     if value is None:
@@ -60,14 +79,24 @@ def _present(context: dict, key: str) -> bool:
     return True
 
 
-def build_structured_differentials(candidates: list[dict], field_context: dict | None = None) -> dict:
+def build_structured_differentials(candidates: list[dict], field_context: dict | None = None, crop_key: str | None = None) -> dict:
     """Return categorized candidates, missing context and conservative escalation rules."""
     context = field_context or {}
+    candidate_rows = list(candidates)
+    existing_ids = {item.get("card_id") for item in candidate_rows}
+    if (crop_key or "").lower() == "maize":
+        for lead in MAIZE_DISCOVERY_LEADS:
+            if lead["card_id"] not in existing_ids:
+                candidate_rows.append({
+                    **lead, "common_name": lead["label"], "evidence_status": "draft",
+                    "discriminators": {}, "discovery_status": "not_seeded_not_expert_reviewed",
+                    "visual_assessment_allowed": False,
+                })
     groups: dict[str, list] = {
         "infectious_disease": [], "nutrient_deficiency": [], "abiotic_stress": [], "biotic_other": []
     }
     escalations = []
-    for candidate in candidates:
+    for candidate in candidate_rows:
         category = str(candidate.get("category") or "unknown")
         domain = DIFFERENTIAL_DOMAINS.get(category, "biotic_other")
         required = CONTEXT_REQUIREMENTS.get(category, [])
@@ -84,9 +113,16 @@ def build_structured_differentials(candidates: list[dict], field_context: dict |
             "missing_context": gaps,
             "source_refs": candidate.get("source_refs") or candidate.get("sources") or [],
             "interpretation": "candidate_only_not_a_diagnosis",
+            "discovery_status": candidate.get("discovery_status", "retrieved_from_knowledge_base"),
+            "visual_assessment_allowed": candidate.get("visual_assessment_allowed", True),
         }
         if category in ("nutrient_def", "abiotic"):
             item["field_context"] = {key: context.get(key) for key in required if _present(context, key)}
+        if candidate.get("discovery_status") == "not_seeded_not_expert_reviewed":
+            item["source_limitations"] = (
+                "Broad discovery reference only; no maize-specific visual claim is asserted. "
+                "This is a differential prompt, not a reviewed knowledge-base card."
+            )
         groups[domain].append(item)
 
         rule = LAB_ESCALATION.get(category)
