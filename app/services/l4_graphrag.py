@@ -211,12 +211,38 @@ def build_candidate_pack(
     universal = _compatible(_fetch_universal_abiotic(100), growth_stage, view_tag)
 
     crop_cards.sort(key=lambda card: _score_card(card, region_code), reverse=True)
+    pathogen_categories = {"fungal", "bacterial", "viral", "oomycete", "protist", "phytoplasma"}
+    pest_categories = {"insect_pest", "nematode", "vertebrate_pest", "storage_pest", "parasitic_weed", "weed"}
+    disease_cards = [c for c in crop_cards if c.get("category") in pathogen_categories]
+    pest_cards = [c for c in crop_cards if c.get("category") in pest_categories]
+    other_crop_cards = [c for c in crop_cards if c.get("category") not in pathogen_categories | pest_categories]
+
+    # Preserve the diagnostic taxonomy in the candidate pack. Disease-only
+    # retrieval can miss a visible pest, and pest-only retrieval can miss abiotic
+    # or nutrient mimics. Quotas are retrieval coverage, never confidence.
+    selected = disease_cards[:min(4, limit)]
+    remaining = max(0, limit - len(selected))
+    selected += pest_cards[:min(2, remaining)]
+    remaining = max(0, limit - len(selected))
+    selected += other_crop_cards[:min(2, remaining)]
+
+    # Fill unused quota from the strongest remaining crop-specific candidates.
+    selected_ids = {c.get("card_id") for c in selected}
+    remaining = max(0, limit - len(selected))
+    selected += [c for c in crop_cards if c.get("card_id") not in selected_ids][:remaining]
+
     nutrient = sorted((c for c in universal if c.get("category") == "nutrient_def"),
                       key=lambda c: _score_card(c, region_code), reverse=True)
     abiotic = sorted((c for c in universal if c.get("category") == "abiotic"),
                      key=lambda c: _score_card(c, region_code), reverse=True)
-
-    selected = crop_cards[:max(4, limit - 4)] + nutrient[:2] + abiotic[:2]
+    # Universal mimics supplement crop-specific coverage only when present.
+    selected_ids = {c.get("card_id") for c in selected}
+    for mimic in nutrient[:1] + abiotic[:1]:
+        if len(selected) >= limit:
+            break
+        if mimic.get("card_id") not in selected_ids:
+            selected.append(mimic)
+            selected_ids.add(mimic.get("card_id"))
     seen, unique = set(), []
     for card in selected:
         card_id = card.get("card_id")
