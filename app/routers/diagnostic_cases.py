@@ -425,7 +425,7 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
                 })
 
         visual_evidence = _merge_visual_evidence(per_view, candidates)
-        any_observations = any(item.get("analysis") for item in per_view)
+        any_observations = any(bool((item.get("analysis") or {}).get("observations")) for item in per_view)
         any_diagnostic = any(item.get("analysis") for item in diagnostic_results)
         status = "completed" if definitive_allowed and any_diagnostic else "abstained"
         result = {
