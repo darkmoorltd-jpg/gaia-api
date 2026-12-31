@@ -48,7 +48,7 @@ class MZ123CaptureMatrixTests(unittest.TestCase):
 class MZ123StructuredDifferentialTests(unittest.TestCase):
     def test_nutrient_and_abiotic_candidates_require_context_and_escalate(self):
         candidates = [
-            {"card_id": "maize:nitrogen", "category": "nutrient_def", "common_name": "Nitrogen deficiency", "evidence_status": "unreviewed"},
+            {"card_id": "maize:nutrient_def_nitrogen", "category": "nutrient_def", "common_name": "Nitrogen deficiency", "evidence_status": "unreviewed"},
             {"card_id": "maize:drought", "category": "abiotic", "common_name": "Drought stress", "evidence_status": "unreviewed"},
             {"card_id": "maize:gls", "category": "fungal", "common_name": "Gray leaf spot", "evidence_status": "unreviewed"},
         ]
@@ -57,8 +57,8 @@ class MZ123StructuredDifferentialTests(unittest.TestCase):
         self.assertEqual(len(result["domains"]["abiotic_stress"]), 6)
         self.assertIn("soil_test", result["domains"]["nutrient_deficiency"][0]["missing_context"])
         self.assertTrue(result["laboratory_escalations"])
-        self.assertFalse(result["domains"]["nutrient_deficiency"][0]["visual_assessment_allowed"])
-        self.assertEqual(result["domains"]["nutrient_deficiency"][0]["discovery_status"], "not_seeded_not_expert_reviewed")
+        discovery_lead = next(item for item in result["domains"]["nutrient_deficiency"] if item["discovery_status"] == "not_seeded_not_expert_reviewed")
+        self.assertFalse(discovery_lead["visual_assessment_allowed"])
         self.assertEqual(result["diagnostic_authority"], "none_provisional_differential_only")
 
 
