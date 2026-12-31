@@ -80,6 +80,39 @@ def _fetch_edges(src_ids: list) -> dict:
         return {}
 
 
+def _fetch_sources(card_ids: list[str]) -> dict[str, list[dict]]:
+    """Fetch source-level provenance for retrieved cards from the governance source table."""
+    if not card_ids:
+        return {}
+    try:
+        r = requests.get(
+            SUPABASE_URL + "/rest/v1/kb_card_sources",
+            headers=HEADERS,
+            params={
+                "card_id": "in.(" + ",".join(card_ids) + ")",
+                "select": "source_id,card_id,source_type,title,publisher,authors,published_at,url,doi,accession,evidence_level,supports,notes",
+                "limit": "500",
+            },
+            timeout=8,
+        )
+        if r.status_code != 200:
+            print(f"[l4] kb_card_sources fetch HTTP {r.status_code}", flush=True)
+            return {}
+        by_card: dict[str, list[dict]] = {}
+        for source in r.json():
+            by_card.setdefault(source["card_id"], []).append({
+                key: source.get(key) for key in (
+                    "source_id", "source_type", "title", "publisher", "authors",
+                    "published_at", "url", "doi", "accession", "evidence_level",
+                    "supports", "notes",
+                )
+            })
+        return by_card
+    except Exception as exc:
+        print(f"[l4] _fetch_sources failed: {exc}", flush=True)
+        return {}
+
+
 def _fetch_card_by_id(card_id: str) -> Optional[dict]:
     try:
         r = requests.get(
@@ -199,7 +232,9 @@ def build_candidate_pack(
 
     unique.sort(key=lambda c: _score_card(c, region_code), reverse=True)
     final = unique[:limit]
+    sources_by_card = _fetch_sources([card["card_id"] for card in final])
     for card in final:
+        card["source_refs"] = sources_by_card.get(card["card_id"], [])
         card["retrieval_score"] = round(_score_card(card, region_code), 4)
         card["evidence_status"] = card.get("evidence_status") or "unreviewed"
 
