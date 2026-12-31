@@ -128,8 +128,9 @@ class MZ123CaptureMatrixTests(unittest.TestCase):
         soybean_migration = Path("supabase/migrations/202612310011_mz17_1_soybean_capture_view_tags.sql").read_text()
         groundnut_migration = Path("supabase/migrations/202612310012_mz18_1_groundnut_capture_view_tags.sql").read_text()
         yam_migration = Path("supabase/migrations/202612310013_mz19_1_yam_capture_view_tags.sql").read_text()
-        matches = re.findall(r"check\s*\(\s*view_tag\s+in\s*\((.*?)\)\s*\)", migration + "\n" + rice_migration + "\n" + cassava_migration + "\n" + potato_migration + "\n" + sweetpotato_migration + "\n" + soybean_migration + "\n" + groundnut_migration + "\n" + yam_migration, re.S)
-        self.assertEqual(len(matches), 8, "Could not locate maize, rice, cassava, potato, sweet potato, soybean, groundnut and yam view_tag constraints")
+        tomato_migration = Path("supabase/migrations/202612310016_mz20_1_tomato_capture_view_tags.sql").read_text()
+        matches = re.findall(r"check\s*\(\s*view_tag\s+in\s*\((.*?)\)\s*\)", migration + "\n" + rice_migration + "\n" + cassava_migration + "\n" + potato_migration + "\n" + sweetpotato_migration + "\n" + soybean_migration + "\n" + groundnut_migration + "\n" + yam_migration + "\n" + tomato_migration, re.S)
+        self.assertEqual(len(matches), 9, "Could not locate all nine crop view_tag constraints")
         database_views = set().union(*(set(re.findall(r"'([a-z_]+)'", match)) for match in matches))
         from app.services.cassava_diagnostics import CASSAVA_VIEW_ORGAN
         from app.services.potato_diagnostics import POTATO_VIEW_ORGAN
@@ -137,7 +138,8 @@ class MZ123CaptureMatrixTests(unittest.TestCase):
         from app.services.soybean_diagnostics import SOYBEAN_VIEW_ORGAN
         from app.services.groundnut_diagnostics import GROUNDNUT_VIEW_ORGAN
         from app.services.yam_diagnostics import YAM_VIEW_ORGAN
-        expected_views = set(diagnostic_cases.VIEW_ORGAN) | set(diagnostic_cases.RICE_VIEW_ORGAN) | set(CASSAVA_VIEW_ORGAN) | set(POTATO_VIEW_ORGAN) | set(SWEETPOTATO_VIEW_ORGAN) | set(SOYBEAN_VIEW_ORGAN) | set(GROUNDNUT_VIEW_ORGAN) | set(YAM_VIEW_ORGAN)
+        from app.services.tomato_diagnostics import TOMATO_VIEW_ORGAN
+        expected_views = set(diagnostic_cases.VIEW_ORGAN) | set(diagnostic_cases.RICE_VIEW_ORGAN) | set(CASSAVA_VIEW_ORGAN) | set(POTATO_VIEW_ORGAN) | set(SWEETPOTATO_VIEW_ORGAN) | set(SOYBEAN_VIEW_ORGAN) | set(GROUNDNUT_VIEW_ORGAN) | set(YAM_VIEW_ORGAN) | set(TOMATO_VIEW_ORGAN)
         self.assertEqual(database_views, expected_views)
 
     def test_every_capture_view_has_an_organ_and_explicit_thresholds(self):
@@ -147,7 +149,8 @@ class MZ123CaptureMatrixTests(unittest.TestCase):
         from app.services.soybean_diagnostics import SOYBEAN_VIEW_ORGAN
         from app.services.groundnut_diagnostics import GROUNDNUT_VIEW_ORGAN
         from app.services.yam_diagnostics import YAM_VIEW_ORGAN
-        expected = {**diagnostic_cases.VIEW_ORGAN, **diagnostic_cases.RICE_VIEW_ORGAN, **CASSAVA_VIEW_ORGAN, **POTATO_VIEW_ORGAN, **SWEETPOTATO_VIEW_ORGAN, **SOYBEAN_VIEW_ORGAN, **GROUNDNUT_VIEW_ORGAN, **YAM_VIEW_ORGAN}
+        from app.services.tomato_diagnostics import TOMATO_VIEW_ORGAN
+        expected = {**diagnostic_cases.VIEW_ORGAN, **diagnostic_cases.RICE_VIEW_ORGAN, **CASSAVA_VIEW_ORGAN, **POTATO_VIEW_ORGAN, **SWEETPOTATO_VIEW_ORGAN, **SOYBEAN_VIEW_ORGAN, **GROUNDNUT_VIEW_ORGAN, **YAM_VIEW_ORGAN, **TOMATO_VIEW_ORGAN}
         self.assertEqual(set(CAPTURE_QUALITY_REQUIREMENTS), set(expected))
         for view, profile in CAPTURE_QUALITY_REQUIREMENTS.items():
             self.assertEqual(profile["organ"], expected[view])
