@@ -50,6 +50,15 @@ class MZ211PepperCaptureTests(unittest.TestCase):
         self.assertTrue(all(set(row["views"]).issubset(PEPPER_VIEW_ORGAN) for row in bundle["disease_claim_packets"]))
         self.assertIn("species is farmer-declared metadata", bundle["identity_policy"])
 
+    def test_pest_leads_are_quarantined_and_do_not_claim_species(self):
+        leads = pepper_discovery_leads_for_view("pepper_flower_cluster")
+        self.assertTrue(any(row["category"] == "pest" for row in leads))
+        for row in leads:
+            if row["category"] == "pest":
+                self.assertTrue(row["quarantine_flag"])
+                self.assertEqual(row["evidence_status"], "draft")
+                self.assertIn("species", row["source_limitations"].lower())
+
     def test_release_gate_is_not_promoted(self):
         result = build_structured_differentials([], {"growth_stage": "fruiting"}, "pepper")
         self.assertEqual(result["diagnostic_authority"], "none_provisional_differential_only")
