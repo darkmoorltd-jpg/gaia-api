@@ -131,7 +131,7 @@ class MZ123CaptureMatrixTests(unittest.TestCase):
         tomato_migration = Path("supabase/migrations/202612310016_mz20_1_tomato_capture_view_tags.sql").read_text()
         pepper_migration = Path("supabase/migrations/202612310017_mz21_1_pepper_capture_view_tags.sql").read_text()
         eggplant_migration = Path("supabase/migrations/202612310023_mz22_1_eggplant_capture_view_tags.sql").read_text()
-        matches = re.findall(r"check\s*\(\s*view_tag\s+in\s*\((.*?)\)\s*\)", migration + "\n" + rice_migration + "\n" + cassava_migration + "\n" + potato_migration + "\n" + sweetpotato_migration + "\n" + soybean_migration + "\n" + groundnut_migration + "\n" + yam_migration + "\n" + tomato_migration + "\n" + pepper_migration, re.S)
+        matches = re.findall(r"check\s*\(\s*view_tag\s+in\s*\((.*?)\)\s*\)", migration + "\n" + rice_migration + "\n" + cassava_migration + "\n" + potato_migration + "\n" + sweetpotato_migration + "\n" + soybean_migration + "\n" + groundnut_migration + "\n" + yam_migration + "\n" + tomato_migration + "\n" + pepper_migration + "\n" + eggplant_migration, re.S)
         self.assertEqual(len(matches), 11, "Could not locate all eleven crop view_tag constraints")
         database_views = set().union(*(set(re.findall(r"'([a-z_]+)'", match)) for match in matches))
         from app.services.cassava_diagnostics import CASSAVA_VIEW_ORGAN
