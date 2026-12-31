@@ -1,0 +1,368 @@
+{
+  "schema_version": "1.0.0",
+  "crop_key": "groundnut",
+  "common_name": "Groundnut",
+  "scientific_name": "Arachis hypogaea",
+  "packet_status": "draft_quarantine",
+  "diagnostic_eligibility": "not_eligible",
+  "release_policy": {
+    "independent_expert_review_required": true,
+    "local_occurrence_requires_evidence": true,
+    "visual_observation_is_not_lab_confirmation": true,
+    "no_disease_ranking_or_probability": true
+  },
+  "source_registry": [
+    {
+      "id": "ICRISAT_GROUNDNUT_NIGERIA",
+      "organization": "International Crops Research Institute for the Semi-Arid Tropics",
+      "title": "A Farmer's Guide to Groundnut Production in Nigeria",
+      "url": "https://agrobuss.com/wp-content/uploads/2017/03/farmers-guide-on-groundnut-production-in-nigeria-booklet-icrisat.pdf",
+      "scope": "Nigeria-focused extension guide for groundnut diseases, symptoms and management; legacy nomenclature must be reconciled and this guide is not a diagnostic assay."
+    },
+    {
+      "id": "ICRISAT_GROUNDNUT_DISEASES",
+      "organization": "ICRISAT",
+      "title": "Groundnut Diseases and their Control",
+      "url": "https://oar.icrisat.org/11529/1/Groundnut%20Production%20Manual_printed%20version.pdf",
+      "scope": "Groundnut production manual describing major Nigerian disease constraints including rosette, leaf spots, rust and aflatoxin; does not establish current local prevalence."
+    },
+    {
+      "id": "IITA_GROUNDNUT_NIGERIA",
+      "organization": "International Institute of Tropical Agriculture",
+      "title": "Better Groundnut Through Good Agricultural Practices: for Farmers in Nigeria",
+      "url": "https://biblio.iita.org/documents/U14BkN2AfricaGroundnutNothomNodev.pdf-611a557d69ca22556bb1036370e6f8e5.pdf",
+      "scope": "Nigeria farmer guide describing rosette, bacterial wilt, Aspergillus crown rot and damping-off; not isolate-level confirmation."
+    },
+    {
+      "id": "NAERLS_GROUNDNUT",
+      "organization": "National Agricultural Extension and Research Liaison Services",
+      "title": "Disease and Management of Groundnut",
+      "url": "https://kms.naerls.gov.ng/variety/viewdisease/225",
+      "scope": "Nigeria extension summary listing rosette, early/late leaf spots, rust and aflatoxin; not laboratory diagnosis."
+    },
+    {
+      "id": "ICRISAT_AFLATOXIN",
+      "organization": "Africa Soil Health Consortium / ICRISAT",
+      "title": "Groundnut production guide: Aflatoxins",
+      "url": "https://oar.icrisat.org/10832/1/562-ASHC-English-Groundnut-A4-bw-lowres.pdf",
+      "scope": "Explains Aspergillus-associated aflatoxin risk and pre-/post-harvest contamination pathways; toxin concentration requires analytical testing."
+    }
+  ],
+  "disease_claim_packets": [
+    {
+      "claim_id": "GROUNDNUT-DIS-001",
+      "name": "Groundnut rosette disease complex",
+      "category": "viral",
+      "etiology": "Groundnut rosette virus complex (GRV, GRAV and satellite RNA)",
+      "visual_claim": "Affected plants may be stunted with small, distorted leaflets and green or yellow mottling; chlorotic and green forms occur. Aphids transmit the disease. These signs overlap nutritional, herbicide and other viral disorders.",
+      "views": [
+        "groundnut_whole_plant",
+        "groundnut_upper_leaf",
+        "groundnut_lower_leaf",
+        "groundnut_leaf_underside",
+        "groundnut_field_pattern"
+      ],
+      "differentials": [
+        "nutrient deficiency",
+        "herbicide injury",
+        "other viral syndromes",
+        "mite or aphid feeding"
+      ],
+      "sources": [
+        "ICRISAT_GROUNDNUT_NIGERIA",
+        "ICRISAT_GROUNDNUT_DISEASES",
+        "NAERLS_GROUNDNUT"
+      ],
+      "limitations": "A symptom complex only. Images cannot identify GRV, GRAV, satellite RNA or aphid species. Confirm virus components using validated crop-appropriate assays where required."
+    },
+    {
+      "claim_id": "GROUNDNUT-DIS-002",
+      "name": "Early leaf spot",
+      "category": "fungal",
+      "etiology": "Cercospora arachidicola (also reported as Passalora arachidicola)",
+      "visual_claim": "Leaflets may show small brown necrotic spots with yellow halos, often more evident on the upper leaf surface; symptoms can overlap late leaf spot and other foliar injury.",
+      "views": [
+        "groundnut_upper_leaf",
+        "groundnut_lower_leaf",
+        "groundnut_leaf_lesion_closeup",
+        "groundnut_leaf_underside",
+        "groundnut_field_pattern"
+      ],
+      "differentials": [
+        "late leaf spot",
+        "rust",
+        "other fungal leaf spots",
+        "spray injury"
+      ],
+      "sources": [
+        "ICRISAT_GROUNDNUT_NIGERIA",
+        "ICRISAT_GROUNDNUT_DISEASES",
+        "NAERLS_GROUNDNUT"
+      ],
+      "limitations": "Upper-surface distribution and halo are supporting observations only. Species confirmation requires microscopy, isolation or validated molecular testing."
+    },
+    {
+      "claim_id": "GROUNDNUT-DIS-003",
+      "name": "Late leaf spot",
+      "category": "fungal",
+      "etiology": "Nothopassalora personata (syn. Cercosporidium personatum; older literature uses Phaeoisariopsis personata)",
+      "visual_claim": "Dark brown to nearly black leaflet spots may be more conspicuous on the lower surface; yellow halos can be less prominent than in early leaf spot. Defoliation may occur.",
+      "views": [
+        "groundnut_upper_leaf",
+        "groundnut_lower_leaf",
+        "groundnut_leaf_underside",
+        "groundnut_leaf_lesion_closeup",
+        "groundnut_field_pattern"
+      ],
+      "differentials": [
+        "early leaf spot",
+        "rust",
+        "other foliar pathogens",
+        "senescence"
+      ],
+      "sources": [
+        "ICRISAT_GROUNDNUT_NIGERIA",
+        "ICRISAT_GROUNDNUT_DISEASES"
+      ],
+      "limitations": "Historical sources use changing taxonomic names. Do not infer species from image or surface distribution alone; expert review and laboratory confirmation required."
+    },
+    {
+      "claim_id": "GROUNDNUT-DIS-004",
+      "name": "Groundnut rust",
+      "category": "fungal",
+      "etiology": "Puccinia arachidis",
+      "visual_claim": "Orange to reddish-brown pustules may occur especially on leaflet undersides and can rupture; affected leaves may dry and remain attached. Early pustules can be confused with other lesions.",
+      "views": [
+        "groundnut_upper_leaf",
+        "groundnut_lower_leaf",
+        "groundnut_leaf_underside",
+        "groundnut_rust_pustule_closeup",
+        "groundnut_field_pattern"
+      ],
+      "differentials": [
+        "late leaf spot",
+        "early leaf spot",
+        "other rust-like lesions",
+        "insect injury"
+      ],
+      "sources": [
+        "ICRISAT_GROUNDNUT_NIGERIA",
+        "ICRISAT_GROUNDNUT_DISEASES"
+      ],
+      "limitations": "Pustule-like appearance is not species confirmation. Microscopy or validated molecular assay is required for consequential identification."
+    },
+    {
+      "claim_id": "GROUNDNUT-DIS-005",
+      "name": "Stem and pod rot (southern blight) syndrome",
+      "category": "root_rot_syndrome",
+      "etiology": "Often associated with Athelia rolfsii (syn. Sclerotium rolfsii); other causes and secondary colonisers must be considered",
+      "visual_claim": "Plants may wilt from lower branches or stem base; dark lesions near soil level and white mycelial growth or sclerotia may be visible. Pegs and pods may rot. Visual syndrome is not enough to assign the causal organism.",
+      "views": [
+        "groundnut_whole_plant",
+        "groundnut_stem_base",
+        "groundnut_root_system",
+        "groundnut_peg_attachment",
+        "groundnut_pod_cluster",
+        "groundnut_pod_shell_closeup"
+      ],
+      "differentials": [
+        "drought",
+        "waterlogging",
+        "other root and stem rots",
+        "nematode or insect injury"
+      ],
+      "sources": [
+        "ICRISAT_GROUNDNUT_NIGERIA",
+        "ICRISAT_GROUNDNUT_DISEASES"
+      ],
+      "limitations": "Treat as a syndrome. White mycelium/sclerotia may support suspicion but do not prove A. rolfsii; submit advancing lesion margins for laboratory identification."
+    },
+    {
+      "claim_id": "GROUNDNUT-DIS-006",
+      "name": "Aspergillus crown rot and seedling blight",
+      "category": "fungal",
+      "etiology": "Aspergillus niger complex; A. flavus may also colonise groundnut and produce aflatoxins",
+      "visual_claim": "Seed or seedling rot, dark fungal growth around the crown, poor emergence or wilting may occur. Black surface growth is not sufficient to identify species or establish toxin contamination.",
+      "views": [
+        "groundnut_seedling",
+        "groundnut_stem_base",
+        "groundnut_root_system",
+        "groundnut_pod_shell_closeup",
+        "groundnut_kernel_closeup"
+      ],
+      "differentials": [
+        "other seed rots",
+        "damping-off complexes",
+        "mechanical seed injury",
+        "waterlogging"
+      ],
+      "sources": [
+        "IITA_GROUNDNUT_NIGERIA",
+        "ICRISAT_GROUNDNUT_DISEASES",
+        "ICRISAT_AFLATOXIN"
+      ],
+      "limitations": "Do not identify Aspergillus species or infer aflatoxin presence/concentration from images. Submit seed/kernel samples for fungal identification and validated aflatoxin quantification."
+    },
+    {
+      "claim_id": "GROUNDNUT-DIS-007",
+      "name": "Bacterial wilt syndrome",
+      "category": "bacterial",
+      "etiology": "Ralstonia solanacearum species complex (historically Pseudomonas solanacearum)",
+      "visual_claim": "Rapid wilt, drooping or curling and internal vascular browning may be reported. These symptoms overlap drought, root injury and fungal or oomycete wilt syndromes.",
+      "views": [
+        "groundnut_whole_plant",
+        "groundnut_seedling",
+        "groundnut_stem_base",
+        "groundnut_stem_cross_section",
+        "groundnut_root_system",
+        "groundnut_field_pattern"
+      ],
+      "differentials": [
+        "Fusarium wilt",
+        "other root rots",
+        "drought",
+        "waterlogging"
+      ],
+      "sources": [
+        "IITA_GROUNDNUT_NIGERIA",
+        "ICRISAT_GROUNDNUT_DISEASES"
+      ],
+      "limitations": "Species-complex and strain attribution is prohibited from photographs. Confirm by bacterial isolation and validated laboratory identification."
+    }
+  ],
+  "nutrient_discovery_leads": [
+    {
+      "code": "N",
+      "name": "Nitrogen",
+      "visual_lead": "General paling or yellowing, often first on older foliage, may occur; poor nodulation, ineffective rhizobia, root stress and other causes must be considered.",
+      "views": [
+        "groundnut_lower_leaf",
+        "groundnut_whole_plant",
+        "groundnut_root_nodules"
+      ]
+    },
+    {
+      "code": "P",
+      "name": "Phosphorus",
+      "visual_lead": "Stunting, dark green foliage or purpling may occur, but genotype, temperature and root restriction can alter expression.",
+      "views": [
+        "groundnut_whole_plant",
+        "groundnut_lower_leaf"
+      ]
+    },
+    {
+      "code": "K",
+      "name": "Potassium",
+      "visual_lead": "Older leaf margins may show chlorosis or necrosis; drought and disease can mimic this pattern.",
+      "views": [
+        "groundnut_lower_leaf",
+        "groundnut_leaf_lesion_closeup"
+      ]
+    },
+    {
+      "code": "Ca",
+      "name": "Calcium",
+      "visual_lead": "Poor pod fill, kernel defects or peg/pod development problems may be associated with inadequate calcium in the pegging zone; these are nonspecific.",
+      "views": [
+        "groundnut_peg_attachment",
+        "groundnut_pod_cluster",
+        "groundnut_kernel_closeup"
+      ]
+    },
+    {
+      "code": "S",
+      "name": "Sulfur",
+      "visual_lead": "General pale colour, sometimes more visible on younger leaves, may occur; distinguish from nitrogen and iron using tissue and soil data.",
+      "views": [
+        "groundnut_upper_leaf",
+        "groundnut_whole_plant"
+      ]
+    },
+    {
+      "code": "Fe",
+      "name": "Iron",
+      "visual_lead": "Interveinal chlorosis of young leaves may occur, particularly where root-zone chemistry limits availability; visual symptoms are nonspecific.",
+      "views": [
+        "groundnut_upper_leaf",
+        "groundnut_leaf_lesion_closeup"
+      ]
+    },
+    {
+      "code": "Zn",
+      "name": "Zinc",
+      "visual_lead": "Small leaves, shortened internodes or chlorosis may occur; symptoms overlap with other nutrient and root stresses.",
+      "views": [
+        "groundnut_upper_leaf",
+        "groundnut_whole_plant"
+      ]
+    },
+    {
+      "code": "Mg",
+      "name": "Magnesium",
+      "visual_lead": "Interveinal chlorosis may begin on older leaves; distinguish from potassium and other causes with tissue analysis.",
+      "views": [
+        "groundnut_lower_leaf",
+        "groundnut_leaf_underside"
+      ]
+    }
+  ],
+  "abiotic_stress_leads": [
+    {
+      "code": "DROUGHT",
+      "name": "Drought stress",
+      "visual_lead": "Wilting, canopy thinning or leaf rolling may occur; compare soil moisture, rainfall and field pattern.",
+      "views": [
+        "groundnut_whole_plant",
+        "groundnut_field_pattern",
+        "groundnut_upper_leaf"
+      ]
+    },
+    {
+      "code": "WATERLOGGING",
+      "name": "Waterlogging / poor drainage",
+      "visual_lead": "Yellowing, wilting despite wet soil, poor root function and low-lying patches may occur; root disease remains a key differential.",
+      "views": [
+        "groundnut_whole_plant",
+        "groundnut_field_pattern",
+        "groundnut_root_system"
+      ]
+    },
+    {
+      "code": "ACIDITY",
+      "name": "Soil acidity",
+      "visual_lead": "Poor growth, restricted rooting and poor pod development may accompany strongly acid soil; confirm by measured soil pH and exchangeable aluminium.",
+      "views": [
+        "groundnut_whole_plant",
+        "groundnut_root_system",
+        "groundnut_pod_cluster"
+      ]
+    },
+    {
+      "code": "CALCIUM_PEGGING",
+      "name": "Low calcium in pegging zone",
+      "visual_lead": "Poor pod fill or empty pods may occur; soil calcium and pegging-zone sampling are needed, and drought or pollination issues are alternatives.",
+      "views": [
+        "groundnut_peg_attachment",
+        "groundnut_pod_cluster",
+        "groundnut_kernel_closeup"
+      ]
+    },
+    {
+      "code": "COMPACTION",
+      "name": "Soil compaction",
+      "visual_lead": "Uneven stunting, restricted root penetration and poor pegging may occur; confirm by soil physical assessment.",
+      "views": [
+        "groundnut_whole_plant",
+        "groundnut_root_system",
+        "groundnut_field_pattern"
+      ]
+    }
+  ],
+  "curation_notes": [
+    "Groundnut rosette is a multi-agent viral complex; photographs cannot identify its component viruses or establish vector species.",
+    "Early and late leaf spot symptoms overlap. Upper/lower leaflet distribution is a clue only, not species confirmation.",
+    "Aflatoxin is a chemical hazard, not a visible diagnosis. Visual inspection cannot establish aflatoxin presence or concentration; use validated sampling and analytical testing.",
+    "Groundnut peg and pod development depends on conditions in the pegging zone; leaf-only imaging cannot assess calcium availability there.",
+    "All packets and discovery leads remain draft/unreviewed and must not be ranked as diagnoses or used for treatment recommendations."
+  ]
+}
