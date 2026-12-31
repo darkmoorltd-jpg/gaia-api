@@ -4,6 +4,7 @@ from pathlib import Path
 
 from app.routers import diagnostic_cases
 from app.services.capture_quality import CAPTURE_QUALITY_REQUIREMENTS
+from app.services.sweetpotato_diagnostics import SWEETPOTATO_VIEW_ORGAN
 from app.services.potato_diagnostics import (
     POTATO_VIEW_ORGAN, POTATO_REQUIRED_VIEWS, potato_discovery_leads_for_view,
 )
@@ -16,7 +17,7 @@ class MZ151PotatoCaptureTests(unittest.TestCase):
     def test_potato_views_are_namespaced_and_crop_isolated(self):
         self.assertEqual(len(POTATO_VIEW_ORGAN), 14)
         self.assertTrue(all(tag.startswith("potato_") for tag in POTATO_VIEW_ORGAN))
-        for other in (diagnostic_cases.VIEW_ORGAN, diagnostic_cases.RICE_VIEW_ORGAN, diagnostic_cases.CASSAVA_VIEW_ORGAN):
+        for other in (diagnostic_cases.VIEW_ORGAN, diagnostic_cases.RICE_VIEW_ORGAN, diagnostic_cases.CASSAVA_VIEW_ORGAN, SWEETPOTATO_VIEW_ORGAN):
             self.assertTrue(set(POTATO_VIEW_ORGAN).isdisjoint(other))
         self.assertIs(diagnostic_cases.CROP_VIEW_ORGAN["potato"], POTATO_VIEW_ORGAN)
 
