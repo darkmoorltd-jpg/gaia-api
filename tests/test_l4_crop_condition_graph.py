@@ -75,7 +75,7 @@ class L4CropGraphTests(unittest.TestCase):
     @patch.object(l4, "_fetch_universal_abiotic", return_value=[])
     @patch.object(l4, "_fetch_crop_edges", return_value=[])
     def test_condition_relationships_are_exposed_as_graph_edges(
-        self, _, fetch_cards, __, fetch_card, ___, ____
+        self, _, __, fetch_cards, ___, fetch_card, ____
     ):
         fetch_cards.return_value = [self.card("maize", "disease_a")]
         fetch_card.return_value = self.card("maize", "disease_b")
