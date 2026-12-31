@@ -51,22 +51,153 @@ LAB_ESCALATION = {
 
 
 MAIZE_DISCOVERY_LEADS = [
-    *[
-        {"card_id": f"maize:nutrient_def_{nutrient}", "label": f"Possible {nutrient.title()} deficiency", "category": "nutrient_def", "source_refs": [{"source_id": "FAO_TROPICAL_NUTRIENTS", "title": "FAO tropical soil and plant nutrient management guide", "publisher": "Food and Agriculture Organization", "url": "https://www.fao.org/fileadmin/templates/nr/kagera/Documents/LADA_manuals/part2_h.pdf", "supports": ["general nutrient-deficiency discovery"], "limitation": "Not sufficient for maize-specific local tissue thresholds or fertilizer prescriptions."}]}
-        for nutrient in ("nitrogen", "phosphorus", "potassium", "sulfur", "zinc", "magnesium", "iron", "calcium")
-    ],
-    *[
-        {"card_id": f"maize:abiotic_{stress}", "label": label, "category": "abiotic", "source_refs": [{"source_id": "IITA_MAIZE_OVERVIEW", "title": "Maize", "publisher": "International Institute of Tropical Agriculture", "url": "https://iita.org/maize/", "supports": ["broad maize production constraints and abiotic stress discovery"], "limitation": "Not a symptom-level or Nigerian site-specific diagnostic protocol."}]}
-        for stress, label in (
-            ("drought_heat", "Drought / heat stress"),
-            ("waterlogging_flooding", "Waterlogging / flooding"),
-            ("soil_acidity", "Soil acidity"),
-            ("salinity", "Soil salinity"),
-            ("compaction_poor_aeration", "Compaction / poor aeration"),
-            ("herbicide_phytotoxicity", "Herbicide phytotoxicity / drift"),
-        )
-    ],
+    {
+        "card_id": "maize:nutrient_def_nitrogen", "label": "Possible nitrogen deficiency", "category": "nutrient_def",
+        "required_views": ["lower_leaf", "whole_plant"],
+        "discriminators": {
+            "for_traits": ["older lower leaves yellow first", "yellowing begins at leaf tip and follows the midrib in an inverted V pattern", "spindly or stunted plant"],
+            "against_traits": ["symptoms confined to newest whorl leaves", "discrete lesions with defined margins or visible pathogen structures"],
+        },
+        "source_refs": [{"source_id": "NAERLS_SAMMAZ63", "title": "NAERLS National Farmers Help Line — SAMMAZ 63 nutrient deficiency symptoms", "url": "https://nfhl.naerls.gov.ng/index.php?action=faq&artlang=en&cat=140&id=7", "supports": ["maize N deficiency field symptoms"], "limitation": "Variety-linked Nigerian extension material; visual signs are not a nutrient assay."}, {"source_id": "SDSU_CORN_NUTRIENTS", "title": "South Dakota State University Extension — Monitoring Corn Nutrient Deficiencies", "url": "https://extension.sdstate.edu/monitoring-corn-nutrient-deficiencies-traditional-and-precision-ag-approach", "supports": ["older-leaf V-shaped N chlorosis"], "limitation": "US extension; local soil and tissue interpretation still required."}],
+    },
+    {
+        "card_id": "maize:nutrient_def_phosphorus", "label": "Possible phosphorus deficiency", "category": "nutrient_def",
+        "required_views": ["lower_leaf", "whole_plant"],
+        "discriminators": {
+            "for_traits": ["older leaves or leaf margins show reddish to purplish coloration", "young plants appear dark green and stunted"],
+            "against_traits": ["only newest leaves show interveinal chlorosis", "distinct expanding necrotic lesions or sporulation"],
+        },
+        "source_refs": [{"source_id": "NAERLS_SAMMAZ63", "title": "NAERLS National Farmers Help Line — SAMMAZ 63 nutrient deficiency symptoms", "url": "https://nfhl.naerls.gov.ng/index.php?action=faq&artlang=en&cat=140&id=7", "supports": ["early maize P purpling"], "limitation": "Purpling is nonspecific and can follow cool, wet, dry or root-restricting conditions."}, {"source_id": "FAO_LADA_CROP_STRESS", "title": "FAO LADA Manual — field indicators and nutrient deficiencies", "url": "https://www.fao.org/fileadmin/templates/nr/kagera/Documents/LADA_manuals/MANUAL2_final_draft.pdf#page=74", "supports": ["visual symptoms overlap with other stressors"], "limitation": "General field assessment guidance, not a maize nutrient assay."}],
+    },
+    {
+        "card_id": "maize:nutrient_def_potassium", "label": "Possible potassium deficiency", "category": "nutrient_def",
+        "required_views": ["lower_leaf", "whole_plant"],
+        "discriminators": {
+            "for_traits": ["older lower leaves show yellowing and necrosis along tips and outer margins", "marginal scorch progresses upward from older to younger leaves"],
+            "against_traits": ["youngest leaves alone show uniform chlorosis", "lesions are discrete and bounded rather than marginal"],
+        },
+        "source_refs": [{"source_id": "NAERLS_SAMMAZ63", "title": "NAERLS National Farmers Help Line — SAMMAZ 63 nutrient deficiency symptoms", "url": "https://nfhl.naerls.gov.ng/index.php?action=faq&artlang=en&cat=140&id=7", "supports": ["lower-leaf K streaking and marginal scorch"], "limitation": "Visual signs are not a substitute for soil/tissue testing."}, {"source_id": "SDSU_CORN_NUTRIENTS", "title": "South Dakota State University Extension — Monitoring Corn Nutrient Deficiencies", "url": "https://extension.sdstate.edu/monitoring-corn-nutrient-deficiencies-traditional-and-precision-ag-approach", "supports": ["older-leaf K marginal necrosis"], "limitation": "US extension; local thresholds are not inferred."}],
+    },
+    {
+        "card_id": "maize:nutrient_def_sulfur", "label": "Possible sulfur deficiency", "category": "nutrient_def",
+        "required_views": ["upper_whorl", "lower_leaf", "whole_plant"],
+        "discriminators": {
+            "for_traits": ["newer leaves appear uniformly pale green or yellow", "young leaves show pale interveinal striping", "stunted or slender growth"],
+            "against_traits": ["older leaves are affected first with a strong inverted V pattern", "only old leaf margins show necrosis"],
+        },
+        "source_refs": [{"source_id": "NAERLS_SAMMAZ63", "title": "NAERLS National Farmers Help Line — SAMMAZ 63 nutrient deficiency symptoms", "url": "https://nfhl.naerls.gov.ng/index.php?action=faq&artlang=en&cat=140&id=7", "supports": ["young-leaf sulfur paling and light veins"], "limitation": "Symptoms overlap with N deficiency and other stress."}, {"source_id": "SDSU_CORN_NUTRIENTS", "title": "South Dakota State University Extension — Monitoring Corn Nutrient Deficiencies", "url": "https://extension.sdstate.edu/monitoring-corn-nutrient-deficiencies-traditional-and-precision-ag-approach", "supports": ["S deficiency in newest leaves"], "limitation": "US extension; requires local soil/tissue interpretation."}],
+    },
+    {
+        "card_id": "maize:nutrient_def_zinc", "label": "Possible zinc deficiency", "category": "nutrient_def",
+        "required_views": ["upper_whorl", "whole_plant"],
+        "discriminators": {
+            "for_traits": ["newer upper leaves show broad pale or white bands on both sides of the midrib", "interveinal striping begins near the leaf base", "shortened internodes and stunting"],
+            "against_traits": ["only older lower leaves show V-shaped yellowing", "uniform damage limited to spray-exposed leaf surfaces"],
+        },
+        "source_refs": [{"source_id": "NAERLS_SAMMAZ63", "title": "NAERLS National Farmers Help Line — SAMMAZ 63 nutrient deficiency symptoms", "url": "https://nfhl.naerls.gov.ng/index.php?action=faq&artlang=en&cat=140&id=7", "supports": ["pale leaf base and interveinal zinc streaks"], "limitation": "Visual signs are not proof of zinc deficiency."}, {"source_id": "SDSU_CORN_NUTRIENTS", "title": "South Dakota State University Extension — Monitoring Corn Nutrient Deficiencies", "url": "https://extension.sdstate.edu/monitoring-corn-nutrient-deficiencies-traditional-and-precision-ag-approach", "supports": ["upper-canopy zinc striping"], "limitation": "US extension; confirm with locally interpreted tissue and soil tests."}],
+    },
+    {
+        "card_id": "maize:nutrient_def_magnesium", "label": "Possible magnesium deficiency", "category": "nutrient_def",
+        "required_views": ["lower_leaf", "whole_plant"],
+        "discriminators": {
+            "for_traits": ["older lower leaves show interveinal yellow or white streaking with greener veins", "severe symptoms progress to reddish-purple tissue or marginal necrosis"],
+            "against_traits": ["youngest leaves are uniformly pale while older leaves remain green", "lesions have discrete pathogen-like margins"],
+        },
+        "source_refs": [{"source_id": "NAERLS_SAMMAZ63", "title": "NAERLS National Farmers Help Line — SAMMAZ 63 nutrient deficiency symptoms", "url": "https://nfhl.naerls.gov.ng/index.php?action=faq&artlang=en&cat=140&id=7", "supports": ["older-leaf magnesium chlorosis with green veins"], "limitation": "Visual signs overlap with other nutrient and abiotic disorders."}, {"source_id": "SDSU_CORN_NUTRIENTS", "title": "South Dakota State University Extension — Monitoring Corn Nutrient Deficiencies", "url": "https://extension.sdstate.edu/monitoring-corn-nutrient-deficiencies-traditional-and-precision-ag-approach", "supports": ["lower-leaf Mg interveinal striping"], "limitation": "US extension; no local tissue threshold is asserted."}],
+    },
+    {
+        "card_id": "maize:nutrient_def_iron", "label": "Possible iron deficiency", "category": "nutrient_def",
+        "required_views": ["upper_whorl", "whole_plant"],
+        "discriminators": {
+            "for_traits": ["newest leaves show interveinal chlorosis with veins remaining greener", "young leaf tissue becomes pale green to yellow"],
+            "against_traits": ["older leaves show the earliest V-shaped midrib chlorosis", "marginal necrosis begins on older leaves"],
+        },
+        "source_refs": [{"source_id": "SDSU_CORN_NUTRIENTS", "title": "South Dakota State University Extension — Monitoring Corn Nutrient Deficiencies", "url": "https://extension.sdstate.edu/monitoring-corn-nutrient-deficiencies-traditional-and-precision-ag-approach", "supports": ["young-leaf iron chlorosis"], "limitation": "Iron deficiency requires soil/tissue context; high-pH and other root-zone factors matter."}, {"source_id": "UGA_CORN_DIAGNOSTIC", "title": "University of Georgia — Georgia Corn Diagnostic Guide", "url": "https://fieldreport.caes.uga.edu/publications/B1221/georgia-corn-diagnostic-guide/", "supports": ["upper-leaf iron interveinal chlorosis"], "limitation": "US regional guide; not a Nigerian prevalence claim."}],
+    },
+    {
+        "card_id": "maize:nutrient_def_calcium", "label": "Possible calcium deficiency", "category": "nutrient_def",
+        "required_views": ["upper_whorl", "whole_plant"],
+        "discriminators": {
+            "for_traits": ["newest leaves show pale or whitish tip injury or spots", "emerging leaves are distorted, curled or stick together near the whorl", "growth point appears stunted"],
+            "against_traits": ["older leaves alone show marginal scorch", "lesions are discrete and expanding with pathogen signs"],
+        },
+        "source_refs": [{"source_id": "SDSU_CORN_NUTRIENTS", "title": "South Dakota State University Extension — Monitoring Corn Nutrient Deficiencies", "url": "https://extension.sdstate.edu/monitoring-corn-nutrient-deficiencies-traditional-and-precision-ag-approach", "supports": ["young-leaf calcium symptom descriptions"], "limitation": "Visual symptoms are not a tissue diagnosis."}, {"source_id": "UGA_CORN_DIAGNOSTIC", "title": "University of Georgia — Georgia Corn Diagnostic Guide", "url": "https://fieldreport.caes.uga.edu/publications/B1221/georgia-corn-diagnostic-guide/", "supports": ["young-leaf calcium injury"], "limitation": "US regional guide; confirm locally."}],
+    },
+    {
+        "card_id": "maize:abiotic_drought_heat", "label": "Drought / heat stress", "category": "abiotic",
+        "required_views": ["whole_plant", "upper_blade"],
+        "discriminators": {
+            "for_traits": ["leaves roll tightly or wilt during hot periods", "foliage appears grey-green or desiccated", "symptoms track dry or exposed field zones"],
+            "against_traits": ["soil is saturated and plants show waterlogging context", "discrete lesions or pathogen structures explain the pattern"],
+        },
+        "source_refs": [{"source_id": "SDSU_CORN_NUTRIENTS", "title": "South Dakota State University Extension — Monitoring Corn Nutrient Deficiencies", "url": "https://extension.sdstate.edu/monitoring-corn-nutrient-deficiencies-traditional-and-precision-ag-approach", "supports": ["corn drought rolling and grey-green foliage"], "limitation": "US extension; confirm with soil moisture and weather records."}, {"source_id": "NAADS_MAIZE_GUIDE", "title": "Uganda NAADS — Maize Growers Guide", "url": "https://www.naads.or.ug/wp-content/uploads/2021/02/maize-growers-guide-zas.pdf#page=4", "supports": ["maize drought and heat sensitivity around flowering"], "limitation": "Regional agronomy guide; not an image-only diagnosis."}],
+    },
+    {
+        "card_id": "maize:abiotic_waterlogging_flooding", "label": "Waterlogging / flooding stress", "category": "abiotic",
+        "required_views": ["whole_plant", "root_crown"],
+        "discriminators": {
+            "for_traits": ["stunting or chlorosis in low-lying or poorly drained zones", "wilting despite visibly wet or ponded soil", "root-zone discoloration or decay requires direct root inspection"],
+            "against_traits": ["dry soil and persistent midday leaf rolling", "symptoms are limited to isolated leaf lesions"],
+        },
+        "source_refs": [{"source_id": "CGIAR_MAIZE_WATERLOGGING", "title": "Phenotyping for Abiotic Stress Tolerance in Maize — Waterlogging Stress", "url": "https://excellenceinbreeding.org/sites/default/files/manual/57827.pdf#page=7", "supports": ["maize root-zone oxygen stress under waterlogging"], "limitation": "Research/phenotyping manual; field diagnosis also requires drainage and duration context."}, {"source_id": "NAADS_MAIZE_GUIDE", "title": "Uganda NAADS — Maize Growers Guide", "url": "https://www.naads.or.ug/wp-content/uploads/2021/02/maize-growers-guide-zas.pdf#page=4", "supports": ["maize susceptibility to waterlogging"], "limitation": "Regional agronomy guidance."}],
+    },
+    {
+        "card_id": "maize:abiotic_soil_acidity", "label": "Soil acidity / pH-related nutrient unavailability", "category": "abiotic",
+        "required_views": ["whole_plant", "root_crown", "root_washed"],
+        "discriminators": {
+            "for_traits": ["patchy stunting or chlorosis associated with soil zones", "restricted or poorly developed root system may be visible"],
+            "against_traits": ["normal soil pH and no soil-zone association", "a specific pathogen sign is independently confirmed"],
+        },
+        "source_refs": [{"source_id": "IITA_NIGERIA_MAIZE_GUIDE", "title": "IITA — Guide to Maize Production in Northern Nigeria", "url": "https://biblio.iita.org/documents/U20BkKamaraMaizeNothomNodev.pdf-0fe7595936d0dfc6f3535474610e8cbe.pdf#page=19", "supports": ["soil pH outside crop range can alter nutrient availability and toxicity"], "limitation": "Regional guide; the visual phenotype is nonspecific and requires soil pH analysis."}],
+    },
+    {
+        "card_id": "maize:abiotic_salinity", "label": "Soil salinity stress", "category": "abiotic",
+        "required_views": ["whole_plant", "upper_blade", "root_washed"],
+        "discriminators": {
+            "for_traits": ["uneven stunting or poor establishment associated with soil zones", "leaf-tip or marginal necrosis may occur under salt stress"],
+            "against_traits": ["normal soil electrical conductivity and no spatial soil pattern", "a specific pathogen sign is independently confirmed"],
+        },
+        "source_refs": [{"source_id": "FAO_LADA_CROP_STRESS", "title": "FAO LADA Manual — field indicators and nutrient deficiencies", "url": "https://www.fao.org/fileadmin/templates/nr/kagera/Documents/LADA_manuals/MANUAL2_final_draft.pdf#page=74", "supports": ["soil and root-zone stress can mimic nutrient disorders"], "limitation": "General field indicators; no maize-specific salinity visual claim is asserted."}],
+    },
+    {
+        "card_id": "maize:abiotic_compaction_poor_aeration", "label": "Soil compaction / poor aeration", "category": "abiotic",
+        "required_views": ["whole_plant", "root_crown", "root_washed"],
+        "discriminators": {
+            "for_traits": ["shallow, restricted or deformed root architecture", "uneven stunting aligned with traffic or compacted field zones", "purpling or wilting may accompany root restriction"],
+            "against_traits": ["well-developed unrestricted root system", "uniform symptoms unrelated to soil or traffic zones"],
+        },
+        "source_refs": [{"source_id": "FAO_LADA_CROP_STRESS", "title": "FAO LADA Manual — field indicators and nutrient deficiencies", "url": "https://www.fao.org/fileadmin/templates/nr/kagera/Documents/LADA_manuals/MANUAL2_final_draft.pdf#page=74", "supports": ["compaction and poor aeration can restrict roots and mimic other stress"], "limitation": "General field assessment; requires physical soil measurements."}],
+    },
+    {
+        "card_id": "maize:abiotic_herbicide_phytotoxicity", "label": "Herbicide phytotoxicity / spray drift", "category": "abiotic",
+        "required_views": ["whole_plant", "upper_blade", "upper_whorl"],
+        "discriminators": {
+            "for_traits": ["twisted, cupped or distorted newest growth", "chlorosis, bleaching or necrotic spots on exposed tissue", "injury follows field edge, spray swath or boom overlap pattern"],
+            "against_traits": ["symptoms progressively spread from plant to plant without a spray or management pattern", "independent pathogen structures or laboratory confirmation explain the symptoms"],
+        },
+        "source_refs": [{"source_id": "UGA_CORN_DIAGNOSTIC", "title": "University of Georgia — Georgia Corn Diagnostic Guide", "url": "https://fieldreport.caes.uga.edu/publications/B1221/georgia-corn-diagnostic-guide/", "supports": ["herbicide injury in corn differential"], "limitation": "US regional guide; product, rate, timing and local registration must be checked."}, {"source_id": "MU_FIELD_CROP_TROUBLESHOOTING", "title": "University of Missouri Extension — Troubleshooting Field Crop Problems", "url": "https://extension.missouri.edu/publications/g4050", "supports": ["field distribution and spray pattern help differentiate herbicide injury"], "limitation": "General field-crop extension; requires spray records and field inspection."}],
+    },
 ]
+
+
+def maize_discovery_leads_for_view(crop_key: str, view_tag: str) -> list[dict]:
+    """Return only draft discovery leads relevant to this capture view."""
+    if (crop_key or "").lower() != "maize":
+        return []
+    return [
+        {
+            **lead,
+            "common_name": lead["label"],
+            "evidence_status": "draft",
+            "discriminators": lead["discriminators"],
+            "discovery_status": "not_seeded_not_expert_reviewed",
+            "visual_assessment_allowed": True,
+            "retrieval_score": None,
+        }
+        for lead in MAIZE_DISCOVERY_LEADS
+        if view_tag in lead.get("required_views", [])
+    ]
+
 
 def _present(context: dict, key: str) -> bool:
     value = context.get(key)
@@ -89,8 +220,8 @@ def build_structured_differentials(candidates: list[dict], field_context: dict |
             if lead["card_id"] not in existing_ids:
                 candidate_rows.append({
                     **lead, "common_name": lead["label"], "evidence_status": "draft",
-                    "discriminators": {}, "discovery_status": "not_seeded_not_expert_reviewed",
-                    "visual_assessment_allowed": False,
+                    "discriminators": lead.get("discriminators") or {}, "discovery_status": "not_seeded_not_expert_reviewed",
+                    "visual_assessment_allowed": True,
                 })
     groups: dict[str, list] = {
         "infectious_disease": [], "nutrient_deficiency": [], "abiotic_stress": [], "biotic_other": []
@@ -120,8 +251,8 @@ def build_structured_differentials(candidates: list[dict], field_context: dict |
             item["field_context"] = {key: context.get(key) for key in required if _present(context, key)}
         if candidate.get("discovery_status") == "not_seeded_not_expert_reviewed":
             item["source_limitations"] = (
-                "Broad discovery reference only; no maize-specific visual claim is asserted. "
-                "This is a differential prompt, not a reviewed knowledge-base card."
+                "Draft discovery lead only; source scope is not a local diagnostic validation. "
+                "AI visual observations are provisional and cannot establish a deficiency or abiotic cause."
             )
         groups[domain].append(item)
 
