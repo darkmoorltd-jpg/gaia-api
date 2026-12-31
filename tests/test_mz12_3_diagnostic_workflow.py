@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from app.routers import diagnostic_cases
 from app.services.capture_quality import CAPTURE_QUALITY_REQUIREMENTS, compute_quality
-from app.services.diagnostic_differentials import build_structured_differentials, maize_discovery_leads_for_view
+from app.services.diagnostic_differentials import build_structured_differentials, maize_discovery_leads_for_view, rice_discovery_leads_for_view
 
 
 
@@ -180,6 +180,19 @@ class MZ123ViewSpecificDiscoveryLeadTests(unittest.TestCase):
     def test_non_maize_crop_does_not_receive_maize_discovery_leads(self):
         self.assertEqual(maize_discovery_leads_for_view("cassava", "lower_leaf"), [])
 
+    def test_rice_upper_leaf_returns_quarantined_disease_leads(self):
+        leads=rice_discovery_leads_for_view("rice_upper_leaf")
+        self.assertTrue(any(x["card_id"]=="rice:rice-dis-001" for x in leads))
+        self.assertTrue(all(x["evidence_status"] in {"unreviewed","draft"} for x in leads))
+        self.assertTrue(all(x.get("required_views") for x in leads))
+
+    def test_rice_transmitted_light_targets_bacterial_leaf_streak(self):
+        self.assertEqual({x["card_id"] for x in rice_discovery_leads_for_view("rice_leaf_transmitted_light")},{"rice:rice-dis-003"})
+
+    def test_rice_panicle_closeup_includes_false_smut_and_panicle_blight(self):
+        ids={x["card_id"] for x in rice_discovery_leads_for_view("rice_panicle_closeup")}
+        self.assertIn("rice:rice-dis-009",ids); self.assertIn("rice:rice-dis-012",ids)
+
 
 class MZ123StructuredDifferentialTests(unittest.TestCase):
     def test_nutrient_and_abiotic_candidates_require_context_and_escalate(self):
@@ -197,6 +210,13 @@ class MZ123StructuredDifferentialTests(unittest.TestCase):
         discovery_lead = next(item for item in result["domains"]["nutrient_deficiency"] if item["discovery_status"] == "not_seeded_not_expert_reviewed")
         self.assertTrue(discovery_lead["visual_assessment_allowed"])
         self.assertEqual(result["diagnostic_authority"], "none_provisional_differential_only")
+
+    def test_rice_structured_differentials_include_eight_nutrient_and_abiotic_leads(self):
+        result=build_structured_differentials([],{"growth_stage":"tillering"},"rice")
+        self.assertEqual(len(result["domains"]["nutrient_deficiency"]),8)
+        self.assertEqual(len(result["domains"]["abiotic_stress"]),8)
+        self.assertTrue(all(x["discovery_status"]=="not_seeded_not_expert_reviewed" for x in result["domains"]["nutrient_deficiency"]))
+        self.assertEqual(result["diagnostic_authority"],"none_provisional_differential_only")
 
 
 class MZ123CaseAnalysisIntegrationTests(unittest.TestCase):
