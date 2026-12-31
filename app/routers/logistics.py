@@ -7,15 +7,35 @@ from pydantic import BaseModel
 from supabase import create_client
 
 router = APIRouter()
-supabase = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_KEY"])
+
+
+def _get_supabase_client():
+    url = os.environ.get("SUPABASE_URL")
+    key = os.environ.get("SUPABASE_SERVICE_KEY")
+    if not url or not key:
+        raise HTTPException(503, "Logistics storage is not configured")
+    return create_client(url, key)
+
+
+class _LazySupabaseClient:
+    """Defer credential validation until a logistics endpoint is actually used."""
+
+    def __getattr__(self, name):
+        return getattr(_get_supabase_client(), name)
+
+
+supabase = _LazySupabaseClient()
+
 
 def _extract_user(auth_header):
     if not auth_header or not auth_header.startswith("Bearer "):
         raise HTTPException(401, "Missing token")
     token = auth_header.split(" ", 1)[1]
     try:
-        u = supabase.auth.get_user(token)
+        u = _get_supabase_client().auth.get_user(token)
         return u.user.id
+    except HTTPException:
+        raise
     except Exception:
         raise HTTPException(401, "Invalid token")
 
