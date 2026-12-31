@@ -1,0 +1,907 @@
+{
+  "snapshot_metadata": {
+    "snapshot_id": "MZ10-1-STAGING-2026-12-31",
+    "source_project_ref": "ceyngigjjkdpejvqeuzq",
+    "source_schema": "public",
+    "source_table": "kb_cards",
+    "selection": "crop_key = 'maize' AND category IN ('fungal','bacterial','viral')",
+    "captured_at_utc": "2026-12-31",
+    "record_count": 18,
+    "hash_algorithm": "SHA-256",
+    "hash_definition": "SHA-256 of PostgreSQL digest input to_jsonb(row)::text; each fingerprint covers every column in the row as returned by to_jsonb(k), including nullable fields and embedding. The legacy content_hash column is null and is not used as the snapshot fingerprint.",
+    "source_mutation": "none",
+    "governance_claims_submitted": false
+  },
+  "records": [
+    {
+      "record": {
+        "card_id": "maize:anthracnose_stalk",
+        "category": "fungal",
+        "crop_key": "maize",
+        "embedding": null,
+        "eppo_code": null,
+        "knowledge": {},
+        "updated_at": "2026-12-21T17:29:41.130305+00:00",
+        "common_name": "Anthracnose Stalk Rot",
+        "reviewed_at": null,
+        "reviewed_by": null,
+        "causal_agent": "Colletotrichum graminicola",
+        "content_hash": null,
+        "region_codes": [],
+        "source_count": 0,
+        "variety_keys": [],
+        "growth_stages": [
+          "VT_R1",
+          "R2_R5"
+        ],
+        "discriminators": {
+          "for_traits": [
+            "black shiny lesions on stalk interior",
+            "shredding",
+            "leaf sheath black",
+            "late-season collapse"
+          ],
+          "lab_confirm": "Colletotrichum culture",
+          "against_traits": [
+            "reddish interior",
+            "grey stalk",
+            "no black lesions"
+          ]
+        },
+        "mycotoxin_risk": false,
+        "required_views": [
+          "stalk_split"
+        ],
+        "affected_organs": [],
+        "embedding_model": null,
+        "evidence_status": "unreviewed",
+        "quarantine_flag": false,
+        "clamp_cap_single": 70,
+        "embedding_updated_at": null
+      },
+      "card_id": "maize:anthracnose_stalk",
+      "snapshot_sha256": "1e5f0e9232298b4859ca1b9c88f8138c59c30c1d9bb4da0febde7481d8ce1146"
+    },
+    {
+      "record": {
+        "card_id": "maize:bacterial_stalk_rot",
+        "category": "bacterial",
+        "crop_key": "maize",
+        "embedding": null,
+        "eppo_code": "ERWICR",
+        "knowledge": {},
+        "updated_at": "2026-12-21T17:29:41.130305+00:00",
+        "common_name": "Bacterial Stalk Rot",
+        "reviewed_at": null,
+        "reviewed_by": null,
+        "causal_agent": "Erwinia chrysanthemi",
+        "content_hash": null,
+        "region_codes": [],
+        "source_count": 0,
+        "variety_keys": [],
+        "growth_stages": [
+          "VT_R1",
+          "R2_R5"
+        ],
+        "discriminators": {
+          "for_traits": [
+            "soft mushy stalk",
+            "foul smell",
+            "brown water-soaked lesions",
+            "plant lodges"
+          ],
+          "lab_confirm": "Erwinia isolation",
+          "against_traits": [
+            "firm stalk",
+            "no smell",
+            "black lesions",
+            "dried stalk"
+          ]
+        },
+        "mycotoxin_risk": false,
+        "required_views": [
+          "stalk_split"
+        ],
+        "affected_organs": [],
+        "embedding_model": null,
+        "evidence_status": "unreviewed",
+        "quarantine_flag": false,
+        "clamp_cap_single": 70,
+        "embedding_updated_at": null
+      },
+      "card_id": "maize:bacterial_stalk_rot",
+      "snapshot_sha256": "5e220f14e54f4db819a1fcb1171e54c4e55f83dee7130cb47ab7c298b273de61"
+    },
+    {
+      "record": {
+        "card_id": "maize:charcoal_rot",
+        "category": "fungal",
+        "crop_key": "maize",
+        "embedding": null,
+        "eppo_code": null,
+        "knowledge": {},
+        "updated_at": "2026-12-21T17:29:41.130305+00:00",
+        "common_name": "Charcoal Rot",
+        "reviewed_at": null,
+        "reviewed_by": null,
+        "causal_agent": "Macrophomina phaseolina",
+        "content_hash": null,
+        "region_codes": [],
+        "source_count": 0,
+        "variety_keys": [],
+        "growth_stages": [
+          "V4_V8",
+          "VT_R1",
+          "R2_R5"
+        ],
+        "discriminators": {
+          "for_traits": [
+            "internal stalk shredding",
+            "black microsclerotia",
+            "premature ripening",
+            "grey stalk"
+          ],
+          "lab_confirm": "Macrophomina culture",
+          "against_traits": [
+            "reddish interior",
+            "no black dots",
+            "external green stalk"
+          ]
+        },
+        "mycotoxin_risk": false,
+        "required_views": [
+          "stalk_split"
+        ],
+        "affected_organs": [],
+        "embedding_model": null,
+        "evidence_status": "unreviewed",
+        "quarantine_flag": false,
+        "clamp_cap_single": 70,
+        "embedding_updated_at": null
+      },
+      "card_id": "maize:charcoal_rot",
+      "snapshot_sha256": "848b2bef80c1ffd5120e5c7c9da866b9c098cd5c2743250023b1ce764622a55a"
+    },
+    {
+      "record": {
+        "card_id": "maize:common_rust",
+        "category": "fungal",
+        "crop_key": "maize",
+        "embedding": null,
+        "eppo_code": "PUCCSO",
+        "knowledge": {},
+        "updated_at": "2026-12-21T17:29:41.130305+00:00",
+        "common_name": "Common Rust",
+        "reviewed_at": null,
+        "reviewed_by": null,
+        "causal_agent": "Puccinia sorghi",
+        "content_hash": null,
+        "region_codes": [],
+        "source_count": 0,
+        "variety_keys": [],
+        "growth_stages": [
+          "V4_V8",
+          "VT_R1",
+          "R2_R5"
+        ],
+        "discriminators": {
+          "for_traits": [
+            "small reddish-brown pustules",
+            "oval 1-2mm",
+            "scattered across leaf surface",
+            "no yellow halo"
+          ],
+          "lab_confirm": "Puccinia urediniospores",
+          "against_traits": [
+            "large lesions",
+            "halos",
+            "chlorosis",
+            "smooth leaf"
+          ]
+        },
+        "mycotoxin_risk": false,
+        "required_views": [
+          "upper_blade",
+          "underside_shade"
+        ],
+        "affected_organs": [],
+        "embedding_model": null,
+        "evidence_status": "unreviewed",
+        "quarantine_flag": false,
+        "clamp_cap_single": 70,
+        "embedding_updated_at": null
+      },
+      "card_id": "maize:common_rust",
+      "snapshot_sha256": "dd7753cdeebc78049882849e5708dae823c213df23fe27573564d5ea5734193e"
+    },
+    {
+      "record": {
+        "card_id": "maize:common_smut",
+        "category": "fungal",
+        "crop_key": "maize",
+        "embedding": null,
+        "eppo_code": null,
+        "knowledge": {},
+        "updated_at": "2026-12-21T17:29:41.130305+00:00",
+        "common_name": "Common Smut",
+        "reviewed_at": null,
+        "reviewed_by": null,
+        "causal_agent": "Ustilago maydis",
+        "content_hash": null,
+        "region_codes": [],
+        "source_count": 0,
+        "variety_keys": [],
+        "growth_stages": [
+          "V4_V8",
+          "VT_R1",
+          "R2_R5"
+        ],
+        "discriminators": {
+          "for_traits": [
+            "large white-silver galls on leaves, stalk, ear",
+            "galls turn black with spores"
+          ],
+          "lab_confirm": "Ustilago teliospores",
+          "against_traits": [
+            "small discrete lesions",
+            "no galling",
+            "no spores"
+          ]
+        },
+        "mycotoxin_risk": false,
+        "required_views": [
+          "upper_blade",
+          "stalk_split"
+        ],
+        "affected_organs": [],
+        "embedding_model": null,
+        "evidence_status": "unreviewed",
+        "quarantine_flag": false,
+        "clamp_cap_single": 70,
+        "embedding_updated_at": null
+      },
+      "card_id": "maize:common_smut",
+      "snapshot_sha256": "dc9563a73d09683d267a036493f5916304422263028b2162460a044e3a35e353"
+    },
+    {
+      "record": {
+        "card_id": "maize:ear_rot_aspergillus",
+        "category": "fungal",
+        "crop_key": "maize",
+        "embedding": null,
+        "eppo_code": null,
+        "knowledge": {},
+        "updated_at": "2026-12-21T17:29:41.130305+00:00",
+        "common_name": "Aspergillus Ear Rot",
+        "reviewed_at": null,
+        "reviewed_by": null,
+        "causal_agent": "Aspergillus flavus",
+        "content_hash": null,
+        "region_codes": [],
+        "source_count": 0,
+        "variety_keys": [],
+        "growth_stages": [
+          "R2_R5",
+          "R6_STORAGE"
+        ],
+        "discriminators": {
+          "for_traits": [
+            "olive-green-yellow powdery mold",
+            "kernels affected at tip of ear",
+            "yellow-green discoloration"
+          ],
+          "lab_confirm": "Aflatoxin ELISA",
+          "against_traits": [
+            "white-pink mold",
+            "blue-green aspergillus penicillium",
+            "smooth kernels"
+          ]
+        },
+        "mycotoxin_risk": true,
+        "required_views": [
+          "upper_blade"
+        ],
+        "affected_organs": [],
+        "embedding_model": null,
+        "evidence_status": "unreviewed",
+        "quarantine_flag": false,
+        "clamp_cap_single": 70,
+        "embedding_updated_at": null
+      },
+      "card_id": "maize:ear_rot_aspergillus",
+      "snapshot_sha256": "9b5d9d91c3a7c27b1d9c6f747b94a0d49af27f1b9e567d2592e5624202c65bd9"
+    },
+    {
+      "record": {
+        "card_id": "maize:ear_rot_diplodia",
+        "category": "fungal",
+        "crop_key": "maize",
+        "embedding": null,
+        "eppo_code": null,
+        "knowledge": {},
+        "updated_at": "2026-12-21T17:29:41.130305+00:00",
+        "common_name": "Diplodia Ear Rot",
+        "reviewed_at": null,
+        "reviewed_by": null,
+        "causal_agent": "Stenocarpella maydis",
+        "content_hash": null,
+        "region_codes": [],
+        "source_count": 0,
+        "variety_keys": [],
+        "growth_stages": [
+          "R2_R5",
+          "R6_STORAGE"
+        ],
+        "discriminators": {
+          "for_traits": [
+            "white-grey mycelial mat over kernels",
+            "kernels become light brown",
+            "dense mold"
+          ],
+          "lab_confirm": "Diplodia macrospora",
+          "against_traits": [
+            "pink red color",
+            "scattered kernels",
+            "olive green"
+          ]
+        },
+        "mycotoxin_risk": false,
+        "required_views": [
+          "upper_blade"
+        ],
+        "affected_organs": [],
+        "embedding_model": null,
+        "evidence_status": "unreviewed",
+        "quarantine_flag": false,
+        "clamp_cap_single": 70,
+        "embedding_updated_at": null
+      },
+      "card_id": "maize:ear_rot_diplodia",
+      "snapshot_sha256": "e9b759fa0c17a8b8b5eb17be43a40f6493cfe29755f8c03b7566973d658625d0"
+    },
+    {
+      "record": {
+        "card_id": "maize:ear_rot_fusarium",
+        "category": "fungal",
+        "crop_key": "maize",
+        "embedding": null,
+        "eppo_code": null,
+        "knowledge": {},
+        "updated_at": "2026-12-21T17:29:41.130305+00:00",
+        "common_name": "Fusarium Ear Rot",
+        "reviewed_at": null,
+        "reviewed_by": null,
+        "causal_agent": "Fusarium verticillioides",
+        "content_hash": null,
+        "region_codes": [],
+        "source_count": 0,
+        "variety_keys": [],
+        "growth_stages": [
+          "R2_R5",
+          "R6_STORAGE"
+        ],
+        "discriminators": {
+          "for_traits": [
+            "white-pink cottony growth on kernels",
+            "scattered kernels affected",
+            "star pattern on cob"
+          ],
+          "lab_confirm": "Fusarium spp. culture",
+          "against_traits": [
+            "green-black growth",
+            "dense mold mat",
+            "all kernels affected"
+          ]
+        },
+        "mycotoxin_risk": true,
+        "required_views": [
+          "upper_blade"
+        ],
+        "affected_organs": [],
+        "embedding_model": null,
+        "evidence_status": "unreviewed",
+        "quarantine_flag": false,
+        "clamp_cap_single": 70,
+        "embedding_updated_at": null
+      },
+      "card_id": "maize:ear_rot_fusarium",
+      "snapshot_sha256": "14e03ff284eb4d32fd063e7bc7410081112c70b69e1f3ac29d921bd6ab9fd500"
+    },
+    {
+      "record": {
+        "card_id": "maize:ear_rot_gibberella",
+        "category": "fungal",
+        "crop_key": "maize",
+        "embedding": null,
+        "eppo_code": null,
+        "knowledge": {},
+        "updated_at": "2026-12-21T17:29:41.130305+00:00",
+        "common_name": "Gibberella Ear Rot",
+        "reviewed_at": null,
+        "reviewed_by": null,
+        "causal_agent": "Fusarium graminearum",
+        "content_hash": null,
+        "region_codes": [],
+        "source_count": 0,
+        "variety_keys": [],
+        "growth_stages": [
+          "R2_R5",
+          "R6_STORAGE"
+        ],
+        "discriminators": {
+          "for_traits": [
+            "pink-red mold starting at tip",
+            "kernels affected at ear tip",
+            "reddish discoloration"
+          ],
+          "lab_confirm": "F. graminearum culture",
+          "against_traits": [
+            "scattered kernels",
+            "white-pink mold",
+            "olive green"
+          ]
+        },
+        "mycotoxin_risk": true,
+        "required_views": [
+          "upper_blade"
+        ],
+        "affected_organs": [],
+        "embedding_model": null,
+        "evidence_status": "unreviewed",
+        "quarantine_flag": false,
+        "clamp_cap_single": 70,
+        "embedding_updated_at": null
+      },
+      "card_id": "maize:ear_rot_gibberella",
+      "snapshot_sha256": "73d0afa7adbd72c56ccee11f9a4c6ba1d452f69f8af3971337fe9986310ffa78"
+    },
+    {
+      "record": {
+        "card_id": "maize:gls",
+        "category": "fungal",
+        "crop_key": "maize",
+        "embedding": null,
+        "eppo_code": null,
+        "knowledge": {},
+        "updated_at": "2026-12-21T17:29:41.130305+00:00",
+        "common_name": "Gray Leaf Spot",
+        "reviewed_at": null,
+        "reviewed_by": null,
+        "causal_agent": "Cercospora zeae-maydis",
+        "content_hash": null,
+        "region_codes": [],
+        "source_count": 0,
+        "variety_keys": [],
+        "growth_stages": [
+          "VT_R1",
+          "R2_R5"
+        ],
+        "discriminators": {
+          "for_traits": [
+            "rectangular tan-grey lesions with straight edges",
+            "parallel to veins",
+            "small size 0.5-2cm"
+          ],
+          "lab_confirm": "Cercospora spores",
+          "against_traits": [
+            "irregular lesions",
+            "cigar shape",
+            "cross-vein spread"
+          ]
+        },
+        "mycotoxin_risk": false,
+        "required_views": [
+          "upper_blade",
+          "underside_shade"
+        ],
+        "affected_organs": [],
+        "embedding_model": null,
+        "evidence_status": "unreviewed",
+        "quarantine_flag": false,
+        "clamp_cap_single": 70,
+        "embedding_updated_at": null
+      },
+      "card_id": "maize:gls",
+      "snapshot_sha256": "b9f36b815cfdb48e90d5e6b638ee611a459f39d685f0be98457f6e7cb714d7d1"
+    },
+    {
+      "record": {
+        "card_id": "maize:goss_wilt",
+        "category": "bacterial",
+        "crop_key": "maize",
+        "embedding": null,
+        "eppo_code": null,
+        "knowledge": {},
+        "updated_at": "2026-12-21T17:29:41.130305+00:00",
+        "common_name": "Goss's Wilt",
+        "reviewed_at": null,
+        "reviewed_by": null,
+        "causal_agent": "Clavibacter michiganensis subsp. nebraskensis",
+        "content_hash": null,
+        "region_codes": [],
+        "source_count": 0,
+        "variety_keys": [],
+        "growth_stages": [
+          "V4_V8",
+          "VT_R1"
+        ],
+        "discriminators": {
+          "for_traits": [
+            "water-soaked grey-green flecks",
+            "crystalline deposits on lesions",
+            "wavy leaf margins",
+            "dark freckles"
+          ],
+          "lab_confirm": "Clavibacter PCR",
+          "against_traits": [
+            "yellow halo",
+            "pustules",
+            "streak pattern"
+          ]
+        },
+        "mycotoxin_risk": false,
+        "required_views": [
+          "upper_blade",
+          "underside_shade"
+        ],
+        "affected_organs": [],
+        "embedding_model": null,
+        "evidence_status": "unreviewed",
+        "quarantine_flag": false,
+        "clamp_cap_single": 70,
+        "embedding_updated_at": null
+      },
+      "card_id": "maize:goss_wilt",
+      "snapshot_sha256": "20cfa48ac273f25d50f3ce8903baae84919474e61f2c33394b3fe07fb29b1513"
+    },
+    {
+      "record": {
+        "card_id": "maize:head_smut",
+        "category": "fungal",
+        "crop_key": "maize",
+        "embedding": null,
+        "eppo_code": null,
+        "knowledge": {},
+        "updated_at": "2026-12-21T17:29:41.130305+00:00",
+        "common_name": "Head Smut",
+        "reviewed_at": null,
+        "reviewed_by": null,
+        "causal_agent": "Sphacelotheca reiliana",
+        "content_hash": null,
+        "region_codes": [],
+        "source_count": 0,
+        "variety_keys": [],
+        "growth_stages": [
+          "VE_V3",
+          "V4_V8"
+        ],
+        "discriminators": {
+          "for_traits": [
+            "entire ear replaced by black spore mass",
+            "whole plant dwarfed",
+            "phyllody",
+            "no normal tassel"
+          ],
+          "lab_confirm": "Sphacelotheca spores",
+          "against_traits": [
+            "discrete galls",
+            "no full-head smut",
+            "normal tassel"
+          ]
+        },
+        "mycotoxin_risk": false,
+        "required_views": [
+          "stalk_split"
+        ],
+        "affected_organs": [],
+        "embedding_model": null,
+        "evidence_status": "unreviewed",
+        "quarantine_flag": false,
+        "clamp_cap_single": 70,
+        "embedding_updated_at": null
+      },
+      "card_id": "maize:head_smut",
+      "snapshot_sha256": "563c134da77ad588093822ec616f36e1c84ba248a16cc06cb8c78c5d594c9447"
+    },
+    {
+      "record": {
+        "card_id": "maize:mln",
+        "category": "viral",
+        "crop_key": "maize",
+        "embedding": null,
+        "eppo_code": null,
+        "knowledge": {},
+        "updated_at": "2026-12-21T17:29:41.130305+00:00",
+        "common_name": "Maize Lethal Necrosis",
+        "reviewed_at": null,
+        "reviewed_by": null,
+        "causal_agent": null,
+        "content_hash": null,
+        "region_codes": [],
+        "source_count": 0,
+        "variety_keys": [],
+        "growth_stages": [
+          "V4_V8",
+          "VT_R1"
+        ],
+        "discriminators": {
+          "for_traits": [
+            "chlorotic mottling",
+            "leaf margin necrosis",
+            "dying inner leaves",
+            "severe stunting"
+          ],
+          "lab_confirm": "MCMV + WCMV PCR",
+          "against_traits": [
+            "streak pattern on veins",
+            "rust pustules",
+            "lesion borders"
+          ]
+        },
+        "mycotoxin_risk": false,
+        "required_views": [
+          "upper_blade",
+          "underside_shade"
+        ],
+        "affected_organs": [],
+        "embedding_model": null,
+        "evidence_status": "unreviewed",
+        "quarantine_flag": true,
+        "clamp_cap_single": 70,
+        "embedding_updated_at": null
+      },
+      "card_id": "maize:mln",
+      "snapshot_sha256": "1b8165e01dbfc1a79d97ecc251910b97ce3811e12687d196e6ab9e9d339284c4"
+    },
+    {
+      "record": {
+        "card_id": "maize:msv",
+        "category": "viral",
+        "crop_key": "maize",
+        "embedding": null,
+        "eppo_code": null,
+        "knowledge": {},
+        "updated_at": "2026-12-21T17:29:41.130305+00:00",
+        "common_name": "Maize Streak Virus",
+        "reviewed_at": null,
+        "reviewed_by": null,
+        "causal_agent": null,
+        "content_hash": null,
+        "region_codes": [],
+        "source_count": 0,
+        "variety_keys": [],
+        "growth_stages": [
+          "VE_V3",
+          "V4_V8"
+        ],
+        "discriminators": {
+          "for_traits": [
+            "yellow streaks along veins",
+            "stunted plants",
+            "chlorotic stripes",
+            "leaf yellowing"
+          ],
+          "lab_confirm": "MSV ELISA or PCR",
+          "against_traits": [
+            "lesion edges",
+            "cigar lesions",
+            "spores"
+          ]
+        },
+        "mycotoxin_risk": false,
+        "required_views": [
+          "upper_blade",
+          "underside_shade"
+        ],
+        "affected_organs": [],
+        "embedding_model": null,
+        "evidence_status": "unreviewed",
+        "quarantine_flag": false,
+        "clamp_cap_single": 70,
+        "embedding_updated_at": null
+      },
+      "card_id": "maize:msv",
+      "snapshot_sha256": "252f95f1d129bbb6bd57cfc7d2cb023a003b8e90eef9abe1b268d0a481b8697d"
+    },
+    {
+      "record": {
+        "card_id": "maize:nclb",
+        "category": "fungal",
+        "crop_key": "maize",
+        "embedding": null,
+        "eppo_code": "EXERO",
+        "knowledge": {},
+        "updated_at": "2026-12-21T17:29:41.130305+00:00",
+        "common_name": "Northern Corn Leaf Blight",
+        "reviewed_at": null,
+        "reviewed_by": null,
+        "causal_agent": "Exserohilum turcicum",
+        "content_hash": null,
+        "region_codes": [],
+        "source_count": 0,
+        "variety_keys": [],
+        "growth_stages": [
+          "V4_V8",
+          "VT_R1",
+          "R2_R5"
+        ],
+        "discriminators": {
+          "for_traits": [
+            "cigar-shaped grey-green lesions 5-15cm",
+            "lesions parallel to midrib",
+            "progresses lower to upper",
+            "dark border"
+          ],
+          "lab_confirm": "Exserohilum spores on tissue",
+          "against_traits": [
+            "small circular lesions",
+            "no cigar shape",
+            "lesions on new leaf only"
+          ]
+        },
+        "mycotoxin_risk": false,
+        "required_views": [
+          "upper_blade",
+          "underside_shade"
+        ],
+        "affected_organs": [],
+        "embedding_model": null,
+        "evidence_status": "unreviewed",
+        "quarantine_flag": false,
+        "clamp_cap_single": 70,
+        "embedding_updated_at": null
+      },
+      "card_id": "maize:nclb",
+      "snapshot_sha256": "261b79c623a4cf2cd0f837f623749b0805778039827daebfd1fba75e2ef8e359"
+    },
+    {
+      "record": {
+        "card_id": "maize:sclb",
+        "category": "fungal",
+        "crop_key": "maize",
+        "embedding": null,
+        "eppo_code": "BIPOHE",
+        "knowledge": {},
+        "updated_at": "2026-12-21T17:29:41.130305+00:00",
+        "common_name": "Southern Corn Leaf Blight",
+        "reviewed_at": null,
+        "reviewed_by": null,
+        "causal_agent": "Cochliobolus heterostrophus",
+        "content_hash": null,
+        "region_codes": [],
+        "source_count": 0,
+        "variety_keys": [],
+        "growth_stages": [
+          "V4_V8",
+          "VT_R1",
+          "R2_R5"
+        ],
+        "discriminators": {
+          "for_traits": [
+            "small tan oval lesions 1-3cm",
+            "parallel sides but shorter than NCLB",
+            "may have yellow halo"
+          ],
+          "lab_confirm": "Cochliobolus spores",
+          "against_traits": [
+            "cigar-shaped lesions",
+            "grey-green color",
+            "long lesions"
+          ]
+        },
+        "mycotoxin_risk": false,
+        "required_views": [
+          "upper_blade",
+          "underside_shade"
+        ],
+        "affected_organs": [],
+        "embedding_model": null,
+        "evidence_status": "unreviewed",
+        "quarantine_flag": false,
+        "clamp_cap_single": 70,
+        "embedding_updated_at": null
+      },
+      "card_id": "maize:sclb",
+      "snapshot_sha256": "9dcefd843efce8193ab94244ec1b3f0a4dcc41944b968fc3a9e4fc0c9f7af411"
+    },
+    {
+      "record": {
+        "card_id": "maize:southern_rust",
+        "category": "fungal",
+        "crop_key": "maize",
+        "embedding": null,
+        "eppo_code": "PUCCPO",
+        "knowledge": {},
+        "updated_at": "2026-12-21T17:29:41.130305+00:00",
+        "common_name": "Southern Rust",
+        "reviewed_at": null,
+        "reviewed_by": null,
+        "causal_agent": "Puccinia polysora",
+        "content_hash": null,
+        "region_codes": [],
+        "source_count": 0,
+        "variety_keys": [],
+        "growth_stages": [
+          "V4_V8",
+          "VT_R1",
+          "R2_R5"
+        ],
+        "discriminators": {
+          "for_traits": [
+            "orange-brown pustules mostly on upper surface",
+            "smaller than common rust",
+            "dense clusters"
+          ],
+          "lab_confirm": "Puccinia polysora urediniospores",
+          "against_traits": [
+            "dark brown pustules",
+            "lower surface only",
+            "scattered"
+          ]
+        },
+        "mycotoxin_risk": false,
+        "required_views": [
+          "upper_blade",
+          "underside_shade"
+        ],
+        "affected_organs": [],
+        "embedding_model": null,
+        "evidence_status": "unreviewed",
+        "quarantine_flag": false,
+        "clamp_cap_single": 70,
+        "embedding_updated_at": null
+      },
+      "card_id": "maize:southern_rust",
+      "snapshot_sha256": "53a278f750bdfc5159609f44863cdae88fb36cae599516f552f7bb655f9ddf36"
+    },
+    {
+      "record": {
+        "card_id": "maize:stewarts_wilt",
+        "category": "bacterial",
+        "crop_key": "maize",
+        "embedding": null,
+        "eppo_code": null,
+        "knowledge": {},
+        "updated_at": "2026-12-21T17:29:41.130305+00:00",
+        "common_name": "Stewart's Wilt",
+        "reviewed_at": null,
+        "reviewed_by": null,
+        "causal_agent": "Pantoea stewartii",
+        "content_hash": null,
+        "region_codes": [],
+        "source_count": 0,
+        "variety_keys": [],
+        "growth_stages": [
+          "V4_V8",
+          "VT_R1"
+        ],
+        "discriminators": {
+          "for_traits": [
+            "pale yellow streaks with wavy margins",
+            "leaves wilt from top",
+            "stunted plants",
+            "flea beetle vector"
+          ],
+          "lab_confirm": "Pantoea culture",
+          "against_traits": [
+            "cigar-shaped fungal lesions",
+            "pustules",
+            "streaks along veins"
+          ]
+        },
+        "mycotoxin_risk": false,
+        "required_views": [
+          "upper_blade"
+        ],
+        "affected_organs": [],
+        "embedding_model": null,
+        "evidence_status": "unreviewed",
+        "quarantine_flag": false,
+        "clamp_cap_single": 70,
+        "embedding_updated_at": null
+      },
+      "card_id": "maize:stewarts_wilt",
+      "snapshot_sha256": "c93c54fcb5694e1d2c9f34b407fcef0600902ad1e27e69d425e475fa48804d92"
+    }
+  ]
+}
