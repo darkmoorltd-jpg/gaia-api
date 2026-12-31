@@ -114,7 +114,7 @@ The HTTP integration test exercises the server route contract and storage round-
 - Diagnostic case tables have RLS enabled and no client policies; service-role-only access is intentional.
 - Production database was not migrated.
 - Diagnostic case engine remains disabled by default and allowlisted to staging project ref.
-- The staging Render service remains suspended pending secure credentials and access configuration. No live mobile-to-staging request has been made.
+- The staging Render service (`gaia-api-evidence-staging`, `https://gaia-api-evidence-staging.onrender.com`) remains suspended. Its current Render environment key list does not include `SUPABASE_SERVICE_KEY` or `DEEPSEEK_API_KEY`, and its IP allowlist is still `0.0.0.0/0`; it must not be resumed until required secrets are entered through Render's dashboard and the staging access/rate-limit policy is reviewed. No live mobile-to-staging request has been made.
 
 The Supabase security advisor also reports pre-existing issues outside this change: RLS disabled on `kb_cards`, `kb_edges`, and `kb_crops`; RLS-enabled/no-policy informational findings include governance tables. Do not change these policies without a separate access-model review.
 
@@ -122,7 +122,7 @@ The Supabase security advisor also reports pre-existing issues outside this chan
 
 1. Dedicated diagnostic-case GitHub Actions workflow and final backend CI.
 2. Final mobile validation and Android APK build.
-3. Secure staging API service with staging-only credentials and restricted access. The mobile diagnostic API client now reads `EXPO_PUBLIC_GAIA_API_BASE_URL` (default remains the production API); set this to the secured staging URL in a staging build before live E2E. Do not point a production build at staging or enable the case engine on production.
+3. Secure staging API service with staging-only credentials and restricted access. The mobile diagnostic API client now reads `EXPO_PUBLIC_GAIA_API_BASE_URL` (default remains the production API); set this to `https://gaia-api-evidence-staging.onrender.com` in a staging build only after that service is secured and resumed. Do not point a production build at staging or enable the case engine on production.
 4. Live staging upload/download/analysis test with a consenting test account and non-sensitive sample images (not yet performed).
 5. Verify source rows are loaded and accurately bound to the MZ-11.2 claims.
 6. Expert review of maize nutrient/abiotic content and diagnostic capture thresholds.
