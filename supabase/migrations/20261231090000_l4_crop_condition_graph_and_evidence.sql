@@ -31,6 +31,14 @@ create table if not exists public.kb_card_sources (
     check (url is not null or doi is not null or accession is not null or notes is not null)
 );
 
+alter table public.kb_edges drop constraint if exists kb_edges_edge_type_check;
+alter table public.kb_edges
+  add constraint kb_edges_edge_type_check
+  check (edge_type in (
+    'confusable_with','mimics_deficiency','co_occurs_with','predisposes_to',
+    'crop_has_condition','shares_causal_agent','symptom_similar_to','vector_of'
+  ));
+
 alter table public.kb_edges
   add column if not exists review_status text not null default 'pending_review'
     check (review_status in ('pending_review','accepted','rejected')),
