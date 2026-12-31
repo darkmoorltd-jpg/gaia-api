@@ -16,6 +16,11 @@ on:
       - "app/services/potato_diagnostics.py"
       - "app/services/sweetpotato_diagnostics.py"
       - "app/services/soybean_diagnostics.py"
+      - "app/services/groundnut_diagnostics.py"
+      - "data/groundnut/mz18_1_groundnut_claim_packet_bundle_v1.0.0-draft.json"
+      - "tests/test_mz18_1_groundnut_diagnostic.py"
+      - "supabase/migrations/202612310012_mz18_1_groundnut_capture_view_tags.sql"
+      - "docs/GROUNDNUT_MZ18_1_MULTI_IMAGE_CASE_ENGINE.md"
       - "data/soybean/mz17_1_soybean_claim_packet_bundle_v1.0.0-draft.json"
       - "tests/test_mz17_1_soybean_diagnostic.py"
       - "supabase/migrations/202612310011_mz17_1_soybean_capture_view_tags.sql"
@@ -75,4 +80,4 @@ jobs:
       - name: Compile all application modules
         run: python -m compileall -q app
       - name: Run multi-image diagnostic case and HTTP E2E tests
-        run: python -m unittest tests.test_diagnostic_case_engine tests.test_mz12_3_diagnostic_workflow tests.test_mz14_1_cassava_diagnostic tests.test_mz15_1_potato_diagnostic tests.test_mz16_1_sweetpotato_diagnostic tests.test_mz17_1_soybean_diagnostic -v
+        run: python -m unittest tests.test_diagnostic_case_engine tests.test_mz12_3_diagnostic_workflow tests.test_mz14_1_cassava_diagnostic tests.test_mz15_1_potato_diagnostic tests.test_mz16_1_sweetpotato_diagnostic tests.test_mz17_1_soybean_diagnostic tests.test_mz18_1_groundnut_diagnostic -v
