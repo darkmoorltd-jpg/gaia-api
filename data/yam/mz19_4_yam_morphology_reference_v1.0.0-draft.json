@@ -1,0 +1,530 @@
+{
+  "schema_version": "1.0.0-draft",
+  "milestone": "MZ-19.4",
+  "title": "GAIA Yam Morphological Reference System",
+  "status": "draft_reference_not_taxonomic_identification_or_diagnostic_authority",
+  "policy": {
+    "purpose": "standardize farmer, extension-agent and curator observations of yam morphology",
+    "not_for": [
+      "automatic species identification",
+      "disease diagnosis",
+      "food safety or edibility determination"
+    ],
+    "species_resolution": "record farmer declaration and MZ-19.3 concept separately; do not infer taxon from morphology",
+    "variation": "record cultivar_or_landrace, location, planting date, growth stage and observation conditions; traits vary within species and with environment"
+  },
+  "stages": [
+    {
+      "stage_id": "emergence",
+      "window": "emergence to early vine establishment",
+      "observe": [
+        "shoot emergence date",
+        "young stem colour",
+        "young stem wing colour",
+        "early leaf formation"
+      ],
+      "caution": "Emergence timing depends on seed-tuber condition, dormancy, planting date and environment."
+    },
+    {
+      "stage_id": "vegetative",
+      "window": "active vine and leaf development",
+      "observe": [
+        "twining direction and habit",
+        "stem cross-section, wings and ridges",
+        "spines and hairiness",
+        "leaf arrangement, shape and lobing",
+        "petiole and vein traits",
+        "branching and internode measurements"
+      ]
+    },
+    {
+      "stage_id": "tuber_bulking",
+      "window": "active storage-organ development",
+      "observe": [
+        "vine vigour and senescence",
+        "tuber development only when safely exposed or at harvest",
+        "aerial bulbils where present"
+      ],
+      "caution": "Do not excavate a standing plant solely for identification; destructive tuber observations belong at harvest or an approved sampling event."
+    },
+    {
+      "stage_id": "senescence_harvest",
+      "window": "natural senescence through harvest",
+      "observe": [
+        "tuber number and shape",
+        "skin and flesh descriptors",
+        "root distribution and surface traits",
+        "tuber damage and rot as separate condition observations"
+      ],
+      "caution": "Harvest maturity, soil type, handling and storage alter tuber appearance."
+    }
+  ],
+  "organs": [
+    {
+      "organ_id": "leaf",
+      "label": "Leaf and petiole",
+      "fields": [
+        [
+          "leaf_arrangement",
+          "Arrangement on observed node",
+          "alternate|opposite|whorled|mixed_on_same_vine|not_observed"
+        ],
+        [
+          "leaf_type",
+          "Leaf type",
+          "simple|compound|lobed|other|uncertain"
+        ],
+        [
+          "leaf_shape",
+          "Blade outline",
+          "cordate|sagittate|hastate|oval|other|uncertain"
+        ],
+        [
+          "leaf_lobing",
+          "Lobe expression",
+          "none|shallow|moderate|deep|not_applicable|uncertain"
+        ],
+        [
+          "leaf_apex",
+          "Apex shape",
+          "acute|acuminate|obtuse|other|uncertain"
+        ],
+        [
+          "leaf_base",
+          "Base shape",
+          "cordate|sagittate|hastate|other|uncertain"
+        ],
+        [
+          "leaf_upper_colour",
+          "Upper surface colour",
+          "free_text_with_optional_standard_palette"
+        ],
+        [
+          "leaf_lower_colour",
+          "Lower surface colour",
+          "free_text_with_optional_standard_palette"
+        ],
+        [
+          "leaf_vein_colour",
+          "Vein colour and pattern",
+          "free_text"
+        ],
+        [
+          "leaf_hairiness",
+          "Hairiness upper and lower surfaces",
+          "absent|sparse|moderate|dense|not_observed"
+        ],
+        [
+          "leaf_texture",
+          "Texture or leatheriness",
+          "soft|intermediate|leathery|not_observed"
+        ],
+        [
+          "petiole_length_cm",
+          "Petiole length",
+          "numeric_cm"
+        ],
+        [
+          "petiole_colour",
+          "Petiole colour including pigmentation at base and blade junction",
+          "free_text"
+        ],
+        [
+          "petiole_wings",
+          "Petiole wings",
+          "absent|present|uncertain"
+        ]
+      ],
+      "capture": [
+        "upper_surface_full_blade_with_scale",
+        "lower_surface_full_blade_with_scale",
+        "petiole_leaf_junction",
+        "leaf_attachment_node"
+      ],
+      "caution": "Leaf shape, colour and lobing alone are not reliable species proof; capture mature and young leaves and more than one node."
+    },
+    {
+      "organ_id": "vine_stem",
+      "label": "Vine, stem and climbing habit",
+      "fields": [
+        [
+          "twining_direction",
+          "Direction viewed consistently from the same reference orientation",
+          "clockwise|counterclockwise|not_twining|uncertain"
+        ],
+        [
+          "stem_cross_section",
+          "Stem cross-section near base",
+          "round|square|quadrangular|octagonal|winged|other|not_observed"
+        ],
+        [
+          "stem_wings",
+          "Stem wings",
+          "absent|present|uncertain"
+        ],
+        [
+          "stem_wing_position",
+          "Position of wings",
+          "base|above_base|throughout|not_applicable"
+        ],
+        [
+          "stem_ridges",
+          "Longitudinal ridges",
+          "absent|present|uncertain"
+        ],
+        [
+          "stem_spines",
+          "Spines",
+          "absent|present|uncertain"
+        ],
+        [
+          "stem_spine_location",
+          "Spine location",
+          "base|above_base|both|not_applicable"
+        ],
+        [
+          "stem_hairiness",
+          "Stem hairiness",
+          "absent|sparse|moderate|dense|not_observed"
+        ],
+        [
+          "stem_waxiness",
+          "Stem waxiness",
+          "absent|present|uncertain"
+        ],
+        [
+          "stem_colour",
+          "Young and mature stem colours",
+          "free_text"
+        ],
+        [
+          "stem_diameter_cm",
+          "Stem diameter measured 15 cm above base where feasible",
+          "numeric_cm"
+        ],
+        [
+          "internode_length_cm",
+          "Internode length with measurement position recorded",
+          "numeric_cm"
+        ],
+        [
+          "stem_branching",
+          "Branching intensity",
+          "none|few|many|not_observed"
+        ]
+      ],
+      "capture": [
+        "vine_full_length_with_twining_support",
+        "stem_base_spines_and_wings",
+        "stem_cross_section_clean_cut",
+        "mid_vine_node_and_internode"
+      ],
+      "caution": "Twining direction must be recorded using a standardized viewing convention; do not compare records with undocumented camera/view orientation."
+    },
+    {
+      "organ_id": "tuber",
+      "label": "Underground tuber and corm",
+      "fields": [
+        [
+          "tuber_count_per_hill",
+          "Number of tubers per hill",
+          "integer"
+        ],
+        [
+          "tuber_shape",
+          "Overall tuber shape",
+          "round|oval|oval_oblong|elongated|flattened|irregular|branched|other"
+        ],
+        [
+          "tuber_relationship",
+          "Arrangement or relationship of tubers",
+          "free|clustered|fused|not_observed"
+        ],
+        [
+          "tuber_skin_colour",
+          "Skin colour at head and midsection",
+          "free_text"
+        ],
+        [
+          "tuber_skin_texture",
+          "Surface texture",
+          "smooth|rough|wrinkled|cracked|prickly|mixed"
+        ],
+        [
+          "tuber_roots",
+          "Roots on tuber surface",
+          "absent|few|moderate|many"
+        ],
+        [
+          "tuber_root_position",
+          "Root distribution",
+          "lower|middle|upper|entire_surface|not_observed"
+        ],
+        [
+          "tuber_skin_thickness",
+          "Skin thickness",
+          "thin|intermediate|thick|not_measured"
+        ],
+        [
+          "corm_presence",
+          "Corm presence",
+          "absent|present|uncertain"
+        ],
+        [
+          "corm_separability",
+          "Corm separability from tuber",
+          "separable|not_separable|not_observed"
+        ]
+      ],
+      "capture": [
+        "whole_tuber_with_scale_and_label",
+        "head_and_neck_detail",
+        "midsection_skin_detail",
+        "tuber_cluster_and_corm_context"
+      ],
+      "caution": "Tuber shape and skin are strongly affected by soil, harvest damage, age, cultivar and storage. Do not infer species from one tuber photograph."
+    },
+    {
+      "organ_id": "tuber_flesh",
+      "label": "Tuber cut surface and flesh",
+      "fields": [
+        [
+          "flesh_colour_head",
+          "Flesh colour near head",
+          "white|cream|yellow|purple|mixed|other|not_observed"
+        ],
+        [
+          "flesh_colour_centre",
+          "Flesh colour at central transverse section",
+          "white|cream|yellow|purple|mixed|other|not_observed"
+        ],
+        [
+          "flesh_colour_base",
+          "Flesh colour near base",
+          "white|cream|yellow|purple|mixed|other|not_observed"
+        ],
+        [
+          "flesh_uniformity",
+          "Colour uniformity across section",
+          "uniform|non_uniform|not_observed"
+        ],
+        [
+          "flesh_texture",
+          "Raw flesh texture",
+          "free_text"
+        ],
+        [
+          "oxidation_after_cut",
+          "Colour change after cutting",
+          "none|slight|moderate|strong|not_recorded"
+        ],
+        [
+          "oxidation_time_minutes",
+          "Time from cut to observation",
+          "numeric_minutes"
+        ],
+        [
+          "gum_release",
+          "Gum release from cut surface",
+          "none|low|moderate|high|not_recorded"
+        ]
+      ],
+      "capture": [
+        "fresh_transverse_cut_with_scale",
+        "fresh_longitudinal_cut_with_scale",
+        "repeat_cut_surface_at_recorded_elapsed_time"
+      ],
+      "caution": "Do not taste or handle unknown yam sap for characterization. Record irritation or exudate only under approved field-safety procedures."
+    },
+    {
+      "organ_id": "aerial_bulbil",
+      "label": "Aerial tubers / bulbils",
+      "fields": [
+        [
+          "bulbil_presence",
+          "Bulbil presence on vine",
+          "absent|present|not_observed"
+        ],
+        [
+          "bulbil_position",
+          "Position on vine",
+          "leaf_axil|other|not_observed"
+        ],
+        [
+          "bulbil_number",
+          "Bulbil count on sampled vine",
+          "integer"
+        ],
+        [
+          "bulbil_shape",
+          "Bulbil shape",
+          "round|oval|irregular|other|not_observed"
+        ],
+        [
+          "bulbil_size_mm",
+          "Bulbil dimensions",
+          "numeric_mm"
+        ],
+        [
+          "bulbil_surface",
+          "Bulbil surface",
+          "smooth|rough|other|not_observed"
+        ]
+      ],
+      "capture": [
+        "bulbil_attached_in_leaf_axil",
+        "bulbil_detached_with_scale",
+        "vine_context_showing_multiple_nodes"
+      ],
+      "caution": "Absence in one image or one growth stage does not establish that a plant cannot produce bulbils."
+    },
+    {
+      "organ_id": "root_system",
+      "label": "Roots and basal attachment",
+      "fields": [
+        [
+          "root_type",
+          "Observed root category",
+          "fibrous|anchor|tuber_surface|basal|mixed|uncertain"
+        ],
+        [
+          "root_spininess",
+          "Root spines",
+          "absent|few|many|not_observed"
+        ],
+        [
+          "root_distribution",
+          "Root distribution",
+          "localized|spread|not_observed"
+        ],
+        [
+          "root_condition",
+          "Visible root condition",
+          "intact|damaged|discoloured|rotted|not_assessed"
+        ]
+      ],
+      "capture": [
+        "washed_root_system_full_context",
+        "root_tuber_attachment",
+        "root_closeup_with_scale"
+      ],
+      "caution": "Root damage and rot are condition observations, not species traits; distinguish field damage from pathology."
+    }
+  ],
+  "comparative_notes": [
+    {
+      "concept_id": "yam.water_yam.alata",
+      "note": "Winged stems and aerial tubers may occur; IITA/IPGRI descriptor sources specifically list stem wings, wing colour and bulbil presence among descriptors for D. alata. These are supporting observations, not a stand-alone identification key.",
+      "source_refs": [
+        "IPGRI_IITA_1997",
+        "IITA_ALATA_MORPH_2015"
+      ]
+    },
+    {
+      "concept_id": "yam.guinea_yam.rotundata_group",
+      "note": "The key in the yam descriptor manual contrasts the cultivated African Guinea-yam group with other Dioscorea using twining direction, stem wings/ridges, spines and tuber dormancy. Treat this as a field identification aid only, not proof of cultivar or taxonomic identity.",
+      "source_refs": [
+        "IPGRI_IITA_1997"
+      ]
+    },
+    {
+      "concept_id": "yam.bitter_yam.dumetorum",
+      "note": "Compound/trifoliate foliage is described in general Dioscorea literature for D. dumetorum; confirm leaf type across multiple mature nodes and seek expert review.",
+      "source_refs": [
+        "IITA_DIOSCOREA_REVIEW_2011"
+      ]
+    },
+    {
+      "concept_id": "yam.aerial_yam.bulbifera",
+      "note": "Large aerial bulbils and heart-shaped leaves are described as useful field characters in the yam species key; confirm both vine context and leaf morphology.",
+      "source_refs": [
+        "IPGRI_IITA_1997"
+      ]
+    },
+    {
+      "concept_id": "yam.guinea_yam.cayenensis_group",
+      "note": "Do not use leaf colour or tuber flesh colour alone to separate yellow Guinea yam from white Guinea yam; cultivar and environmental variation require multi-character assessment and expert review.",
+      "source_refs": [
+        "IPGRI_IITA_1997",
+        "IITA_ACCESSION_MORPH_2012"
+      ]
+    }
+  ],
+  "capture_protocol": {
+    "minimum_views": [
+      "leaf_upper",
+      "leaf_lower",
+      "petiole_junction",
+      "vine_habit",
+      "stem_base",
+      "stem_cross_section_if_permitted",
+      "tuber_whole_at_harvest",
+      "tuber_cut_surface_at_harvest"
+    ],
+    "metadata_required": [
+      "farmer_declared_name",
+      "taxon_concept_id_if_resolved",
+      "cultivar_or_landrace_if_known",
+      "farm_region",
+      "observation_date",
+      "planting_date_if_known",
+      "growth_stage",
+      "plant_id_or_hill_id",
+      "observer_role",
+      "scale_reference_present",
+      "photo_organ_and_view"
+    ],
+    "repeat_sampling": "At least three plants/hills where practical; retain plant-level records and do not pool observations before review.",
+    "image_safety": "No destructive excavation of live plants solely for visual classification; tuber and cut-surface capture at normal harvest or approved sampling."
+  },
+  "quality_and_interpretation": {
+    "single_trait_rule": "No single morphological trait is sufficient for species confirmation.",
+    "confidence_rule": "Do not emit numeric species confidence from this reference system.",
+    "allowed_output": "structured observations, missing-view prompts, and curator review queue",
+    "disallowed_output": "species prediction, disease prediction, or treatment recommendation",
+    "uncertainty_values": [
+      "not_observed",
+      "not_applicable",
+      "uncertain",
+      "damaged_or_unreadable"
+    ],
+    "expert_gate": "Independent Dioscorea taxonomist review plus voucher-linked specimens and locality/cultivar metadata before any identification key or classifier is released."
+  },
+  "sources": [
+    {
+      "source_id": "IPGRI_IITA_1997",
+      "title": "Descriptors for Yam (Dioscorea spp.)",
+      "publisher": "IPGRI / IITA",
+      "year": 1997,
+      "url": "https://cropgenebank.sgrp.cgiar.org/images/file/learning_space/descriptors_yam.pdf"
+    },
+    {
+      "source_id": "IITA_ALATA_MORPH_2015",
+      "title": "Morphological, SSR and ploidy analysis of water yam (Dioscorea alata L.) accessions",
+      "publisher": "Genetic Resources and Crop Evolution / IITA repository",
+      "year": 2015,
+      "url": "https://biblio.iita.org/documents/S15ArtGirmatessemaMorphologicalInthomNodev.pdf-bb0b794bd01f203706b63fdccab4d5b8.pdf"
+    },
+    {
+      "source_id": "IITA_ACCESSION_MORPH_2012",
+      "title": "Morphological characterization of yam accessions",
+      "publisher": "Genetic Resources and Crop Evolution / IITA repository",
+      "year": 2012,
+      "url": "https://biblio.iita.org/documents/S12ArtSartieGeneticInthomNodev.pdf-e1c6554ad35cee267ddfe511147edac7.pdf"
+    },
+    {
+      "source_id": "IITA_DIOSCOREA_REVIEW_2011",
+      "title": "Dioscorea — crop biology and morphological diversity review",
+      "publisher": "IITA repository",
+      "year": 2011,
+      "url": "https://biblio.iita.org/documents/U11InbkBhattacharjeeDioscoreaNothomDev.pdf-61e9e4ea95947bbb95aa36658f29059c.pdf"
+    },
+    {
+      "source_id": "IITA_DESCRIPTOR_GENESYS_2017",
+      "title": "IITA descriptors for yam",
+      "publisher": "IITA / Genesys",
+      "year": 2017,
+      "url": "https://www.genesys-pgr.org/descriptorlists/50613f4c-03e7-4be4-9b1c-5268a6a5458f"
+    }
+  ]
+}
