@@ -41,3 +41,10 @@ def test_ndwi_and_ndmi_use_distinct_water_and_moisture_palettes():
     assert 'if ("NDWI" === "NDWI")' in ndwi
     assert "0.04, 0.28, 0.85" in ndwi
     assert "0.08, 0.32, 0.88" in ndmi
+
+def test_spectral_index_evalscript_declares_input_as_object_array():
+    for layer in ("NDVI", "NDMI", "NDWI", "SAVI", "EVI"):
+        script = _evalscript(layer)
+        setup = script.split("function setup()", 1)[1].split("function evaluatePixel", 1)[0]
+        assert "input: [{ bands:" in setup
+        assert "input: { bands:" not in setup
