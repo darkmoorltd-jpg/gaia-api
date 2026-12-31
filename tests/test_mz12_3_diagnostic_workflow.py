@@ -121,11 +121,11 @@ class MZ123CaptureMatrixTests(unittest.TestCase):
         from pathlib import Path
         import re
         migration = Path("supabase/migrations/202612310006_mz12_3_capture_view_constraint_alignment.sql").read_text()
-        rice_migration = Path("supabase/migrations/202612310007_mz13_2_rice_capture_view_tags.sql").read_text()
+        rice_migration = Path("supabase/migrations/202612310007_mz13_2_rice_capture_view_tags.sql").read_text()\n        cassava_migration = Path("supabase/migrations/202612310008_mz14_1_cassava_capture_view_tags.sql").read_text()
         matches = re.findall(r"check\s*\(\s*view_tag\s+in\s*\((.*?)\)\s*\)", migration + "\\n" + rice_migration, re.S)
         self.assertEqual(len(matches), 3, "Could not locate maize, rice and cassava view_tag constraints")
         database_views = set().union(*(set(re.findall(r"'([a-z_]+)'", match)) for match in matches))
-        from app.services.cassava_diagnostics import CASSAVA_VIEW_ORGAN\n        expected_views = set(diagnostic_cases.VIEW_ORGAN) | set(diagnostic_cases.RICE_VIEW_ORGAN) | set(CASSAVA_VIEW_ORGAN)
+        from app.services.cassava_diagnostics import CASSAVA_VIEW_ORGAN\n        from app.services.cassava_diagnostics import CASSAVA_VIEW_ORGAN\n        expected_views = set(diagnostic_cases.VIEW_ORGAN) | set(diagnostic_cases.RICE_VIEW_ORGAN) | set(CASSAVA_VIEW_ORGAN) | set(CASSAVA_VIEW_ORGAN)
         self.assertEqual(database_views, expected_views)
 
     def test_every_capture_view_has_an_organ_and_explicit_thresholds(self):
