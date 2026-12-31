@@ -2,7 +2,22 @@ import os
 import base64
 import requests
 
-GROQ_API_KEY = os.environ["GROQ_API_KEY"]
+# Optional integration: missing credentials must never prevent the API from starting.
+# Fail closed at the point of use so unrelated API routes remain available.
+GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "").strip()
+
+
+class GroqConfigurationError(RuntimeError):
+    """Raised when a Groq-backed feature is called without its API credential."""
+
+
+def _require_api_key() -> str:
+    key = os.environ.get("GROQ_API_KEY", "").strip()
+    if not key:
+        raise GroqConfigurationError(
+            "Groq integration is unavailable: GROQ_API_KEY is not configured"
+        )
+    return key
 GROQ_BASE = "https://api.groq.com/openai/v1"
 
 TEXT_MODEL = "openai/gpt-oss-120b"
@@ -62,7 +77,7 @@ RULES:
 
 def _headers():
     return {
-        "Authorization": "Bearer " + GROQ_API_KEY,
+        "Authorization": "Bearer " + _require_api_key(),
         "Content-Type": "application/json",
     }
 
@@ -123,7 +138,7 @@ def transcribe_audio(audio_bytes, filename="audio.m4a"):
     data = {"model": WHISPER_MODEL, "language": "en", "response_format": "json"}
     r = requests.post(
         GROQ_BASE + "/audio/transcriptions",
-        headers={"Authorization": "Bearer " + GROQ_API_KEY},
+        headers={"Authorization": "Bearer " + _require_api_key()},
         files=files,
         data=data,
         timeout=180,
