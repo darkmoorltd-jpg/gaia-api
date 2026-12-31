@@ -203,6 +203,13 @@ def build_candidate_pack(
         card["retrieval_score"] = round(_score_card(card, region_code), 4)
         card["evidence_status"] = card.get("evidence_status") or "unreviewed"
 
+    # Explicit release gate: retrieval is not authorization to diagnose.
+    release_enabled = os.environ.get("L4_DIAGNOSTIC_RELEASE_ENABLED", "false").lower() == "true"
+    all_candidates_validated = bool(final) and all(
+        (c.get("evidence_status") or "unreviewed") == "validated" for c in final
+    )
+    diagnostic_claims_allowed = release_enabled and all_candidates_validated
+
     return {
         "crop_key": crop_key.lower(),
         "growth_stage": growth_stage,
@@ -210,6 +217,13 @@ def build_candidate_pack(
         "region_code": region_code,
         "candidate_count": len(final),
         "candidates": final,
+        "diagnostic_release_gate": {
+            "enabled": release_enabled,
+            "all_candidates_validated": all_candidates_validated,
+            "diagnostic_claims_allowed": diagnostic_claims_allowed,
+            "decision": "allow" if diagnostic_claims_allowed else "abstain_or_report_unverified_candidates",
+            "reason": None if diagnostic_claims_allowed else "Requires explicit L4_DIAGNOSTIC_RELEASE_ENABLED=true and every returned candidate to have evidence_status=validated; benchmark approval must also be enforced by release operations.",
+        },
         "score_semantics": "heuristic_retrieval_relevance_not_diagnostic_confidence",
         "evidence_warning": (
             "Legacy/unreviewed cards are retrieval leads, not verified diagnostic evidence."
