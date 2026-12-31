@@ -89,7 +89,7 @@ These are escalation recommendations, not test orders. GAIA must not recommend f
 
 L4 now fetches source-level provenance from `kb_card_sources` and attaches it to retrieved candidates. This preserves source IDs, title, publisher, authors, date, URL/DOI, evidence level, supported claims, and notes where source rows exist.
 
-The staging `kb_card_sources` table has not yet been populated with the MZ-11.2 draft packet sources. Therefore legacy candidates may still show no source-level trace. The app must display that absence rather than invent citations.
+The MZ-11.2 source registry was imported into staging as **40 card-source links**, spanning **18 maize cards** and **32 unique source URLs**. Each link records the linked draft claim ID, source scope/locator, and an explicit note that the packet remains draft-unreviewed. All 18 cards remain `evidence_status=unreviewed`; all 18 still have null `content_hash`. No card or claim was promoted, and production was not changed. Cards without linked sources still return an empty source list; the app must display that absence rather than invent citations.
 
 ## 5. Tests
 
