@@ -212,7 +212,7 @@ def create_case(
         "growth_stage": growth_stage, "region_code": region_code,
         "status": "open", "analysis_version": ANALYSIS_VERSION,
     })
-    return {"case_id": row["id"], "status": row["status"], "crop_key": row["crop_key"], "created_at": row["created_at"]}
+    return {"case_id": row["id"], "status": row["status"], "crop_key": row["crop_key"], "created_at": row.get("created_at")}
 
 
 @router.post("/{case_id}/images", status_code=201)
