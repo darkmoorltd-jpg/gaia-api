@@ -20,7 +20,6 @@ DIFFERENTIAL_DOMAINS = {
     "nutrient_def": "nutrient_deficiency",
     "abiotic": "abiotic_stress",
     "root_rot_syndrome": "infectious_disease",
-    "pest": "biotic_other",
 }
 
 CONTEXT_REQUIREMENTS = {
@@ -274,7 +273,7 @@ def crop_discovery_leads_for_view(crop_key,view_tag):
     if crop=="rice": return rice_discovery_leads_for_view(view_tag)
     if crop=="cassava": return cassava_discovery_leads_for_view(view_tag)
     if crop=="potato": return potato_discovery_leads_for_view(view_tag)
-    if crop=="sweetpotato": return sweetpotato_discovery_leads_for_view(view_tag)
+    if crop=="sweet_potato": return sweetpotato_discovery_leads_for_view(view_tag)
     return []
 
 def _present(context: dict, key: str) -> bool:
@@ -319,7 +318,7 @@ def build_structured_differentials(candidates: list[dict], field_context: dict |
                 if lead["card_id"] not in existing_ids:
                     candidate_rows.append(lead)
                     existing_ids.add(lead["card_id"])
-    elif (crop_key or "").lower() == "sweetpotato":
+    elif (crop_key or "").lower() == "sweet_potato":
         for view in ["sweetpotato_whole_plant","sweetpotato_upper_leaf","sweetpotato_lower_leaf","sweetpotato_vine_base","sweetpotato_fibrous_root_system","sweetpotato_storage_root_exterior","sweetpotato_storage_root_cross_section","sweetpotato_field_pattern","sweetpotato_planting_vine_cutting","sweetpotato_storage_root_storage"]:
             for lead in sweetpotato_discovery_leads_for_view(view):
                 if lead["card_id"] not in existing_ids:
