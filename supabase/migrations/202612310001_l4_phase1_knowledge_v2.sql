@@ -82,4 +82,9 @@ create table if not exists public.kb_retrieval_eval_cases (
 create index if not exists idx_kb_retrieval_eval_crop
   on public.kb_retrieval_eval_cases (benchmark_name, benchmark_version, crop_key, split);
 
+-- Keep curation/evaluation records inaccessible to client roles by default.
+-- Backend service-role operations bypass RLS; grant no client policies here.
+alter table public.kb_card_sources enable row level security;
+alter table public.kb_retrieval_eval_cases enable row level security;
+
 commit;
