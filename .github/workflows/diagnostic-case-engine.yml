@@ -1,5 +1,5 @@
 name: GAIA diagnostic case engine tests
-# MZ-18.1 groundnut regression suite included
+# MZ-18.1 groundnut regression suite included; shared migration regression updated
 
 on:
   push:
