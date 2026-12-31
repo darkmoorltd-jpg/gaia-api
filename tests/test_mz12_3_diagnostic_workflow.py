@@ -102,7 +102,7 @@ class MZ123CaptureMatrixTests(unittest.TestCase):
         from pathlib import Path
         import re
         migration = Path("supabase/migrations/202612310006_mz12_3_capture_view_constraint_alignment.sql").read_text()
-        match = re.search(r"view_tag\\s+text\\s+not\\s+null\\s+check\\s*\\(view_tag\\s+in\\s*\\((.*?)\\)\\)", migration, re.S)
+        match = re.search(r"view_tag\s+text\s+not\s+null\s+check\s*\(view_tag\s+in\s*\((.*?)\)\)", migration, re.S)
         self.assertIsNotNone(match, "Could not locate the migration view_tag constraint")
         database_views = set(re.findall(r"'([a-z_]+)'", match.group(1)))
         self.assertEqual(database_views, set(diagnostic_cases.VIEW_ORGAN))
