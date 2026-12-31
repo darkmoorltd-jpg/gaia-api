@@ -275,7 +275,10 @@ async def add_case_image(
     case = _owned_case(case_id, user_id)
     if case["status"] in ("analyzing", "completed"):
         raise HTTPException(409, "This case is locked for analysis")
-    crop_views = CROP_VIEW_ORGAN.get((case.get("crop_key") or "").lower())
+    crop_key = (case.get("crop_key") or "").lower()
+    crop_views = CROP_VIEW_ORGAN.get(crop_key)
+    if crop_views is None:
+        raise HTTPException(422, {"code": "unsupported_crop", "message": "This legacy case has no registered crop-scoped capture engine. Create a new case for a supported crop."})
     if crop_views is not None:
         if view_tag not in crop_views:
             raise HTTPException(422, "Unsupported diagnostic view for this crop")
@@ -458,6 +461,8 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
     _assert_engine_enabled()
     user_id = _identity(authorization)
     case = _owned_case(case_id, user_id)
+    if (case.get("crop_key") or "").lower() not in CROP_VIEW_ORGAN:
+        raise HTTPException(422, {"code": "unsupported_crop", "message": "This case has no registered crop-scoped diagnostic engine. Create a new case for a supported crop."})
     if case["status"] in ("completed", "abstained", "needs_more_evidence") and case.get("analysis"):
         return case["analysis"]
     if case["status"] == "analyzing":
