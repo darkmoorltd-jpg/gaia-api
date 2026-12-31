@@ -52,11 +52,11 @@ LAB_ESCALATION = {
 
 MAIZE_DISCOVERY_LEADS = [
     *[
-        {"card_id": f"maize:nutrient_def_{nutrient}", "label": f"Possible {nutrient.title()} deficiency", "category": "nutrient_def", "source_refs": ["FAO_TROPICAL_NUTRIENTS"]}
+        {"card_id": f"maize:nutrient_def_{nutrient}", "label": f"Possible {nutrient.title()} deficiency", "category": "nutrient_def", "source_refs": [{"source_id": "FAO_TROPICAL_NUTRIENTS", "title": "FAO tropical soil and plant nutrient management guide", "publisher": "Food and Agriculture Organization", "url": "https://www.fao.org/fileadmin/templates/nr/kagera/Documents/LADA_manuals/part2_h.pdf", "supports": ["general nutrient-deficiency discovery"], "limitation": "Not sufficient for maize-specific local tissue thresholds or fertilizer prescriptions."}]}
         for nutrient in ("nitrogen", "phosphorus", "potassium", "sulfur", "zinc", "magnesium", "iron", "calcium")
     ],
     *[
-        {"card_id": f"maize:abiotic_{stress}", "label": label, "category": "abiotic", "source_refs": ["IITA_MAIZE_OVERVIEW"]}
+        {"card_id": f"maize:abiotic_{stress}", "label": label, "category": "abiotic", "source_refs": [{"source_id": "IITA_MAIZE_OVERVIEW", "title": "Maize", "publisher": "International Institute of Tropical Agriculture", "url": "https://iita.org/maize/", "supports": ["broad maize production constraints and abiotic stress discovery"], "limitation": "Not a symptom-level or Nigerian site-specific diagnostic protocol."}]}
         for stress, label in (
             ("drought_heat", "Drought / heat stress"),
             ("waterlogging_flooding", "Waterlogging / flooding"),
@@ -132,11 +132,14 @@ def build_structured_differentials(candidates: list[dict], field_context: dict |
             or (candidate.get("discriminators") or {}).get("lab_confirm")
             or category in ("bacterial", "viral")
         ):
+            recommended_tests = list(rule["tests"])
+            if category == "fungal" and candidate.get("mycotoxin_risk"):
+                recommended_tests.append("For potentially toxigenic ear moulds, submit a representative grain sample for the relevant mycotoxin assay (for example aflatoxins or fumonisins); visual appearance cannot quantify toxin concentration.")
             escalations.append({
                 "card_id": candidate.get("card_id"),
                 "category": category,
                 "trigger": rule["trigger"],
-                "recommended_tests": rule["tests"],
+                "recommended_tests": recommended_tests,
                 "status": "recommend_laboratory_or_field_verification",
                 "not_a_test_order": True,
             })
