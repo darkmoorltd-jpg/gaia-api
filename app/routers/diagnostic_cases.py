@@ -473,9 +473,10 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
                 region_code=case.get("region_code"), candidates=visual_candidates,
             )
 
+        maize_draft_leads_present = case["crop_key"].lower() == "maize"
         all_cards_validated = bool(case_visual_candidates) and all(
             c.get("evidence_status") == "validated" for c in case_visual_candidates.values()
-        )
+        ) and not maize_draft_leads_present
         definitive_allowed = all_release_gates_open and all_cards_validated
         visual_evidence = _merge_visual_evidence(per_view, list(case_visual_candidates.values()))
         structured_differentials = build_structured_differentials(candidates, case.get("field_context") or {}, case.get("crop_key"))
@@ -522,6 +523,7 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
             "release_gate": {
                 "all_view_gates_open": all_release_gates_open,
                 "all_candidates_validated": all_cards_validated,
+                "draft_differential_leads_present": maize_draft_leads_present,
                 "diagnostic_claims_allowed": definitive_allowed,
             },
             "score_semantics": "Evidence counts describe model-reported observations across views; they are not probabilities or validated accuracy metrics.",
