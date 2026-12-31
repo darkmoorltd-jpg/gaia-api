@@ -33,6 +33,14 @@ CONTEXT_REQUIREMENTS = {
 }
 
 LAB_ESCALATION = {
+    "oomycete": {
+        "trigger": "Suspected potato late blight with expanding water-soaked lesions, humid-weather sporulation or tuber involvement.",
+        "tests": ["Submit representative lesion margins to a qualified plant diagnostic laboratory for microscopy and a validated Phytophthora infestans assay selected by the laboratory."],
+    },
+    "bacterial_complex": {
+        "trigger": "Potato blackleg or soft-rot symptoms where species attribution or seed-tuber movement decisions matter.",
+        "tests": ["Bacterial isolation and validated molecular identification for Pectobacterium and Dickeya species selected by a qualified laboratory; do not infer species from visual symptoms."],
+    },
     "fungal": {
         "trigger": "Suspected ear/stalk disease, overlapping lesion patterns, quarantine concern, or no discriminating field evidence.",
         "tests": ["Microscopy and pathogen isolation or validated molecular assay selected by a qualified plant diagnostic laboratory."],
