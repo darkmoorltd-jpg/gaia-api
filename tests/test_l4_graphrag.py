@@ -60,7 +60,7 @@ class L4RetrievalTests(unittest.TestCase):
         self.assertEqual(pack["diagnostic_release_gate"]["decision"],
                          "abstain_or_report_unverified_candidates")
 
-    @patch.dict("os.environ", {"L4_DIAGNOSTIC_RELEASE_ENABLED": "true"})
+    @patch.dict("os.environ", {"L4_DIAGNOSTIC_RELEASE_ENABLED": "true", "L4_DIAGNOSTIC_BENCHMARK_APPROVED": "true"})
     @patch("app.services.l4_graphrag._fetch_card_by_id", return_value=None)
     @patch("app.services.l4_graphrag._fetch_edges", return_value={})
     @patch("app.services.l4_graphrag._fetch_universal_abiotic", return_value=[])
@@ -73,6 +73,22 @@ class L4RetrievalTests(unittest.TestCase):
              "common_name": "Unreviewed", "evidence_status": "unreviewed"}
         ]
         pack = l4.build_candidate_pack("maize", limit=4)
+        self.assertFalse(pack["diagnostic_release_gate"]["diagnostic_claims_allowed"])
+
+
+    @patch.dict("os.environ", {"L4_DIAGNOSTIC_RELEASE_ENABLED": "true", "L4_DIAGNOSTIC_BENCHMARK_APPROVED": "false"})
+    @patch("app.services.l4_graphrag._fetch_card_by_id", return_value=None)
+    @patch("app.services.l4_graphrag._fetch_edges", return_value={})
+    @patch("app.services.l4_graphrag._fetch_universal_abiotic", return_value=[])
+    @patch("app.services.l4_graphrag._fetch_crop_cards")
+    def test_release_gate_requires_independent_benchmark_approval(self, fetch_crop, *_):
+        fetch_crop.return_value = [
+            {"card_id": "maize:validated", "category": "fungal",
+             "common_name": "Validated", "evidence_status": "validated"}
+        ]
+        pack = l4.build_candidate_pack("maize", limit=4)
+        self.assertTrue(pack["diagnostic_release_gate"]["all_candidates_validated"])
+        self.assertFalse(pack["diagnostic_release_gate"]["benchmark_approved"])
         self.assertFalse(pack["diagnostic_release_gate"]["diagnostic_claims_allowed"])
 
 
