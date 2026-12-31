@@ -129,7 +129,7 @@ class MZ123CaptureMatrixTests(unittest.TestCase):
         self.assertEqual(database_views, expected_views)
 
     def test_every_capture_view_has_an_organ_and_explicit_thresholds(self):
-        expected = {**diagnostic_cases.VIEW_ORGAN, **diagnostic_cases.RICE_VIEW_ORGAN}
+        from app.services.cassava_diagnostics import CASSAVA_VIEW_ORGAN\n        expected = {**diagnostic_cases.VIEW_ORGAN, **diagnostic_cases.RICE_VIEW_ORGAN, **CASSAVA_VIEW_ORGAN}
         self.assertEqual(set(CAPTURE_QUALITY_REQUIREMENTS), set(expected))
         for view, profile in CAPTURE_QUALITY_REQUIREMENTS.items():
             self.assertEqual(profile["organ"], expected[view])
