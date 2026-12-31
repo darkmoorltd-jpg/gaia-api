@@ -95,6 +95,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="GAIA Model API", version="2.0.0", lifespan=lifespan)
 
 app.include_router(evidence_governance_router)
+app.include_router(diagnostic_cases_router)
 app.include_router(voice_router)
 app.include_router(weed_router)
 app.include_router(farming_calendar_router)
@@ -157,6 +158,7 @@ app.add_middleware(
 
 
 from app.services.capture_quality import compute_quality, CAPTURE_QUALITY_REQUIREMENTS
+from app.routers.diagnostic_cases import router as diagnostic_cases_router
 
 
 # ============================================================
