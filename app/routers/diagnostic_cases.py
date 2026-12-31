@@ -244,6 +244,9 @@ def create_case(
     crop = crop_key.strip().lower()
     if not crop or len(crop) > 80:
         raise HTTPException(422, "Invalid crop_key")
+    # Never let an unregistered crop fall through to the generic maize view map.
+    if crop not in CROP_VIEW_ORGAN:
+        raise HTTPException(422, {"code": "unsupported_crop", "message": "No crop-scoped diagnostic capture engine is registered for this crop.", "supported_crops": sorted(CROP_VIEW_ORGAN)})
     selected_yam_species = _validate_yam_species(crop, yam_species)
     yam_taxonomy = resolve_yam_declaration(selected_yam_species) if selected_yam_species else None
     if crop == "yam" and not yam_taxonomy:
