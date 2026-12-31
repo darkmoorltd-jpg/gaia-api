@@ -25,12 +25,13 @@ from app.services.scan_service import deduct_scan
 from app.services.diagnostic_differentials import build_structured_differentials, crop_discovery_leads_for_view
 from app.services.cassava_diagnostics import CASSAVA_VIEW_ORGAN, CASSAVA_REQUIRED_VIEWS
 from app.services.potato_diagnostics import POTATO_VIEW_ORGAN, POTATO_REQUIRED_VIEWS
+from app.services.sweetpotato_diagnostics import SWEETPOTATO_VIEW_ORGAN, SWEETPOTATO_REQUIRED_VIEWS
 
 router = APIRouter(prefix="/diagnostic-cases", tags=["diagnostic-cases"])
 BUCKET = "gaia-diagnostic-evidence"
 MAX_IMAGE_BYTES = 15 * 1024 * 1024
 MAX_IMAGES_PER_CASE = 8
-ANALYSIS_VERSION = "mz15.1-potato-crop-scoped-multiview-v1"
+ANALYSIS_VERSION = "mz16.1-sweetpotato-crop-scoped-multiview-v1"
 
 
 class FieldContextPayload(BaseModel):
@@ -83,7 +84,7 @@ RICE_REQUIRED_VIEWS = {
  "root":["rice_whole_plant","rice_root_washed"],"panicle":["rice_panicle_full","rice_panicle_closeup"],
  "grain":["rice_panicle_closeup","rice_grain_closeup"],
 }
-CROP_VIEW_ORGAN = {"maize":VIEW_ORGAN,"rice":RICE_VIEW_ORGAN,"cassava":CASSAVA_VIEW_ORGAN,"potato":POTATO_VIEW_ORGAN}
+CROP_VIEW_ORGAN = {"maize":VIEW_ORGAN,"rice":RICE_VIEW_ORGAN,"cassava":CASSAVA_VIEW_ORGAN,"potato":POTATO_VIEW_ORGAN,"sweetpotato":SWEETPOTATO_VIEW_ORGAN}
 
 
 
@@ -308,7 +309,7 @@ def _required_views(candidates: list, images: list, crop_key: str = "maize") -> 
     views = {item["view_tag"] for item in images}
     crop = (crop_key or "maize").lower()
     crop_views = CROP_VIEW_ORGAN.get(crop, VIEW_ORGAN)
-    base_required = RICE_REQUIRED_VIEWS if crop == "rice" else (CASSAVA_REQUIRED_VIEWS if crop == "cassava" else (POTATO_REQUIRED_VIEWS if crop == "potato" else BASE_REQUIRED_VIEWS))
+    base_required = RICE_REQUIRED_VIEWS if crop == "rice" else (CASSAVA_REQUIRED_VIEWS if crop == "cassava" else (POTATO_REQUIRED_VIEWS if crop == "potato" else (SWEETPOTATO_REQUIRED_VIEWS if crop == "sweetpotato" else BASE_REQUIRED_VIEWS)))
     organs = {item.get("organ") for item in images if item.get("organ") != "whole_plant"} or {"whole_plant"}
     required = set()
     for organ in organs:
@@ -321,7 +322,7 @@ def _required_views(candidates: list, images: list, crop_key: str = "maize") -> 
 def _diagnostic_release_allowed(crop_key: str, packs: list, visual_candidates: dict) -> bool:
     """Fail closed for any crop with draft discovery leads or unvalidated claims."""
     crop = (crop_key or "").lower()
-    draft_leads_present = crop in {"maize", "rice", "cassava", "potato"}
+    draft_leads_present = crop in {"maize", "rice", "cassava", "potato", "sweetpotato"}
     all_view_gates_open = bool(packs) and all(
         (pack.get("diagnostic_release_gate") or {}).get("diagnostic_claims_allowed") is True
         for pack in packs
