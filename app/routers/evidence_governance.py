@@ -103,7 +103,7 @@ def _identity(authorization: Optional[str]) -> dict:
         raise HTTPException(status_code=401, detail="Token subject missing")
     try:
         UUID(subject)
-    except ValueError:
+    except (ValueError, TypeError, AttributeError):
         raise HTTPException(status_code=401, detail="Invalid token subject")
     return payload
 
@@ -142,8 +142,9 @@ def _rpc(name: str, payload: dict) -> Any:
             detail = response.json().get("message", "Evidence governance request failed")
         except Exception:
             detail = "Evidence governance request failed"
-        status = 409 if response.status_code == 409 else 400
-        if "active reviewer identity" in detail or "cannot independently review" in detail:
+        status = 409 if response.status_code in (409, 40001) or "stale" in detail or "hash mismatch" in detail else 400
+        if ("active reviewer identity" in detail or "cannot independently review" in detail
+                or "independence declaration required" in detail):
             status = 403
         if "not found" in detail:
             status = 404
