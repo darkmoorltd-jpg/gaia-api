@@ -18,6 +18,8 @@ from app.services.eggplant_diagnostics import eggplant_discovery_leads_for_view
 
 DIFFERENTIAL_DOMAINS = {
     "fungal": "infectious_disease",
+    "fungal_complex": "infectious_disease",
+    "mixed_soilborne_complex": "infectious_disease",
     "oomycete": "infectious_disease",
     "bacterial_complex": "infectious_disease",
     "bacterial": "infectious_disease",
