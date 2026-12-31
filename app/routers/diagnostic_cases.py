@@ -22,7 +22,7 @@ from app.services.capture_quality import compute_quality
 from app.services.l4_graphrag import build_candidate_pack
 from app.services.deepseek_vision import run_l5_visual_evidence
 from app.services.scan_service import deduct_scan
-from app.services.diagnostic_differentials import build_structured_differentials
+from app.services.diagnostic_differentials import build_structured_differentials, maize_discovery_leads_for_view
 
 router = APIRouter(prefix="/diagnostic-cases", tags=["diagnostic-cases"])
 BUCKET = "gaia-diagnostic-evidence"
@@ -454,20 +454,28 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
             (p.get("diagnostic_release_gate") or {}).get("diagnostic_claims_allowed") is True
             for p in packs
         )
-        all_cards_validated = bool(candidates) and all(c.get("evidence_status") == "validated" for c in candidates)
+        all_cards_validated = bool(case_visual_candidates) and all(
+            c.get("evidence_status") == "validated" for c in case_visual_candidates.values()
+        )
         definitive_allowed = all_release_gates_open and all_cards_validated
 
-        # Observation extraction is allowed while diagnosis is gated, because it
-        # reports view-bound visual observations only and cannot select a diagnosis.
+        # Observation extraction is allowed while diagnosis is gated. It receives
+        # only the retrieved disease candidates plus source-linked, draft-only
+        # nutrient/abiotic leads relevant to this exact capture view.
+        case_visual_candidates = {item["card_id"]: item for item in candidates if item.get("card_id")}
         for index, record in enumerate(images):
             raw = _download_object(record["object_path"])
+            view_leads = maize_discovery_leads_for_view(case["crop_key"], record["view_tag"])
+            for lead in view_leads:
+                case_visual_candidates.setdefault(lead["card_id"], lead)
+            visual_candidates = candidates[:6] + view_leads[:6]
             per_view[index]["analysis"] = run_l5_visual_evidence(
                 image_bytes=raw, crop_key=case["crop_key"],
                 growth_stage=case.get("growth_stage"), view_tag=record["view_tag"],
-                region_code=case.get("region_code"), candidates=candidates,
+                region_code=case.get("region_code"), candidates=visual_candidates,
             )
 
-        visual_evidence = _merge_visual_evidence(per_view, candidates)
+        visual_evidence = _merge_visual_evidence(per_view, list(case_visual_candidates.values()))
         structured_differentials = build_structured_differentials(candidates, case.get("field_context") or {}, case.get("crop_key"))
         any_observations = any(
             any(
