@@ -8,6 +8,7 @@ import argparse, hashlib, json, os, re, sys, tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
+from pystac import Item, Asset, MediaType, Link
 
 import numpy as np
 import requests
@@ -40,7 +41,7 @@ def discover_manifest(session=requests):
     for prop in UNITS:
         url=f"{BASE}/{prop}/"
         r=session.get(url, timeout=45); r.raise_for_status()
-        found[prop]=sorted(set(re.findall(r"href=['\\"]([^'\\"]+\\.vrt)['\\"]",r.text)))
+        found[prop]=sorted(set(re.findall(r"href=['\"]([^'\"]+\.vrt)['\"]",r.text)))
     return {"source":"ISRIC SoilGrids WebDAV","base_url":BASE,
             "discovered_at":datetime.now(timezone.utc).isoformat(),"vrt_files":found}
 
@@ -111,6 +112,39 @@ def inspect_and_clip(url, output, aoi, expected_resolution=250):
                     "valid_fraction":float(valid.sum()/valid.size),
                     "bounds":list(rasterio.windows.bounds(win,src.transform))}
 
+
+def stac_item(row, stac_href):
+    ring=row["coverage_geojson"]["coordinates"][0]
+    xs=[p[0] for p in ring]; ys=[p[1] for p in ring]
+    item=Item(id=row["asset_key"].replace("/","-"), geometry=row["coverage_geojson"],
+              bbox=[min(xs),min(ys),max(xs),max(ys)],
+              datetime=datetime.fromisoformat(row["processed_at"].replace("Z","+00:00")),
+              properties={"title":row["asset_key"],"platform":"ISRIC SoilGrids 2.0",
+                          "license":"CC-BY-4.0","proj:code":row["native_crs"],
+                          "gsd":max(abs(row["pixel_size_x"]),abs(row["pixel_size_y"])),
+                          "soil:property":row["property_code"],"soil:statistic":row["statistic_code"],
+                          "soil:depth_top_cm":row["depth_top_cm"],"soil:depth_bottom_cm":row["depth_bottom_cm"],
+                          "gaia:evidence_status":"mapped_estimate","gaia:sha256":row["sha256"],
+                          "gaia:scale_factor":row["scale_factor"],"gaia:offset":row["offset_value"],
+                          "gaia:nodata":row["nodata_value"],"providers":[{"name":"ISRIC - World Soil Information"}]})
+    item.add_asset("data",Asset(href=row["object_uri"],media_type=MediaType.GEOTIFF,
+                                roles=["data"],extra_fields={"file:size":row["byte_size"],
+                                "checksum:multihash":"1220"+row["sha256"]}))
+    item.add_link(Link("self",stac_href,media_type=MediaType.JSON))
+    return item.to_dict()
+
+def verify_object(base,key,bucket,obj,expected_sha,expected_size):
+    url=f"{base}/storage/v1/object/authenticated/{quote(bucket)}/{quote(obj,safe='/')}"
+    h={"apikey":key,"Authorization":f"Bearer {key}"}
+    r=requests.get(url,headers=h,stream=True,timeout=300); r.raise_for_status()
+    digest=hashlib.sha256(); size=0
+    for chunk in r.iter_content(1024*1024):
+        if chunk: digest.update(chunk); size+=len(chunk)
+    actual=digest.hexdigest()
+    if actual != expected_sha or size != expected_size:
+        raise RuntimeError(f"immutable object read-back mismatch: sha={actual}, bytes={size}")
+    return {"verified":True,"sha256":actual,"byte_size":size}
+
 def api_headers(key):
     return {"apikey":key,"Authorization":f"Bearer {key}","Content-Type":"application/json"}
 
@@ -156,7 +190,8 @@ def run(manifest_path):
     for item in manifest["layers"]:
         prop=item["property"]; depth=item["depth"]; stat=STATS[item["statistic"]]
         if prop not in UNITS or depth not in DEPTHS: raise ValueError(f"unsupported layer {item}")
-        filename=f"{prop}_{depth}_{stat}.vrt"
+        source_stat={"Q05":"Q0.05","Q50":"Q0.5","Q95":"Q0.95"}.get(stat,stat)
+        filename=f"{prop}_{depth}_{source_stat}.vrt"
         source_url=f"{BASE}/{prop}/{filename}"
         with tempfile.TemporaryDirectory() as td:
             tif=Path(td)/"nigeria.tif"
@@ -165,6 +200,7 @@ def run(manifest_path):
             unit,divisor=UNITS[prop]
             object_key=f"soilid/derived/nigeria/soilgrids-2/{prop}/{depth}/{stat}/{digest}.tif"
             uploaded=upload_private(base,key,bucket,object_key,tif)
+            readback=verify_object(base,key,bucket,object_key,digest,size)
             # A conflict on immutable object path is acceptable only if content hash matches its path.
             row={"dataset_key":"isric_soilgrids_2",
                  "dataset_version":manifest.get("dataset_version","latest"),
@@ -184,14 +220,24 @@ def run(manifest_path):
                  "processed_at":datetime.now(timezone.utc).isoformat(),
                  "evidence_status":"mapped_estimate","qa_status":"partial",
                  "qa_report":{"metadata":meta,"layer_checks":"single-layer checks only; quantile/texture group checks require companion layers",
-                              "upload_created":uploaded},
+                              "upload_created":uploaded,"object_readback":readback},
                  "processing_version":"soilid-raster-worker-0.1.0",
                  "metadata":{"attribution":ATTRIBUTION,"licence":"CC BY 4.0",
                              "conversion_divisor":divisor,"isric_layer_documentation":DOC,
                              "source_band_scale":meta["band_scale"],"source_band_offset":meta["band_offset"],
                              "source_release":"latest alias; pin a dated release before production"}}
+            stac=stac_item(row, f"{base}/storage/v1/object/authenticated/{bucket}/{object_key}.stac.json")
+            stac_bytes=json.dumps(stac,sort_keys=True,separators=(",",":")).encode()
+            stac_key=object_key+".stac.json"
+            stac_path=Path(td)/"item.stac.json"; stac_path.write_bytes(stac_bytes)
+            stac_sha=sha256_file(stac_path)
+            stac_created=upload_private(base,key,bucket,stac_key,stac_path)
+            stac_readback=verify_object(base,key,bucket,stac_key,stac_sha,stac_path.stat().st_size)
+            row["metadata"]["stac_item_key"]=stac_key
+            row["metadata"]["stac_sha256"]=stac_sha
+            row["qa_report"]["stac_readback"]=stac_readback
             registered=register_asset(base,key,row)
-            results.append({"asset":row["asset_key"],"registration":registered,"sha256":digest})
+            results.append({"asset":row["asset_key"],"registration":registered,"sha256":digest,"object_readback":readback,"stac_readback":stac_readback})
     return results
 
 if __name__=="__main__":
