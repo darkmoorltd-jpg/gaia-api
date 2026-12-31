@@ -51,7 +51,7 @@ class MZ181GroundnutCaptureTests(unittest.TestCase):
     def test_draft_packets_and_safety_boundaries(self):
         rosette = next(x for x in groundnut_discovery_leads_for_view("groundnut_upper_leaf") if x["card_id"].endswith("dis-001"))
         self.assertEqual(rosette["category"], "viral")
-        self.assertIn("multi-agent", rosette["source_limitations"])
+        self.assertIn("symptom complex", rosette["source_limitations"])
         aflatoxin = next(x for x in groundnut_discovery_leads_for_view("groundnut_kernel_closeup") if x["card_id"].endswith("dis-006"))
         self.assertTrue(aflatoxin["mycotoxin_risk"])
         self.assertIn("aflatoxin", aflatoxin["source_limitations"].lower())
