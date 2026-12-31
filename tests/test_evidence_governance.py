@@ -1,11 +1,10 @@
 """Unit tests for MZ-09 evidence-governance API authorization and payload validation."""
-from uuid import uuid4
+import hashlib
+import json
 import pytest
 from fastapi import HTTPException
 
-from app.routers.evidence_governance import (
-    ClaimInput, ReviewInput, _require, _roles, _identity
-)
+from app.routers.evidence_governance import ClaimInput, ReviewInput, _require, _roles, _identity
 
 
 def test_roles_only_read_server_controlled_app_metadata():
@@ -23,20 +22,34 @@ def test_user_metadata_cannot_grant_privileges():
     assert exc.value.status_code == 403
 
 
-def test_claim_id_pattern_and_hash_required():
+def test_claim_id_pattern_and_strict_payload():
     with pytest.raises(Exception):
         ClaimInput(claim_id="not-a-claim",claim_version=1,claim_text="A sufficiently long claim statement",
-                   claim_type="occurrence",geographic_scope="Nigeria",content_hash="short")
+                   claim_type="occurrence",geographic_scope="Nigeria")
     item=ClaimInput(claim_id="MZ-CLM-1000",claim_version=1,
                     claim_text="A sufficiently long claim statement",claim_type="occurrence",
-                    geographic_scope="Nigeria",content_hash="a"*32)
+                    geographic_scope="Nigeria")
+    canonical=json.dumps(item.model_dump(mode="json"),sort_keys=True,separators=(",",":"),ensure_ascii=False)
+    digest=hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    assert len(digest)==64
     assert item.crop_key == "maize"
+    with pytest.raises(Exception):
+        ClaimInput(claim_id="MZ-CLM-1000",claim_version=1,
+                   claim_text="A sufficiently long claim statement",claim_type="occurrence",
+                   geographic_scope="Nigeria",evidence_status="validated")
 
 
 def test_review_independence_must_be_explicit():
     with pytest.raises(Exception):
         ReviewInput(claim_id="MZ-CLM-1000",claim_version=1,decision="accept",
                     rationale="This rationale is sufficiently long",independence_declared=False,
+                    claim_content_hash="a"*32)
+
+
+def test_review_decision_is_allowlisted():
+    with pytest.raises(Exception):
+        ReviewInput(claim_id="MZ-CLM-1000",claim_version=1,decision="promote_to_validated",
+                    rationale="This rationale is sufficiently long",independence_declared=True,
                     claim_content_hash="a"*32)
 
 
