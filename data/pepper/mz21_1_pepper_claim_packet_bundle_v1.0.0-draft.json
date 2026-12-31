@@ -1,0 +1,388 @@
+{
+  "milestone": "MZ-21.1",
+  "crop": "pepper",
+  "taxonomic_scope": [
+    "Capsicum annuum",
+    "Capsicum frutescens",
+    "Capsicum chinense",
+    "Capsicum baccatum",
+    "Capsicum pubescens",
+    "Capsicum spp. (farmer-declared; unresolved)"
+  ],
+  "version": "1.0.0",
+  "status": "draft_unreviewed_discovery_leads_not_diagnostic_authority",
+  "identity_policy": "Species is farmer-declared metadata. Images do not confirm species or cultivar. Preserve declared value and allow unresolved Capsicum spp.",
+  "disease_claim_packets": [
+    {
+      "claim_id": "PEP-DIS-001",
+      "name": "Anthracnose-like fruit and leaf lesion complex",
+      "category": "fungal",
+      "visual_claim": "Sunken, expanding fruit lesions may develop dark margins or concentric zones; leaf and stem lesions may also occur under humid conditions.",
+      "differentials": "Phytophthora fruit rot, bacterial soft rot, sunscald, blossom-end rot and secondary colonisation.",
+      "views": [
+        "pepper_fruit_lesion_closeup",
+        "pepper_ripe_fruit",
+        "pepper_leaf_lesion_closeup"
+      ],
+      "sources": [
+        "NAERLS_PEPPER_EXTENSION_STARTER",
+        "UC_IPM_PEPPER_REFERENCE"
+      ],
+      "limitations": "Draft discovery lead only. Visual similarity does not establish causal organism, species, pathovar or diagnosis. Qualified plant-laboratory confirmation is required where identity changes management."
+    },
+    {
+      "claim_id": "PEP-DIS-002",
+      "name": "Bacterial spot-like foliar and fruit lesion complex",
+      "category": "bacterial_complex",
+      "visual_claim": "Small water-soaked to brown leaf lesions and raised or scabby fruit marks may be observed; symptoms can be confused with other spotting disorders.",
+      "differentials": "Fungal leaf spots, spray injury, mite injury and nutrient stress; image cannot establish Xanthomonas species or pathovar.",
+      "views": [
+        "pepper_leaf_lesion_closeup",
+        "pepper_leaf_underside",
+        "pepper_green_fruit_cluster"
+      ],
+      "sources": [
+        "NAERLS_PEPPER_EXTENSION_STARTER",
+        "UC_IPM_PEPPER_REFERENCE"
+      ],
+      "limitations": "Draft discovery lead only. Visual similarity does not establish causal organism, species, pathovar or diagnosis. Qualified plant-laboratory confirmation is required where identity changes management."
+    },
+    {
+      "claim_id": "PEP-DIS-003",
+      "name": "Bacterial wilt syndrome (Ralstonia species complex)",
+      "category": "bacterial_complex",
+      "visual_claim": "Rapid or progressive wilt with leaves sometimes remaining green; vascular discoloration or bacterial streaming may be investigated.",
+      "differentials": "Fusarium wilt, Phytophthora root/crown rot, water stress, root injury and stem damage.",
+      "views": [
+        "pepper_whole_plant",
+        "pepper_stem_base_external",
+        "pepper_stem_cross_section",
+        "pepper_root_washed"
+      ],
+      "sources": [
+        "NAERLS_PEPPER_EXTENSION_STARTER",
+        "UC_IPM_PEPPER_REFERENCE"
+      ],
+      "limitations": "Draft discovery lead only. Visual similarity does not establish causal organism, species, pathovar or diagnosis. Qualified plant-laboratory confirmation is required where identity changes management."
+    },
+    {
+      "claim_id": "PEP-DIS-004",
+      "name": "Phytophthora blight / crown and root rot syndrome",
+      "category": "oomycete",
+      "visual_claim": "Crown or root lesions, plant collapse, water-soaked stem lesions and fruit rot may occur in wet or poorly drained conditions.",
+      "differentials": "Bacterial wilt, Fusarium wilt, other root rots, waterlogging and mechanical injury.",
+      "views": [
+        "pepper_stem_base_external",
+        "pepper_stem_cross_section",
+        "pepper_root_washed",
+        "pepper_field_pattern"
+      ],
+      "sources": [
+        "NAERLS_PEPPER_EXTENSION_STARTER",
+        "UC_IPM_PEPPER_REFERENCE"
+      ],
+      "limitations": "Draft discovery lead only. Visual similarity does not establish causal organism, species, pathovar or diagnosis. Qualified plant-laboratory confirmation is required where identity changes management."
+    },
+    {
+      "claim_id": "PEP-DIS-005",
+      "name": "Cercospora-like leaf spot complex",
+      "category": "fungal",
+      "visual_claim": "Leaf spots may be circular to irregular with pale centres and darker margins; severe spotting may cause defoliation.",
+      "differentials": "Bacterial spot, anthracnose, Alternaria-like lesions, spray injury and other leaf disorders.",
+      "views": [
+        "pepper_upper_leaf",
+        "pepper_lower_leaf",
+        "pepper_leaf_underside",
+        "pepper_leaf_lesion_closeup"
+      ],
+      "sources": [
+        "NAERLS_PEPPER_EXTENSION_STARTER",
+        "UC_IPM_PEPPER_REFERENCE"
+      ],
+      "limitations": "Draft discovery lead only. Visual similarity does not establish causal organism, species, pathovar or diagnosis. Qualified plant-laboratory confirmation is required where identity changes management."
+    },
+    {
+      "claim_id": "PEP-DIS-006",
+      "name": "Virus-like mosaic, mottle and leaf distortion syndrome",
+      "category": "viral",
+      "visual_claim": "Mosaic or mottling, leaf distortion, stunting and uneven plant growth may be observed; field distribution and vector context matter.",
+      "differentials": "Nutrient disorders, herbicide injury, mites, heat stress and mixed infections; do not assign virus identity from photographs.",
+      "views": [
+        "pepper_leaf_curl_detail",
+        "pepper_upper_leaf",
+        "pepper_whole_plant",
+        "pepper_field_pattern"
+      ],
+      "sources": [
+        "NAERLS_PEPPER_EXTENSION_STARTER",
+        "UC_IPM_PEPPER_REFERENCE"
+      ],
+      "limitations": "Draft discovery lead only. Visual similarity does not establish causal organism, species, pathovar or diagnosis. Qualified plant-laboratory confirmation is required where identity changes management."
+    },
+    {
+      "claim_id": "PEP-DIS-007",
+      "name": "Leaf-curl and yellowing syndrome (virus/vector differential)",
+      "category": "viral",
+      "visual_claim": "Upward or downward leaf curling, yellowing, shortened internodes and stunting may be present in affected plants.",
+      "differentials": "Aphid or mite injury, physiological leaf roll, herbicide exposure, water stress and nutrient imbalance.",
+      "views": [
+        "pepper_leaf_curl_detail",
+        "pepper_upper_leaf",
+        "pepper_field_pattern"
+      ],
+      "sources": [
+        "NAERLS_PEPPER_EXTENSION_STARTER",
+        "UC_IPM_PEPPER_REFERENCE"
+      ],
+      "limitations": "Draft discovery lead only. Visual similarity does not establish causal organism, species, pathovar or diagnosis. Qualified plant-laboratory confirmation is required where identity changes management."
+    },
+    {
+      "claim_id": "PEP-DIS-008",
+      "name": "Fruit rot and blossom-end disorder differential complex",
+      "category": "mixed_syndrome",
+      "visual_claim": "Fruit lesions, water-soaked decay, sunken areas or distal-end necrosis require inspection of lesion position, firmness, internal tissue and field conditions.",
+      "differentials": "Anthracnose, Phytophthora, bacterial soft rot, sunscald, blossom-end rot, cracking and secondary colonisers.",
+      "views": [
+        "pepper_green_fruit_cluster",
+        "pepper_ripe_fruit",
+        "pepper_fruit_lesion_closeup",
+        "pepper_fruit_cross_section"
+      ],
+      "sources": [
+        "NAERLS_PEPPER_EXTENSION_STARTER",
+        "UC_IPM_PEPPER_REFERENCE"
+      ],
+      "limitations": "Draft discovery lead only. Visual similarity does not establish causal organism, species, pathovar or diagnosis. Qualified plant-laboratory confirmation is required where identity changes management."
+    }
+  ],
+  "nutrient_discovery_leads": [
+    {
+      "code": "nitrogen",
+      "name": "nitrogen deficiency",
+      "views": [
+        "pepper_lower_leaf",
+        "pepper_upper_leaf",
+        "pepper_whole_plant"
+      ],
+      "visual_lead": "Possible nutrient-related symptom pattern only. Leaf age, symptom distribution and crop stage are context; overlapping disease, root, pH, salinity and water causes must be excluded. Confirm with representative soil and tissue tests."
+    },
+    {
+      "code": "phosphorus",
+      "name": "phosphorus deficiency",
+      "views": [
+        "pepper_lower_leaf",
+        "pepper_upper_leaf",
+        "pepper_whole_plant"
+      ],
+      "visual_lead": "Possible nutrient-related symptom pattern only. Leaf age, symptom distribution and crop stage are context; overlapping disease, root, pH, salinity and water causes must be excluded. Confirm with representative soil and tissue tests."
+    },
+    {
+      "code": "potassium",
+      "name": "potassium deficiency",
+      "views": [
+        "pepper_lower_leaf",
+        "pepper_upper_leaf",
+        "pepper_whole_plant"
+      ],
+      "visual_lead": "Possible nutrient-related symptom pattern only. Leaf age, symptom distribution and crop stage are context; overlapping disease, root, pH, salinity and water causes must be excluded. Confirm with representative soil and tissue tests."
+    },
+    {
+      "code": "calcium",
+      "name": "calcium deficiency",
+      "views": [
+        "pepper_lower_leaf",
+        "pepper_upper_leaf",
+        "pepper_whole_plant"
+      ],
+      "visual_lead": "Possible nutrient-related symptom pattern only. Leaf age, symptom distribution and crop stage are context; overlapping disease, root, pH, salinity and water causes must be excluded. Confirm with representative soil and tissue tests."
+    },
+    {
+      "code": "magnesium",
+      "name": "magnesium deficiency",
+      "views": [
+        "pepper_lower_leaf",
+        "pepper_upper_leaf",
+        "pepper_whole_plant"
+      ],
+      "visual_lead": "Possible nutrient-related symptom pattern only. Leaf age, symptom distribution and crop stage are context; overlapping disease, root, pH, salinity and water causes must be excluded. Confirm with representative soil and tissue tests."
+    },
+    {
+      "code": "iron",
+      "name": "iron deficiency",
+      "views": [
+        "pepper_lower_leaf",
+        "pepper_upper_leaf",
+        "pepper_whole_plant"
+      ],
+      "visual_lead": "Possible nutrient-related symptom pattern only. Leaf age, symptom distribution and crop stage are context; overlapping disease, root, pH, salinity and water causes must be excluded. Confirm with representative soil and tissue tests."
+    },
+    {
+      "code": "sulphur",
+      "name": "sulphur deficiency",
+      "views": [
+        "pepper_lower_leaf",
+        "pepper_upper_leaf",
+        "pepper_whole_plant"
+      ],
+      "visual_lead": "Possible nutrient-related symptom pattern only. Leaf age, symptom distribution and crop stage are context; overlapping disease, root, pH, salinity and water causes must be excluded. Confirm with representative soil and tissue tests."
+    },
+    {
+      "code": "boron",
+      "name": "boron deficiency",
+      "views": [
+        "pepper_lower_leaf",
+        "pepper_upper_leaf",
+        "pepper_whole_plant"
+      ],
+      "visual_lead": "Possible nutrient-related symptom pattern only. Leaf age, symptom distribution and crop stage are context; overlapping disease, root, pH, salinity and water causes must be excluded. Confirm with representative soil and tissue tests."
+    }
+  ],
+  "abiotic_stress_leads": [
+    {
+      "code": "heat_stress",
+      "name": "heat stress",
+      "views": [
+        "pepper_whole_plant",
+        "pepper_upper_leaf",
+        "pepper_field_pattern",
+        "pepper_ripe_fruit"
+      ],
+      "visual_lead": "Possible abiotic stress pattern only; verify weather, irrigation, spray history and measured soil/water conditions."
+    },
+    {
+      "code": "water_deficit",
+      "name": "water deficit",
+      "views": [
+        "pepper_whole_plant",
+        "pepper_upper_leaf",
+        "pepper_field_pattern",
+        "pepper_ripe_fruit"
+      ],
+      "visual_lead": "Possible abiotic stress pattern only; verify weather, irrigation, spray history and measured soil/water conditions."
+    },
+    {
+      "code": "waterlogging",
+      "name": "waterlogging",
+      "views": [
+        "pepper_whole_plant",
+        "pepper_upper_leaf",
+        "pepper_field_pattern",
+        "pepper_ripe_fruit"
+      ],
+      "visual_lead": "Possible abiotic stress pattern only; verify weather, irrigation, spray history and measured soil/water conditions."
+    },
+    {
+      "code": "salinity",
+      "name": "salinity",
+      "views": [
+        "pepper_whole_plant",
+        "pepper_upper_leaf",
+        "pepper_field_pattern",
+        "pepper_ripe_fruit"
+      ],
+      "visual_lead": "Possible abiotic stress pattern only; verify weather, irrigation, spray history and measured soil/water conditions."
+    },
+    {
+      "code": "sunscald",
+      "name": "sunscald",
+      "views": [
+        "pepper_whole_plant",
+        "pepper_upper_leaf",
+        "pepper_field_pattern",
+        "pepper_ripe_fruit"
+      ],
+      "visual_lead": "Possible abiotic stress pattern only; verify weather, irrigation, spray history and measured soil/water conditions."
+    },
+    {
+      "code": "herbicide_injury",
+      "name": "herbicide injury",
+      "views": [
+        "pepper_whole_plant",
+        "pepper_upper_leaf",
+        "pepper_field_pattern",
+        "pepper_ripe_fruit"
+      ],
+      "visual_lead": "Possible abiotic stress pattern only; verify weather, irrigation, spray history and measured soil/water conditions."
+    }
+  ],
+  "pest_discovery_leads": [
+    {
+      "code": "thrips",
+      "name": "Thrips feeding injury",
+      "views": [
+        "pepper_upper_leaf",
+        "pepper_leaf_underside",
+        "pepper_flower_cluster",
+        "pepper_fruit_lesion_closeup"
+      ],
+      "note": "Inspect flowers and leaf undersides; confirm specimens with a qualified identifier."
+    },
+    {
+      "code": "aphids",
+      "name": "Aphid infestation",
+      "views": [
+        "pepper_upper_leaf",
+        "pepper_leaf_underside",
+        "pepper_whole_plant"
+      ],
+      "note": "Look for colonies, honeydew and associated distortion; do not infer species from images."
+    },
+    {
+      "code": "whiteflies",
+      "name": "Whitefly infestation",
+      "views": [
+        "pepper_upper_leaf",
+        "pepper_leaf_underside",
+        "pepper_whole_plant"
+      ],
+      "note": "Inspect leaf undersides and plant distribution; vector presence does not prove a virus."
+    },
+    {
+      "code": "mites",
+      "name": "Mite feeding injury",
+      "views": [
+        "pepper_upper_leaf",
+        "pepper_leaf_underside",
+        "pepper_leaf_curl_detail"
+      ],
+      "note": "Fine stippling or distortion is nonspecific; microscopy/specimen review may be needed."
+    },
+    {
+      "code": "fruit_borers",
+      "name": "Fruit-borer injury complex",
+      "views": [
+        "pepper_green_fruit_cluster",
+        "pepper_fruit_lesion_closeup",
+        "pepper_fruit_cross_section"
+      ],
+      "note": "Inspect entry holes, frass and larvae; preserve specimen for identification."
+    }
+  ],
+  "sources": [
+    {
+      "source_id": "NAERLS_PEPPER_EXTENSION_STARTER",
+      "title": "NAERLS National Farmers Help Line — extension knowledge portal",
+      "url": "https://nfhl.naerls.gov.ng/index.php?action=overview",
+      "supports": [
+        "Nigerian extension context and crop-protection starting point"
+      ],
+      "limitation": "Portal-level reference; not a pepper-specific validated diagnostic key. Individual claims require source verification."
+    },
+    {
+      "source_id": "UC_IPM_PEPPER_REFERENCE",
+      "title": "UC Statewide IPM Program — Pepper Pest Management Guidelines",
+      "url": "https://ipm.ucanr.edu/agriculture/pepper/",
+      "supports": [
+        "Pepper pest and disease differential research starting point"
+      ],
+      "limitation": "California production context; verify relevance to Nigerian agroecologies and current nomenclature."
+    }
+  ],
+  "global_limitations": [
+    "No pathogen, virus, nematode, insect species, pathovar or cultivar attribution from a photograph.",
+    "Nutrient deficiency is not concluded from image alone; soil and tissue tests are required.",
+    "Pest leads are provisional and are not yet surfaced as diagnostic candidates pending separate evidence integration.",
+    "No treatment recommendation, pesticide selection, rate or spray schedule is authorised by this bundle.",
+    "Independent Nigerian plant-pathology and entomology review plus representative benchmark data are required before promotion."
+  ]
+}

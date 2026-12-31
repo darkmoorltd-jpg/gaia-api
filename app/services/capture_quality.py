@@ -9,6 +9,10 @@ from app.services.potato_diagnostics import POTATO_CAPTURE_QUALITY_REQUIREMENTS
 from app.services.sweetpotato_diagnostics import SWEETPOTATO_CAPTURE_QUALITY_REQUIREMENTS
 from app.services.soybean_diagnostics import SOYBEAN_CAPTURE_QUALITY_REQUIREMENTS
 from app.services.groundnut_diagnostics import GROUNDNUT_CAPTURE_QUALITY_REQUIREMENTS
+from app.services.yam_diagnostics import YAM_CAPTURE_QUALITY_REQUIREMENTS
+from app.services.tomato_diagnostics import TOMATO_CAPTURE_QUALITY_REQUIREMENTS
+from app.services.pepper_diagnostics import PEPPER_CAPTURE_QUALITY_REQUIREMENTS
+from app.services.eggplant_diagnostics import EGGPLANT_CAPTURE_QUALITY_REQUIREMENTS
 
 CAPTURE_QUALITY_REQUIREMENTS = {
     "ear_husk_intact": {"organ": "ear", "min_pixels": 400, "min_sharpness": 35, "max_glare_ratio": 0.12},
@@ -45,6 +49,10 @@ CAPTURE_QUALITY_REQUIREMENTS = {
     **SWEETPOTATO_CAPTURE_QUALITY_REQUIREMENTS,
     **SOYBEAN_CAPTURE_QUALITY_REQUIREMENTS,
     **GROUNDNUT_CAPTURE_QUALITY_REQUIREMENTS,
+    **YAM_CAPTURE_QUALITY_REQUIREMENTS,
+    **TOMATO_CAPTURE_QUALITY_REQUIREMENTS,
+    **PEPPER_CAPTURE_QUALITY_REQUIREMENTS,
+    **EGGPLANT_CAPTURE_QUALITY_REQUIREMENTS,
 }
 
 

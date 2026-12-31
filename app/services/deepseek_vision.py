@@ -298,6 +298,7 @@ def run_l5_visual_evidence(
     view_tag: Optional[str],
     region_code: Optional[str],
     candidates: List[Dict[str, Any]],
+    yam_species: Optional[str] = None,
 ) -> Optional[dict]:
     """Extract per-image observations only; this function cannot select a diagnosis."""
     global L5_CALL_COUNT, L5_TOTAL_TOKENS
@@ -329,6 +330,8 @@ def run_l5_visual_evidence(
     user = {
         "task": "single_view_visual_evidence_extraction",
         "crop_key": crop_key,
+        "declared_yam_species": yam_species if crop_key == "yam" else None,
+        "species_handling": ("Farmer-declared metadata only. Do not identify, verify, or infer species from the photograph; do not apply species-specific claims unless independently supported." if crop_key == "yam" else None),
         "growth_stage": growth_stage,
         "view_tag": view_tag,
         "region_code": region_code,

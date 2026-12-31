@@ -1,0 +1,387 @@
+{
+  "schema_version": "1.0.0-draft",
+  "milestone": "MZ-19.1",
+  "crop": {
+    "canonical_key": "yam",
+    "common_name": "Yam",
+    "scientific_name": "Dioscorea spp.",
+    "species_scope": [
+      "Dioscorea rotundata",
+      "Dioscorea alata",
+      "Dioscorea cayenensis",
+      "Dioscorea dumetorum",
+      "Dioscorea bulbifera",
+      "unknown"
+    ],
+    "species_identification_status": "farmer-declared_or_expert-reviewed_only"
+  },
+  "governance": {
+    "status": "draft_quarantined",
+    "all_claims_unreviewed": true,
+    "diagnostic_authority": "none_provisional_differential_only",
+    "definitive_diagnosis_enabled": false,
+    "independent_review_required": true,
+    "benchmark_approval_required": true,
+    "image_dataset_license_and_label_audit_required": true
+  },
+  "source_registry": [
+    {
+      "source_id": "IITA-YAM-OVERVIEW",
+      "organization": "International Institute of Tropical Agriculture",
+      "title": "Yam (Dioscorea species)",
+      "url": "https://iita.org/yam/",
+      "scope": "Crop species, production context, major pest and disease groups; institutional overview."
+    },
+    {
+      "source_id": "CGIAR-YAM-ANTHRACNOSE-NG-2010",
+      "organization": "CGIAR / IITA repository",
+      "title": "Distribution of yam anthracnose disease in Nigeria",
+      "url": "https://cgspace.cgiar.org/items/4adbacc9-cafe-48e0-bce2-2c4e94e506f7",
+      "scope": "Peer-reviewed Nigerian field survey; anthracnose distribution and symptom context."
+    },
+    {
+      "source_id": "IITA-SEED-SYSTEMS-2022",
+      "organization": "IITA",
+      "title": "Transforming Yam Seed Systems in West Africa",
+      "url": "https://biblio.iita.org/documents/U22InbkMaroyaYamNothomNodev.pdf",
+      "scope": "Yam seed health; YMV, YMMV, anthracnose, nematodes and tuber rots."
+    },
+    {
+      "source_id": "ANNUAL-REV-NEMATODES-2018",
+      "organization": "Annual Review of Phytopathology",
+      "title": "Plant-Parasitic Nematodes and Food Security in Sub-Saharan Africa",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7340484/",
+      "scope": "Yam nematodes, Scutellonema bradys, Meloidogyne spp. and tuber damage."
+    },
+    {
+      "source_id": "PLANT-PATHOLOGY-SEED-YAM-2021",
+      "organization": "Plant Pathology / BSPP",
+      "title": "The role of plant health in the sustainable production of seed yams in Nigeria",
+      "url": "https://bsppjournals.onlinelibrary.wiley.com/doi/10.1111/ppa.13409",
+      "scope": "Nigeria seed-yam health, storage disease and tuber pest context."
+    },
+    {
+      "source_id": "IITA-PLANT-HEALTH-2019",
+      "organization": "IITA / Burleigh Dodds Science Publishing",
+      "title": "Identifying and managing plant health risks for key African crops: yam, taro and cocoyam",
+      "url": "https://biblio.iita.org/documents/S19InbkMignounaIdentifyingNothomNodev.pdf",
+      "scope": "African yam virus and disease risks; review-level source."
+    }
+  ],
+  "disease_claim_packets": [
+    {
+      "claim_id": "YAM-DIS-001",
+      "name": "Yam anthracnose syndrome",
+      "category": "fungal",
+      "pathogen_claim": "Anthracnose-associated Colletotrichum complex; do not resolve species from images.",
+      "hosts": [
+        "Dioscorea alata",
+        "Dioscorea rotundata",
+        "other Dioscorea spp. requires review"
+      ],
+      "visual_claim": "Leaf necrosis, expanding lesions, vein-associated damage and shoot dieback may be compatible with anthracnose.",
+      "differentials": [
+        "other fungal leaf spots",
+        "viral injury",
+        "nutrient deficiency",
+        "herbicide injury",
+        "drought or water stress"
+      ],
+      "views": [
+        "yam_whole_vine",
+        "yam_leaf_upper",
+        "yam_leaf_lower",
+        "yam_leaf_lesion_closeup",
+        "yam_field_pattern"
+      ],
+      "limitations": "Visual compatibility is not pathogen identification. Historical Colletotrichum names and species complexes require current taxonomic review and isolate-level evidence.",
+      "sources": [
+        "CGIAR-YAM-ANTHRACNOSE-NG-2010",
+        "IITA-YAM-OVERVIEW",
+        "IITA-PLANT-HEALTH-2019"
+      ]
+    },
+    {
+      "claim_id": "YAM-DIS-002",
+      "name": "Yam virus-associated mosaic and distortion syndrome",
+      "category": "viral",
+      "pathogen_claim": "Potential mixed virus etiology including Yam mosaic virus, Yam mild mosaic virus and yam badnavirus-associated infections; no component virus may be named from appearance.",
+      "visual_claim": "Mosaic mottling, chlorotic patterning, leaf distortion, reduced vine vigour or stunting may be compatible with virus-associated injury.",
+      "differentials": [
+        "nutrient deficiency",
+        "mite or insect injury",
+        "herbicide injury",
+        "genetic or cultivar variation"
+      ],
+      "views": [
+        "yam_whole_vine",
+        "yam_leaf_upper",
+        "yam_leaf_lower",
+        "yam_leaf_mosaic_pattern",
+        "yam_leaf_vein_pattern",
+        "yam_field_pattern"
+      ],
+      "limitations": "Symptoms overlap strongly. Confirm with validated crop- and region-appropriate ELISA/PCR/RT-PCR testing. Badnavirus detection requires careful assay interpretation.",
+      "sources": [
+        "IITA-SEED-SYSTEMS-2022",
+        "IITA-PLANT-HEALTH-2019",
+        "IITA-YAM-OVERVIEW"
+      ]
+    },
+    {
+      "claim_id": "YAM-DIS-003",
+      "name": "Yam tuber dry-rot / nematode-associated deterioration syndrome",
+      "category": "root_rot_syndrome",
+      "pathogen_claim": "Scutellonema bradys is an important yam nematode associated with dry rot; fungal/bacterial secondary rots may coexist. Image cannot identify species.",
+      "visual_claim": "Cracking, dry necrosis, internal browning or desiccation of tuber tissue may be compatible with dry-rot or nematode-associated deterioration.",
+      "differentials": [
+        "wound-associated fungal rot",
+        "storage desiccation",
+        "other nematodes",
+        "mixed microbial decay"
+      ],
+      "views": [
+        "yam_root_system",
+        "yam_tuber_whole",
+        "yam_tuber_skin_closeup",
+        "yam_tuber_cut_surface",
+        "yam_tuber_rot_margin",
+        "yam_tuber_cross_section",
+        "yam_storage_conditions"
+      ],
+      "limitations": "Do not infer nematode species from tuber appearance. Submit tuber tissue and associated soil for nematode extraction/identification and pathogen testing.",
+      "sources": [
+        "ANNUAL-REV-NEMATODES-2018",
+        "IITA-SEED-SYSTEMS-2022",
+        "PLANT-PATHOLOGY-SEED-YAM-2021"
+      ]
+    },
+    {
+      "claim_id": "YAM-DIS-004",
+      "name": "Yam root-knot nematode damage syndrome",
+      "category": "pest",
+      "pathogen_claim": "Meloidogyne spp. may cause galling and tuber deformation; species-level attribution requires laboratory identification.",
+      "visual_claim": "Root/tuber galling, abnormal protrusions, roughened surfaces or malformed tubers may be compatible with root-knot nematode injury.",
+      "differentials": [
+        "cultivar-specific tuber morphology",
+        "mechanical injury",
+        "other nematode damage",
+        "secondary rot"
+      ],
+      "views": [
+        "yam_root_system",
+        "yam_tuber_whole",
+        "yam_tuber_skin_closeup",
+        "yam_tuber_cross_section",
+        "yam_field_pattern"
+      ],
+      "limitations": "Galls are not species-specific. Collect representative roots, tubers and soil for extraction and molecular or morphological identification.",
+      "sources": [
+        "ANNUAL-REV-NEMATODES-2018",
+        "IITA-SEED-SYSTEMS-2022"
+      ]
+    },
+    {
+      "claim_id": "YAM-DIS-005",
+      "name": "Yam tuber rot syndrome (field, harvest wound or storage-associated)",
+      "category": "root_rot_syndrome",
+      "pathogen_claim": "Potentially mixed fungal and bacterial causes; published reports include multiple Fusarium, Aspergillus, Penicillium, Lasiodiplodia and bacterial taxa. Do not identify species visually.",
+      "visual_claim": "Soft/wet decay, dry decay, discoloured tissue, lesion margins or visible mould may indicate tuber deterioration.",
+      "differentials": [
+        "nematode-associated dry rot",
+        "harvest/mechanical injury",
+        "physiological breakdown",
+        "storage temperature/humidity injury"
+      ],
+      "views": [
+        "yam_tuber_whole",
+        "yam_tuber_skin_closeup",
+        "yam_tuber_cut_surface",
+        "yam_tuber_rot_margin",
+        "yam_tuber_cross_section",
+        "yam_storage_conditions"
+      ],
+      "limitations": "Mixed infections are possible. Visual mould does not establish pathogen species or mycotoxin presence/concentration. Laboratory isolation and, where relevant, toxin analysis are required.",
+      "sources": [
+        "PLANT-PATHOLOGY-SEED-YAM-2021",
+        "IITA-SEED-SYSTEMS-2022",
+        "IITA-YAM-OVERVIEW"
+      ]
+    },
+    {
+      "claim_id": "YAM-DIS-006",
+      "name": "Yam tuber insect-pest injury syndrome",
+      "category": "pest",
+      "pathogen_claim": "Yam beetles, weevils, scales, mealybugs and other pests are reported; image-only species identification is not permitted.",
+      "visual_claim": "Feeding holes, galleries, surface scraping, scale-like insects or associated decay may be compatible with insect-pest injury.",
+      "differentials": [
+        "mechanical harvest injury",
+        "nematode damage",
+        "secondary microbial rot"
+      ],
+      "views": [
+        "yam_vine_base",
+        "yam_root_system",
+        "yam_tuber_whole",
+        "yam_tuber_skin_closeup",
+        "yam_tuber_eye_bud",
+        "yam_storage_conditions"
+      ],
+      "limitations": "Photographs may document injury but cannot reliably establish pest species or infestation source. Preserve specimens for entomological identification.",
+      "sources": [
+        "IITA-YAM-OVERVIEW",
+        "IITA-SEED-SYSTEMS-2022",
+        "PLANT-PATHOLOGY-SEED-YAM-2021"
+      ]
+    }
+  ],
+  "nutrient_discovery_leads": [
+    {
+      "code": "N",
+      "name": "Nitrogen",
+      "visual_lead": "Possible older-leaf chlorosis or reduced vine growth.",
+      "views": [
+        "yam_whole_vine",
+        "yam_leaf_upper",
+        "yam_leaf_lower"
+      ]
+    },
+    {
+      "code": "P",
+      "name": "Phosphorus",
+      "visual_lead": "Possible reduced growth or altered leaf pigmentation.",
+      "views": [
+        "yam_whole_vine",
+        "yam_leaf_upper"
+      ]
+    },
+    {
+      "code": "K",
+      "name": "Potassium",
+      "visual_lead": "Possible marginal leaf chlorosis or necrosis.",
+      "views": [
+        "yam_leaf_upper",
+        "yam_leaf_lower"
+      ]
+    },
+    {
+      "code": "S",
+      "name": "Sulfur",
+      "visual_lead": "Possible generalized chlorosis; distinguish from nitrogen and other causes.",
+      "views": [
+        "yam_whole_vine",
+        "yam_leaf_upper"
+      ]
+    },
+    {
+      "code": "Mg",
+      "name": "Magnesium",
+      "visual_lead": "Possible interveinal chlorosis on older leaves.",
+      "views": [
+        "yam_leaf_upper",
+        "yam_leaf_lower"
+      ]
+    },
+    {
+      "code": "Fe",
+      "name": "Iron",
+      "visual_lead": "Possible interveinal chlorosis on younger leaves.",
+      "views": [
+        "yam_leaf_upper",
+        "yam_whole_vine"
+      ]
+    },
+    {
+      "code": "Ca",
+      "name": "Calcium",
+      "visual_lead": "Possible growing-point or tissue-quality symptoms; tuber symptoms are nonspecific.",
+      "views": [
+        "yam_vine_base",
+        "yam_tuber_whole",
+        "yam_tuber_cut_surface"
+      ]
+    },
+    {
+      "code": "Zn",
+      "name": "Zinc",
+      "visual_lead": "Possible shortened internodes or small leaves; visual attribution is weak.",
+      "views": [
+        "yam_whole_vine",
+        "yam_leaf_upper"
+      ]
+    }
+  ],
+  "abiotic_stress_leads": [
+    {
+      "code": "DROUGHT",
+      "name": "Drought stress",
+      "visual_lead": "Possible wilting, leaf rolling or premature senescence.",
+      "views": [
+        "yam_whole_vine",
+        "yam_leaf_upper",
+        "yam_field_pattern"
+      ]
+    },
+    {
+      "code": "WATERLOGGING",
+      "name": "Waterlogging",
+      "visual_lead": "Possible general decline or root deterioration in poorly drained areas.",
+      "views": [
+        "yam_whole_vine",
+        "yam_root_system",
+        "yam_field_pattern"
+      ]
+    },
+    {
+      "code": "SOIL_ACIDITY",
+      "name": "Soil acidity",
+      "visual_lead": "Possible patchy poor growth; cannot be inferred from images.",
+      "views": [
+        "yam_whole_vine",
+        "yam_field_pattern"
+      ]
+    },
+    {
+      "code": "COMPACTION",
+      "name": "Soil compaction",
+      "visual_lead": "Possible uneven vine growth and restricted root development.",
+      "views": [
+        "yam_root_system",
+        "yam_field_pattern"
+      ]
+    },
+    {
+      "code": "HERBICIDE",
+      "name": "Herbicide or spray injury",
+      "visual_lead": "Possible patterned distortion or chlorosis; requires spray history.",
+      "views": [
+        "yam_leaf_upper",
+        "yam_leaf_lower",
+        "yam_field_pattern"
+      ]
+    }
+  ],
+  "dataset_validation_requirements": {
+    "minimum_metadata": [
+      "image_id",
+      "species_declared",
+      "species_verified_or_unknown",
+      "farm_or_trial_id_pseudonymous",
+      "country",
+      "state_or_region",
+      "capture_date",
+      "growth_stage",
+      "organ",
+      "view_tag",
+      "symptom_label",
+      "expert_labeler_id",
+      "label_method",
+      "diagnostic_test_if_available",
+      "image_license_or_consent",
+      "train_validation_test_group"
+    ],
+    "split_policy": "Group by farm/trial and acquisition event before splitting; prevent near-duplicate and same-plant leakage across splits.",
+    "independent_validation": "At least two qualified plant-health reviewers for gold labels; adjudication and laboratory result linkage for pathogen-specific labels.",
+    "dataset_status": "No dataset is approved or integrated by this draft."
+  }
+}

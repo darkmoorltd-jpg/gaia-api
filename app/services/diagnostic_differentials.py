@@ -11,9 +11,15 @@ from app.services.potato_diagnostics import potato_discovery_leads_for_view
 from app.services.sweetpotato_diagnostics import sweetpotato_discovery_leads_for_view
 from app.services.soybean_diagnostics import soybean_discovery_leads_for_view
 from app.services.groundnut_diagnostics import groundnut_discovery_leads_for_view
+from app.services.yam_diagnostics import YAM_VIEW_ORGAN, yam_discovery_leads_for_view
+from app.services.tomato_diagnostics import tomato_discovery_leads_for_view
+from app.services.pepper_diagnostics import pepper_discovery_leads_for_view
+from app.services.eggplant_diagnostics import eggplant_discovery_leads_for_view
 
 DIFFERENTIAL_DOMAINS = {
     "fungal": "infectious_disease",
+    "fungal_complex": "infectious_disease",
+    "mixed_soilborne_complex": "infectious_disease",
     "oomycete": "infectious_disease",
     "bacterial_complex": "infectious_disease",
     "bacterial": "infectious_disease",
@@ -278,6 +284,10 @@ def crop_discovery_leads_for_view(crop_key,view_tag):
     if crop=="sweet_potato": return sweetpotato_discovery_leads_for_view(view_tag)
     if crop=="soybean": return soybean_discovery_leads_for_view(view_tag)
     if crop=="groundnut": return groundnut_discovery_leads_for_view(view_tag)
+    if crop=="yam": return yam_discovery_leads_for_view(view_tag)
+    if crop=="tomato": return tomato_discovery_leads_for_view(view_tag)
+    if crop=="pepper": return pepper_discovery_leads_for_view(view_tag)
+    if crop=="eggplant": return eggplant_discovery_leads_for_view(view_tag)
     return []
 
 def _present(context: dict, key: str) -> bool:
@@ -340,6 +350,31 @@ def build_structured_differentials(candidates: list[dict], field_context: dict |
                 if lead["card_id"] not in existing_ids:
                     candidate_rows.append(lead)
                     existing_ids.add(lead["card_id"])
+    elif (crop_key or "").lower() == "tomato":
+        for view in ["tomato_whole_plant","tomato_lower_leaf","tomato_leaf_lesion_closeup","tomato_stem_base_external","tomato_root_washed","tomato_green_fruit_cluster","tomato_ripe_fruit","tomato_field_pattern"]:
+            for lead in tomato_discovery_leads_for_view(view):
+                if lead["card_id"] not in existing_ids:
+                    candidate_rows.append(lead)
+                    existing_ids.add(lead["card_id"])
+    elif (crop_key or "").lower() == "pepper":
+        for view in ["pepper_whole_plant","pepper_upper_leaf","pepper_lower_leaf","pepper_leaf_lesion_closeup","pepper_leaf_curl_detail","pepper_flower_cluster","pepper_stem_base_external","pepper_root_washed","pepper_green_fruit_cluster","pepper_ripe_fruit","pepper_fruit_lesion_closeup","pepper_field_pattern"]:
+            for lead in pepper_discovery_leads_for_view(view):
+                if lead["card_id"] not in existing_ids:
+                    candidate_rows.append(lead)
+                    existing_ids.add(lead["card_id"])
+    elif (crop_key or "").lower() == "eggplant":
+        from app.services.eggplant_diagnostics import EGGPLANT_VIEW_ORGAN, eggplant_discovery_leads_for_view
+        for view in EGGPLANT_VIEW_ORGAN:
+            for lead in eggplant_discovery_leads_for_view(view):
+                if lead["card_id"] not in existing_ids:
+                    candidate_rows.append(lead)
+                    existing_ids.add(lead["card_id"])
+    elif (crop_key or "").lower() == "yam":
+        for view in YAM_VIEW_ORGAN:
+            for lead in yam_discovery_leads_for_view(view):
+                if lead["card_id"] not in existing_ids:
+                    candidate_rows.append(lead)
+                    existing_ids.add(lead["card_id"])
     groups: dict[str, list] = {
         "infectious_disease": [], "nutrient_deficiency": [], "abiotic_stress": [], "biotic_other": []
     }
@@ -378,6 +413,20 @@ def build_structured_differentials(candidates: list[dict], field_context: dict |
         rule = LAB_ESCALATION.get(category)
         if (crop_key or "").lower() == "soybean" and category == "oomycete":
             rule = {"trigger":"Soybean seedling blight or root/stem rot with wilt, basal discoloration, or poorly drained field pattern; visual signs are nonspecific.", "tests":["Submit seedling, root and basal stem samples to a qualified plant diagnostic laboratory for isolation and a validated Phytophthora sojae assay selected by the laboratory; distinguish oomycete disease from waterlogging and other root pathogens."]}
+        if (crop_key or "").lower() == "yam" and category == "root_rot_syndrome":
+            rule = {"trigger":"Yam tuber dry/wet rot, internal browning or deterioration with uncertain cause; appearance cannot distinguish nematodes, fungi, bacteria or physiological injury.", "tests":["Submit representative tuber lesion margins and adjacent unaffected tissue for microscopy, isolation and validated molecular testing selected by a qualified plant diagnostic laboratory; collect associated soil and roots for nematode extraction and identification where indicated."]}
+        if (crop_key or "").lower() == "yam" and category == "viral":
+            rule = {"trigger":"Yam mosaic, leaf distortion, stunting or suspected virus-associated symptoms where planting-material decisions matter.", "tests":["Submit symptomatic and asymptomatic leaf samples to a qualified laboratory for validated ELISA/PCR/RT-PCR assays selected for the species, region and suspected yam virus complex; do not infer component virus from photographs."]}
+        if ((crop_key or "").lower() == "tomato" and category == "bacterial_complex"):
+            rule = {"trigger":"Tomato vascular wilt, bacterial-like leaf lesions, stem canker or green-fruit spotting where pathogen identity changes field or seed decisions.", "tests":["For wilt, submit lower stem and roots to a qualified plant diagnostic laboratory for bacterial isolation and validated Ralstonia solanacearum species-complex testing selected by the laboratory.", "For leaf/fruit lesions, submit lesion margins for bacterial isolation and validated identification of relevant Xanthomonas or Pseudomonas groups; do not infer species or pathovar visually."]}
+        if (crop_key or "").lower() == "tomato" and category == "oomycete":
+            rule = {"trigger":"Rapidly expanding water-soaked tomato leaf, stem or fruit lesions with wet-weather association.", "tests":["Submit fresh lesion margins to a qualified plant diagnostic laboratory for microscopy/isolation and a validated Phytophthora infestans assay selected by the laboratory; distinguish from bacterial and fungal blights."]}
+        if (crop_key or "").lower() == "tomato" and category == "viral":
+            rule = {"trigger":"Tomato leaf curling, yellowing, distortion or stunting where virus identity affects vector and planting-material decisions.", "tests":["Submit young symptomatic leaves and appropriate controls for a validated PCR/RT-PCR or ELISA panel selected by a qualified laboratory for the local tomato virus complex; photographs cannot identify the virus or strain."]}
+        if (crop_key or "").lower() == "tomato" and category == "pest":
+            rule = {"trigger":"Tomato root galling, patchy stunting or suspected nematode injury.", "tests":["Submit representative roots and associated soil to a qualified nematology laboratory for nematode extraction, counting and morphological or validated molecular identification."]}
+        if (crop_key or "").lower() == "yam" and category == "pest":
+            rule = {"trigger":"Yam tuber galling, cracking, galleries or other suspected pest injury where species identity affects seed-tuber or field decisions.", "tests":["Submit representative tubers, roots, associated soil and any insects to qualified nematology/entomology laboratories for extraction and morphological or molecular identification."]}
         if (crop_key or "").lower() == "groundnut" and category == "root_rot_syndrome":
             rule = {"trigger":"Groundnut stem, root, peg or pod rot with uncertain cause; visual appearance cannot establish the pathogen.", "tests":["Submit advancing stem/root/pod lesion margins and unaffected comparison tissue for microscopy, isolation and validated molecular identification selected by a qualified plant diagnostic laboratory; consider Athelia rolfsii and alternative fungal, bacterial and abiotic causes."]}
         if (crop_key or "").lower() == "groundnut" and category == "fungal" and candidate.get("mycotoxin_risk"):

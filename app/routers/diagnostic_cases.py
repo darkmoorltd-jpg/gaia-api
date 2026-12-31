@@ -28,12 +28,17 @@ from app.services.potato_diagnostics import POTATO_VIEW_ORGAN, POTATO_REQUIRED_V
 from app.services.sweetpotato_diagnostics import SWEETPOTATO_VIEW_ORGAN, SWEETPOTATO_REQUIRED_VIEWS
 from app.services.soybean_diagnostics import SOYBEAN_VIEW_ORGAN, SOYBEAN_REQUIRED_VIEWS
 from app.services.groundnut_diagnostics import GROUNDNUT_VIEW_ORGAN, GROUNDNUT_REQUIRED_VIEWS
+from app.services.yam_diagnostics import YAM_SPECIES, YAM_VIEW_ORGAN, YAM_REQUIRED_VIEWS
+from app.services.yam_taxonomy import resolve_yam_declaration
+from app.services.tomato_diagnostics import TOMATO_VIEW_ORGAN, TOMATO_REQUIRED_VIEWS
+from app.services.pepper_diagnostics import PEPPER_VIEW_ORGAN, PEPPER_REQUIRED_VIEWS
+from app.services.eggplant_diagnostics import EGGPLANT_VIEW_ORGAN, EGGPLANT_REQUIRED_VIEWS
 
 router = APIRouter(prefix="/diagnostic-cases", tags=["diagnostic-cases"])
 BUCKET = "gaia-diagnostic-evidence"
 MAX_IMAGE_BYTES = 15 * 1024 * 1024
 MAX_IMAGES_PER_CASE = 8
-ANALYSIS_VERSION = "mz18.1-crop-scoped-multiview-v1"
+ANALYSIS_VERSION = "mz19.1-crop-scoped-multiview-v1"
 
 
 class FieldContextPayload(BaseModel):
@@ -47,6 +52,17 @@ class FieldContextPayload(BaseModel):
     herbicide_or_spray_history: Optional[str] = Field(default=None, max_length=2000)
     management_notes: Optional[str] = Field(default=None, max_length=3000)
 
+
+
+def _validate_yam_species(crop_key: str, yam_species: Optional[str]) -> Optional[str]:
+    crop = (crop_key or "").strip().lower()
+    if crop == "yam":
+        if yam_species not in YAM_SPECIES:
+            raise HTTPException(422, {"code": "yam_species_required", "message": "Select the declared yam species before creating a yam diagnostic case.", "allowed_species": list(YAM_SPECIES)})
+        return yam_species
+    if yam_species is not None:
+        raise HTTPException(422, "yam_species is only valid for yam cases")
+    return None
 
 
 def _assert_engine_enabled() -> None:
@@ -86,7 +102,7 @@ RICE_REQUIRED_VIEWS = {
  "root":["rice_whole_plant","rice_root_washed"],"panicle":["rice_panicle_full","rice_panicle_closeup"],
  "grain":["rice_panicle_closeup","rice_grain_closeup"],
 }
-CROP_VIEW_ORGAN = {"maize":VIEW_ORGAN,"rice":RICE_VIEW_ORGAN,"cassava":CASSAVA_VIEW_ORGAN,"potato":POTATO_VIEW_ORGAN,"sweet_potato":SWEETPOTATO_VIEW_ORGAN,"soybean":SOYBEAN_VIEW_ORGAN,"groundnut":GROUNDNUT_VIEW_ORGAN}
+CROP_VIEW_ORGAN = {"maize":VIEW_ORGAN,"rice":RICE_VIEW_ORGAN,"cassava":CASSAVA_VIEW_ORGAN,"potato":POTATO_VIEW_ORGAN,"sweet_potato":SWEETPOTATO_VIEW_ORGAN,"soybean":SOYBEAN_VIEW_ORGAN,"groundnut":GROUNDNUT_VIEW_ORGAN,"yam":YAM_VIEW_ORGAN,"tomato":TOMATO_VIEW_ORGAN,"pepper":PEPPER_VIEW_ORGAN,"eggplant":EGGPLANT_VIEW_ORGAN}
 
 
 
@@ -220,6 +236,7 @@ def create_case(
     crop_key: str = Form(...),
     growth_stage: Optional[str] = Form(None),
     region_code: Optional[str] = Form(None),
+    yam_species: Optional[str] = Form(None),
     authorization: Optional[str] = Header(default=None),
 ):
     _assert_engine_enabled()
@@ -227,12 +244,23 @@ def create_case(
     crop = crop_key.strip().lower()
     if not crop or len(crop) > 80:
         raise HTTPException(422, "Invalid crop_key")
+    # Never let an unregistered crop fall through to the generic maize view map.
+    if crop not in CROP_VIEW_ORGAN:
+        raise HTTPException(422, {"code": "unsupported_crop", "message": "No crop-scoped diagnostic capture engine is registered for this crop.", "supported_crops": sorted(CROP_VIEW_ORGAN)})
+    selected_yam_species = _validate_yam_species(crop, yam_species)
+    yam_taxonomy = resolve_yam_declaration(selected_yam_species) if selected_yam_species else None
+    if crop == "yam" and not yam_taxonomy:
+        raise HTTPException(500, "Yam taxonomy registry could not resolve the declared species")
     row = _db_post("gaia_diagnostic_cases", {
         "owner_user_id": user_id, "crop_key": crop,
+        "yam_species": selected_yam_species,
+        "yam_taxon_concept_id": yam_taxonomy["concept_id"] if yam_taxonomy else None,
         "growth_stage": growth_stage, "region_code": region_code,
         "status": "open", "analysis_version": ANALYSIS_VERSION,
     })
-    return {"case_id": row["id"], "status": row["status"], "crop_key": row["crop_key"], "created_at": row.get("created_at")}
+    return {"case_id": row["id"], "status": row["status"], "crop_key": row["crop_key"], "yam_species": row.get("yam_species"),
+            "yam_taxon_concept_id": row.get("yam_taxon_concept_id"),
+            "yam_taxonomy": yam_taxonomy, "created_at": row.get("created_at")}
 
 
 @router.post("/{case_id}/images", status_code=201)
@@ -247,7 +275,10 @@ async def add_case_image(
     case = _owned_case(case_id, user_id)
     if case["status"] in ("analyzing", "completed"):
         raise HTTPException(409, "This case is locked for analysis")
-    crop_views = CROP_VIEW_ORGAN.get((case.get("crop_key") or "").lower())
+    crop_key = (case.get("crop_key") or "").lower()
+    crop_views = CROP_VIEW_ORGAN.get(crop_key)
+    if crop_views is None:
+        raise HTTPException(422, {"code": "unsupported_crop", "message": "This legacy case has no registered crop-scoped capture engine. Create a new case for a supported crop."})
     if crop_views is not None:
         if view_tag not in crop_views:
             raise HTTPException(422, "Unsupported diagnostic view for this crop")
@@ -311,7 +342,7 @@ def _required_views(candidates: list, images: list, crop_key: str = "maize") -> 
     views = {item["view_tag"] for item in images}
     crop = (crop_key or "maize").lower()
     crop_views = CROP_VIEW_ORGAN.get(crop, VIEW_ORGAN)
-    base_required = RICE_REQUIRED_VIEWS if crop == "rice" else (CASSAVA_REQUIRED_VIEWS if crop == "cassava" else (POTATO_REQUIRED_VIEWS if crop == "potato" else (SWEETPOTATO_REQUIRED_VIEWS if crop == "sweet_potato" else (SOYBEAN_REQUIRED_VIEWS if crop == "soybean" else (GROUNDNUT_REQUIRED_VIEWS if crop == "groundnut" else BASE_REQUIRED_VIEWS)))))
+    base_required = RICE_REQUIRED_VIEWS if crop == "rice" else (CASSAVA_REQUIRED_VIEWS if crop == "cassava" else (POTATO_REQUIRED_VIEWS if crop == "potato" else (SWEETPOTATO_REQUIRED_VIEWS if crop == "sweet_potato" else (SOYBEAN_REQUIRED_VIEWS if crop == "soybean" else (GROUNDNUT_REQUIRED_VIEWS if crop == "groundnut" else (YAM_REQUIRED_VIEWS if crop == "yam" else (PEPPER_REQUIRED_VIEWS if crop == "pepper" else (TOMATO_REQUIRED_VIEWS if crop == "tomato" else (EGGPLANT_REQUIRED_VIEWS if crop == "eggplant" else BASE_REQUIRED_VIEWS)))))))))
     organs = {item.get("organ") for item in images if item.get("organ") != "whole_plant"} or {"whole_plant"}
     required = set()
     for organ in organs:
@@ -324,7 +355,7 @@ def _required_views(candidates: list, images: list, crop_key: str = "maize") -> 
 def _diagnostic_release_allowed(crop_key: str, packs: list, visual_candidates: dict) -> bool:
     """Fail closed for any crop with draft discovery leads or unvalidated claims."""
     crop = (crop_key or "").lower()
-    draft_leads_present = crop in {"maize", "rice", "cassava", "potato", "sweet_potato", "soybean", "groundnut"}
+    draft_leads_present = crop in {"maize", "rice", "cassava", "potato", "sweet_potato", "soybean", "groundnut", "yam", "tomato", "pepper", "eggplant"}
     all_view_gates_open = bool(packs) and all(
         (pack.get("diagnostic_release_gate") or {}).get("diagnostic_claims_allowed") is True
         for pack in packs
@@ -430,6 +461,8 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
     _assert_engine_enabled()
     user_id = _identity(authorization)
     case = _owned_case(case_id, user_id)
+    if (case.get("crop_key") or "").lower() not in CROP_VIEW_ORGAN:
+        raise HTTPException(422, {"code": "unsupported_crop", "message": "This case has no registered crop-scoped diagnostic engine. Create a new case for a supported crop."})
     if case["status"] in ("completed", "abstained", "needs_more_evidence") and case.get("analysis"):
         return case["analysis"]
     if case["status"] == "analyzing":
@@ -440,9 +473,13 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
     })
     distinct_views = sorted({x["view_tag"] for x in images})
     if len(distinct_views) < 2:
-        suggested_views = (["rice_upper_leaf", "rice_whole_plant"] if case.get("crop_key") == "rice" else
-                           (["groundnut_upper_leaf", "groundnut_whole_plant"] if case.get("crop_key") == "groundnut" else
-                            (["upper_blade", "underside_shade"] if "upper_blade" in distinct_views else ["upper_blade", "whole_plant"])))
+        crop_key = case.get("crop_key")
+        suggested_views = {
+            "rice": ["rice_upper_leaf", "rice_whole_plant"],
+            "groundnut": ["groundnut_upper_leaf", "groundnut_whole_plant"],
+            "yam": ["yam_leaf_upper", "yam_whole_vine"],
+            "eggplant": ["eggplant_upper_leaf", "eggplant_whole_plant"],
+        }.get(crop_key, ["upper_blade", "underside_shade"] if "upper_blade" in distinct_views else ["upper_blade", "whole_plant"])
         raise HTTPException(422, {"status": "needs_more_evidence", "message": "At least two distinct crop-specific views are required.", "required_views": suggested_views})
     if len(images) > MAX_IMAGES_PER_CASE:
         raise HTTPException(422, "Too many images in case")
@@ -482,6 +519,8 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
         if missing_views:
             result = {
                 "case_id": case_id, "status": "needs_more_evidence",
+                "crop_key": case.get("crop_key"), "yam_species": case.get("yam_species"),
+                "yam_taxon_concept_id": case.get("yam_taxon_concept_id"),
                 "diagnostic_status": "provisional_triage",
                 "message": "Required diagnostic views are missing. No definitive conclusion was attempted.",
                 "required_views": missing_views, "available_views": distinct_views,
@@ -515,9 +554,10 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
                 image_bytes=raw, crop_key=case["crop_key"],
                 growth_stage=case.get("growth_stage"), view_tag=record["view_tag"],
                 region_code=case.get("region_code"), candidates=visual_candidates,
+                yam_species=case.get("yam_species") if case.get("crop_key") == "yam" else None,
             )
 
-        draft_differential_leads_present = case["crop_key"].lower() in {"maize", "rice", "cassava", "potato", "sweet_potato", "soybean", "groundnut"}
+        draft_differential_leads_present = case["crop_key"].lower() in {"maize", "rice", "cassava", "potato", "sweet_potato", "soybean", "groundnut", "yam", "tomato", "pepper", "eggplant"}
         all_cards_validated = bool(case_visual_candidates) and all(
             c.get("evidence_status") == "validated" for c in case_visual_candidates.values()
         ) and not draft_differential_leads_present
@@ -554,6 +594,9 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
         status = "needs_more_evidence" if retake_views else ("completed" if any_observations else "abstained")
         result = {
             "case_id": case_id,
+            "crop_key": case.get("crop_key"),
+            "yam_species": case.get("yam_species"),
+            "yam_taxon_concept_id": case.get("yam_taxon_concept_id"),
             "status": status,
             "diagnostic_status": "provisional_triage",
             "message": ("Some submitted views did not yield usable observations. Retake: " + ", ".join(retake_views) + ". Other observations remain provisional and are not a diagnosis.") if retake_views else ("Per-view visual observations were aggregated into one evidence case. GAIA has not issued a diagnosis; case-level diagnostic adjudication remains disabled pending independent review and multi-view benchmark approval." if any_observations else "GAIA abstained: visual evidence extraction was unavailable. Retrieved records remain leads, not diagnoses; no scan was charged where the observation service returned no usable evidence."),
