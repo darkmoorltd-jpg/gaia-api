@@ -9,6 +9,7 @@ on:
       - "app/routers/diagnostic_cases.py"
       - "app/services/capture_quality.py"
       - "app/services/diagnostic_differentials.py"
+      - "Dockerfile"
       - "data/rice/mz13_1_rice_claim_packet_bundle_v1.0.0-draft.json"
       - "app/services/deepseek_vision.py"
       - "tests/test_diagnostic_case_engine.py"
