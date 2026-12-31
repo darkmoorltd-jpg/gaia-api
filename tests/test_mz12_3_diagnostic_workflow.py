@@ -125,20 +125,23 @@ class MZ123CaptureMatrixTests(unittest.TestCase):
         cassava_migration = Path("supabase/migrations/202612310008_mz14_1_cassava_capture_view_tags.sql").read_text()
         potato_migration = Path("supabase/migrations/202612310009_mz15_1_potato_capture_view_tags.sql").read_text()
         sweetpotato_migration = Path("supabase/migrations/202612310010_mz16_1_sweetpotato_capture_view_tags.sql").read_text()
-        matches = re.findall(r"check\s*\(\s*view_tag\s+in\s*\((.*?)\)\s*\)", migration + "\n" + rice_migration + "\n" + cassava_migration + "\n" + potato_migration + "\n" + sweetpotato_migration, re.S)
-        self.assertEqual(len(matches), 5, "Could not locate maize, rice, cassava, potato and sweet potato view_tag constraints")
+        soybean_migration = Path("supabase/migrations/202612310011_mz17_1_soybean_capture_view_tags.sql").read_text()
+        matches = re.findall(r"check\s*\(\s*view_tag\s+in\s*\((.*?)\)\s*\)", migration + "\n" + rice_migration + "\n" + cassava_migration + "\n" + potato_migration + "\n" + sweetpotato_migration + "\n" + soybean_migration, re.S)
+        self.assertEqual(len(matches), 6, "Could not locate maize, rice, cassava, potato, sweet potato and soybean view_tag constraints")
         database_views = set().union(*(set(re.findall(r"'([a-z_]+)'", match)) for match in matches))
         from app.services.cassava_diagnostics import CASSAVA_VIEW_ORGAN
         from app.services.potato_diagnostics import POTATO_VIEW_ORGAN
         from app.services.sweetpotato_diagnostics import SWEETPOTATO_VIEW_ORGAN
-        expected_views = set(diagnostic_cases.VIEW_ORGAN) | set(diagnostic_cases.RICE_VIEW_ORGAN) | set(CASSAVA_VIEW_ORGAN) | set(POTATO_VIEW_ORGAN) | set(SWEETPOTATO_VIEW_ORGAN)
+        from app.services.soybean_diagnostics import SOYBEAN_VIEW_ORGAN
+        expected_views = set(diagnostic_cases.VIEW_ORGAN) | set(diagnostic_cases.RICE_VIEW_ORGAN) | set(CASSAVA_VIEW_ORGAN) | set(POTATO_VIEW_ORGAN) | set(SWEETPOTATO_VIEW_ORGAN) | set(SOYBEAN_VIEW_ORGAN)
         self.assertEqual(database_views, expected_views)
 
     def test_every_capture_view_has_an_organ_and_explicit_thresholds(self):
         from app.services.cassava_diagnostics import CASSAVA_VIEW_ORGAN
         from app.services.potato_diagnostics import POTATO_VIEW_ORGAN
         from app.services.sweetpotato_diagnostics import SWEETPOTATO_VIEW_ORGAN
-        expected = {**diagnostic_cases.VIEW_ORGAN, **diagnostic_cases.RICE_VIEW_ORGAN, **CASSAVA_VIEW_ORGAN, **POTATO_VIEW_ORGAN, **SWEETPOTATO_VIEW_ORGAN}
+        from app.services.soybean_diagnostics import SOYBEAN_VIEW_ORGAN
+        expected = {**diagnostic_cases.VIEW_ORGAN, **diagnostic_cases.RICE_VIEW_ORGAN, **CASSAVA_VIEW_ORGAN, **POTATO_VIEW_ORGAN, **SWEETPOTATO_VIEW_ORGAN, **SOYBEAN_VIEW_ORGAN}
         self.assertEqual(set(CAPTURE_QUALITY_REQUIREMENTS), set(expected))
         for view, profile in CAPTURE_QUALITY_REQUIREMENTS.items():
             self.assertEqual(profile["organ"], expected[view])
