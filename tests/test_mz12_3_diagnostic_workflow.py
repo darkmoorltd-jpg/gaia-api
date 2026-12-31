@@ -3,11 +3,97 @@ import unittest
 from unittest.mock import patch
 
 from PIL import Image, ImageDraw
-from fastapi import HTTPException
+from fastapi import HTTPException, FastAPI
+from fastapi.testclient import TestClient
 
 from app.routers import diagnostic_cases
 from app.services.capture_quality import CAPTURE_QUALITY_REQUIREMENTS, compute_quality
 from app.services.diagnostic_differentials import build_structured_differentials
+
+
+
+class MZ123HttpCaseFlowTests(unittest.TestCase):
+    def test_create_upload_retrieve_and_analyze_case_over_http(self):
+        app = FastAPI()
+        app.include_router(diagnostic_cases.router)
+        client = TestClient(app)
+        user_id = "11111111-1111-4111-8111-111111111111"
+        case_id = "22222222-2222-4222-8222-222222222222"
+        case_row = {"id": case_id, "owner_user_id": user_id, "crop_key": "maize", "growth_stage": "V4_V8", "region_code": "NG", "field_context": {}, "status": "open"}
+        stored_rows = []
+        object_store = {}
+
+        def db_get(path, params):
+            if path == "gaia_diagnostic_case_images":
+                return list(stored_rows)
+            return []
+
+        def db_post(path, payload):
+            if path == "gaia_diagnostic_cases":
+                return {**case_row, **payload}
+            row = dict(payload)
+            stored_rows.append(row)
+            return row
+
+        def upload_object(path, contents, mime):
+            object_store[path] = contents
+
+        def download_object(path):
+            return object_store[path]
+
+        candidates = [{
+            "card_id": "maize:gls", "common_name": "Gray leaf spot",
+            "category": "fungal", "evidence_status": "unreviewed",
+            "source_refs": ["SRC-GLS"],
+        }]
+        observation = {"observations": [{
+            "card_id": "maize:gls", "evidence_for": ["elongated lesions"],
+            "evidence_against": [], "insufficient": False,
+        }]}
+
+        with patch.object(diagnostic_cases, "_assert_engine_enabled"), \
+             patch.object(diagnostic_cases, "_identity", return_value=user_id), \
+             patch.object(diagnostic_cases, "_owned_case", return_value=case_row), \
+             patch.object(diagnostic_cases, "_db_get", side_effect=db_get), \
+             patch.object(diagnostic_cases, "_db_post", side_effect=db_post), \
+             patch.object(diagnostic_cases, "_db_patch", return_value=[{"id": case_id}]), \
+             patch.object(diagnostic_cases, "_upload_object", side_effect=upload_object), \
+             patch.object(diagnostic_cases, "_download_object", side_effect=download_object), \
+             patch.object(diagnostic_cases, "compute_quality", return_value={"ok": True}), \
+             patch.object(diagnostic_cases, "build_candidate_pack", return_value={"candidates": candidates, "candidate_count": 1, "diagnostic_release_gate": {"diagnostic_claims_allowed": False}}), \
+             patch.object(diagnostic_cases, "run_l5_visual_evidence", return_value=observation), \
+             patch.object(diagnostic_cases, "deduct_scan", return_value=3):
+            created = client.post("/diagnostic-cases", data={"crop_key": "maize"}, headers={"Authorization": "Bearer test"})
+            self.assertEqual(created.status_code, 201)
+            self.assertEqual(created.json()["case_id"], case_id)
+
+            views = ["upper_blade", "underside_shade", "whole_plant"]
+            for index, view in enumerate(views):
+                image = Image.new("RGB", (512, 512), (60 + index * 30, 120, 70))
+                buffer = io.BytesIO()
+                image.save(buffer, format="JPEG")
+                response = client.post(
+                    f"/diagnostic-cases/{case_id}/images",
+                    data={"view_tag": view},
+                    files={"image": (f"{view}.jpg", buffer.getvalue(), "image/jpeg")},
+                    headers={"Authorization": "Bearer test"},
+                )
+                self.assertEqual(response.status_code, 201, response.text)
+                self.assertEqual(response.json()["view_tag"], view)
+
+            retrieved = client.get(f"/diagnostic-cases/{case_id}", headers={"Authorization": "Bearer test"})
+            self.assertEqual(retrieved.status_code, 200)
+            self.assertEqual(len(retrieved.json()["images"]), 3)
+            self.assertEqual(len(object_store), 3)
+
+            analyzed = client.post(f"/diagnostic-cases/{case_id}/analyze", headers={"Authorization": "Bearer test"})
+            self.assertEqual(analyzed.status_code, 200, analyzed.text)
+            payload = analyzed.json()
+            self.assertEqual(payload["status"], "completed")
+            self.assertEqual(payload["diagnostic_status"], "provisional_triage")
+            self.assertEqual(payload["image_count"], 3)
+            self.assertEqual(payload["visual_evidence"][0]["source_refs"], ["SRC-GLS"])
+            self.assertFalse(payload["release_gate"]["diagnostic_claims_allowed"])
 
 
 class MZ123CaptureMatrixTests(unittest.TestCase):
