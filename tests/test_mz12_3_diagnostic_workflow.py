@@ -98,6 +98,24 @@ class MZ123HttpCaseFlowTests(unittest.TestCase):
             self.assertTrue(payload["release_gate"]["draft_differential_leads_present"])
 
 
+    def test_rice_case_rejects_maize_view_tags_at_upload_boundary(self):
+        app = FastAPI()
+        app.include_router(diagnostic_cases.router)
+        client = TestClient(app)
+        case = {"id": "22222222-2222-4222-8222-222222222222", "owner_user_id": "11111111-1111-4111-8111-111111111111", "crop_key": "rice", "status": "open"}
+        with patch.object(diagnostic_cases, "_assert_engine_enabled"), \
+             patch.object(diagnostic_cases, "_identity", return_value=case["owner_user_id"]), \
+             patch.object(diagnostic_cases, "_owned_case", return_value=case):
+            response = client.post(
+                f"/diagnostic-cases/{case['id']}/images",
+                data={"view_tag": "upper_blade"},
+                files={"image": ("leaf.jpg", b"not-an-image", "image/jpeg")},
+                headers={"Authorization": "Bearer test"},
+            )
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("for this crop", response.text)
+
+
 class MZ123CaptureMatrixTests(unittest.TestCase):
     def test_case_image_database_constraint_covers_every_supported_capture_view(self):
         from pathlib import Path
