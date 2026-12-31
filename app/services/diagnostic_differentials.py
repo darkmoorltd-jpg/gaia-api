@@ -11,7 +11,7 @@ from app.services.potato_diagnostics import potato_discovery_leads_for_view
 from app.services.sweetpotato_diagnostics import sweetpotato_discovery_leads_for_view
 from app.services.soybean_diagnostics import soybean_discovery_leads_for_view
 from app.services.groundnut_diagnostics import groundnut_discovery_leads_for_view
-from app.services.yam_diagnostics import yam_discovery_leads_for_view
+from app.services.yam_diagnostics import YAM_VIEW_ORGAN, yam_discovery_leads_for_view
 
 DIFFERENTIAL_DOMAINS = {
     "fungal": "infectious_disease",
@@ -339,6 +339,12 @@ def build_structured_differentials(candidates: list[dict], field_context: dict |
     elif (crop_key or "").lower() == "groundnut":
         for view in ["groundnut_whole_plant","groundnut_seedling","groundnut_upper_leaf","groundnut_lower_leaf","groundnut_leaf_underside","groundnut_leaf_lesion_closeup","groundnut_rust_pustule_closeup","groundnut_stem_base","groundnut_stem_cross_section","groundnut_root_system","groundnut_root_nodules","groundnut_peg_attachment","groundnut_peg_closeup","groundnut_pod_cluster","groundnut_pod_shell_closeup","groundnut_kernel_closeup","groundnut_field_pattern"]:
             for lead in groundnut_discovery_leads_for_view(view):
+                if lead["card_id"] not in existing_ids:
+                    candidate_rows.append(lead)
+                    existing_ids.add(lead["card_id"])
+    elif (crop_key or "").lower() == "yam":
+        for view in YAM_VIEW_ORGAN:
+            for lead in yam_discovery_leads_for_view(view):
                 if lead["card_id"] not in existing_ids:
                     candidate_rows.append(lead)
                     existing_ids.add(lead["card_id"])
