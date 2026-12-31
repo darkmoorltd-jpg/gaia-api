@@ -1,0 +1,194 @@
+{
+  "schema_version": "1.0.0",
+  "crop_key": "millet",
+  "scientific_name": "Pennisetum glaucum (syn. Cenchrus americanus)",
+  "status": "draft_unreviewed_discovery_leads_not_diagnostic_authority",
+  "scope": "Capture routing and quarantined observation leads only. No definitive diagnosis, pathogen attribution, cultivar identification, treatment authority or pesticide recommendation.",
+  "disease_claim_packets": [
+    {
+      "claim_id": "MIL-DIS-001",
+      "name": "Pearl millet downy mildew",
+      "category": "oomycete",
+      "causal_agent": "Sclerospora graminicola",
+      "visual_claim": "Systemic chlorosis, downy sporulation and malformed or green-ear panicles; confirmation is needed.",
+      "differentials": [
+        "Nutrient deficiency",
+        "Abiotic or chemical injury",
+        "Other pathogens with overlapping symptoms"
+      ],
+      "views": [
+        "millet_leaf_underside"
+      ],
+      "sources": [
+        {
+          "source_id": "ICRISAT_STYLE_GUIDE",
+          "title": "ICRISAT Style Guide: pearl millet and sorghum diseases",
+          "url": "https://oar.icrisat.org/10794/1/ICRISAT%20Style%20Guide.pdf"
+        },
+        {
+          "source_id": "ICAR_AICPMIP",
+          "title": "ICAR-AICRP on Pearl Millet: Pathological management",
+          "url": "https://www.aicpmip.res.in/pathogolical.html"
+        },
+        {
+          "source_id": "INFONET_MILLET",
+          "title": "Infonet Biovision: Millet crop guide",
+          "url": "https://modules.oc4d.org/en-infonet/export/print%24ct%24132%24crops.html"
+        }
+      ],
+      "limitations": "International/general references; not proof of local Nigerian prevalence, cultivar susceptibility, diagnostic accuracy or treatment suitability. Expert review and local validation required."
+    },
+    {
+      "claim_id": "MIL-DIS-002",
+      "name": "Pearl millet ergot",
+      "category": "fungal",
+      "causal_agent": "Claviceps fusiformis",
+      "visual_claim": "Honeydew-like exudate and sclerotia replacing grain; inspect flowering panicles.",
+      "differentials": [
+        "Nutrient deficiency",
+        "Abiotic or chemical injury",
+        "Other pathogens with overlapping symptoms"
+      ],
+      "views": [
+        "millet_floret_closeup"
+      ],
+      "sources": [
+        {
+          "source_id": "ICRISAT_STYLE_GUIDE",
+          "title": "ICRISAT Style Guide: pearl millet and sorghum diseases",
+          "url": "https://oar.icrisat.org/10794/1/ICRISAT%20Style%20Guide.pdf"
+        },
+        {
+          "source_id": "ICAR_AICPMIP",
+          "title": "ICAR-AICRP on Pearl Millet: Pathological management",
+          "url": "https://www.aicpmip.res.in/pathogolical.html"
+        },
+        {
+          "source_id": "INFONET_MILLET",
+          "title": "Infonet Biovision: Millet crop guide",
+          "url": "https://modules.oc4d.org/en-infonet/export/print%24ct%24132%24crops.html"
+        }
+      ],
+      "limitations": "International/general references; not proof of local Nigerian prevalence, cultivar susceptibility, diagnostic accuracy or treatment suitability. Expert review and local validation required."
+    },
+    {
+      "claim_id": "MIL-DIS-003",
+      "name": "Pearl millet smut",
+      "category": "fungal",
+      "causal_agent": "Moesziomyces penicillariae",
+      "visual_claim": "Smut sori replace grain; species-level identification requires expert/lab review.",
+      "differentials": [
+        "Nutrient deficiency",
+        "Abiotic or chemical injury",
+        "Other pathogens with overlapping symptoms"
+      ],
+      "views": [
+        "millet_panicle_closeup"
+      ],
+      "sources": [
+        {
+          "source_id": "ICRISAT_STYLE_GUIDE",
+          "title": "ICRISAT Style Guide: pearl millet and sorghum diseases",
+          "url": "https://oar.icrisat.org/10794/1/ICRISAT%20Style%20Guide.pdf"
+        },
+        {
+          "source_id": "ICAR_AICPMIP",
+          "title": "ICAR-AICRP on Pearl Millet: Pathological management",
+          "url": "https://www.aicpmip.res.in/pathogolical.html"
+        },
+        {
+          "source_id": "INFONET_MILLET",
+          "title": "Infonet Biovision: Millet crop guide",
+          "url": "https://modules.oc4d.org/en-infonet/export/print%24ct%24132%24crops.html"
+        }
+      ],
+      "limitations": "International/general references; not proof of local Nigerian prevalence, cultivar susceptibility, diagnostic accuracy or treatment suitability. Expert review and local validation required."
+    },
+    {
+      "claim_id": "MIL-DIS-004",
+      "name": "Pearl millet rust",
+      "category": "fungal",
+      "causal_agent": "Puccinia penniseti",
+      "visual_claim": "Rust-like pustules on foliage; microscopy may be needed.",
+      "differentials": [
+        "Nutrient deficiency",
+        "Abiotic or chemical injury",
+        "Other pathogens with overlapping symptoms"
+      ],
+      "views": [
+        "millet_leaf_lesion_closeup"
+      ],
+      "sources": [
+        {
+          "source_id": "ICRISAT_STYLE_GUIDE",
+          "title": "ICRISAT Style Guide: pearl millet and sorghum diseases",
+          "url": "https://oar.icrisat.org/10794/1/ICRISAT%20Style%20Guide.pdf"
+        },
+        {
+          "source_id": "ICAR_AICPMIP",
+          "title": "ICAR-AICRP on Pearl Millet: Pathological management",
+          "url": "https://www.aicpmip.res.in/pathogolical.html"
+        },
+        {
+          "source_id": "INFONET_MILLET",
+          "title": "Infonet Biovision: Millet crop guide",
+          "url": "https://modules.oc4d.org/en-infonet/export/print%24ct%24132%24crops.html"
+        }
+      ],
+      "limitations": "International/general references; not proof of local Nigerian prevalence, cultivar susceptibility, diagnostic accuracy or treatment suitability. Expert review and local validation required."
+    }
+  ],
+  "nutrient_discovery_leads": [
+    {
+      "code": "N_DEF",
+      "name": "nutrient deficiency",
+      "visual_lead": "Possible nutrient stress pattern; image alone cannot identify the limiting element.",
+      "views": [
+        "millet_upper_leaf",
+        "millet_lower_leaf"
+      ]
+    }
+  ],
+  "abiotic_stress_leads": [
+    {
+      "code": "ABIOTIC",
+      "name": "abiotic or chemical stress",
+      "visual_lead": "Possible drought, waterlogging, heat, salinity or chemical injury; verify history and measurements.",
+      "views": [
+        "millet_whole_plant",
+        "millet_upper_leaf"
+      ]
+    }
+  ],
+  "pest_discovery_leads": [],
+  "sources": [
+    {
+      "source_id": "ICRISAT_STYLE_GUIDE",
+      "title": "ICRISAT Style Guide: pearl millet and sorghum diseases",
+      "url": "https://oar.icrisat.org/10794/1/ICRISAT%20Style%20Guide.pdf",
+      "source_type": "extension_or_research_reference",
+      "review_status": "not_independently_reviewed"
+    },
+    {
+      "source_id": "ICAR_AICPMIP",
+      "title": "ICAR-AICRP on Pearl Millet: Pathological management",
+      "url": "https://www.aicpmip.res.in/pathogolical.html",
+      "source_type": "extension_or_research_reference",
+      "review_status": "not_independently_reviewed"
+    },
+    {
+      "source_id": "INFONET_MILLET",
+      "title": "Infonet Biovision: Millet crop guide",
+      "url": "https://modules.oc4d.org/en-infonet/export/print%24ct%24132%24crops.html",
+      "source_type": "extension_or_research_reference",
+      "review_status": "not_independently_reviewed"
+    }
+  ],
+  "release_policy": {
+    "diagnostic_claims_allowed": false,
+    "treatment_authority": false,
+    "pathogen_species_attribution": false,
+    "requires_local_expert_review": true,
+    "requires_independent_benchmark": true
+  }
+}
