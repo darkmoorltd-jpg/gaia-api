@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "crop_key": "sweetpotato",
+  "crop_key": "sweet_potato",
   "common_name": "Sweet potato",
   "scientific_name": "Ipomoea batatas",
   "packet_status": "draft_quarantine",
