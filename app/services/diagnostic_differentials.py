@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Any
 from functools import lru_cache
+from app.services.cassava_diagnostics import cassava_discovery_leads_for_view
 
 DIFFERENTIAL_DOMAINS = {
     "fungal": "infectious_disease",
@@ -249,6 +250,7 @@ def crop_discovery_leads_for_view(crop_key,view_tag):
     crop=(crop_key or "").lower()
     if crop=="maize": return maize_discovery_leads_for_view(crop,view_tag)
     if crop=="rice": return rice_discovery_leads_for_view(view_tag)
+    if crop=="cassava": return cassava_discovery_leads_for_view(view_tag)
     return []
 
 def _present(context: dict, key: str) -> bool:
@@ -278,6 +280,12 @@ def build_structured_differentials(candidates: list[dict], field_context: dict |
     elif (crop_key or "").lower() == "rice":
         for view in ["rice_whole_plant","rice_upper_leaf","rice_lower_leaf","rice_root_washed","rice_panicle_full","rice_lower_sheath_waterline"]:
             for lead in rice_discovery_leads_for_view(view):
+                if lead["card_id"] not in existing_ids:
+                    candidate_rows.append(lead)
+                    existing_ids.add(lead["card_id"])
+    elif (crop_key or "").lower() == "cassava":
+        for view in ["cassava_whole_plant","cassava_upper_leaf","cassava_lower_leaf","cassava_green_stem_external","cassava_storage_root_exterior","cassava_storage_root_cross_section","cassava_stem_cutting_buds","cassava_root_system","cassava_field_pattern"]:
+            for lead in cassava_discovery_leads_for_view(view):
                 if lead["card_id"] not in existing_ids:
                     candidate_rows.append(lead)
                     existing_ids.add(lead["card_id"])
