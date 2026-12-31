@@ -55,6 +55,7 @@ class MZ151PotatoCaptureTests(unittest.TestCase):
             "supabase/migrations/202612310007_mz13_2_rice_capture_view_tags.sql",
             "supabase/migrations/202612310008_mz14_1_cassava_capture_view_tags.sql",
             "supabase/migrations/202612310009_mz15_1_potato_capture_view_tags.sql",
+            "supabase/migrations/202612310010_mz16_1_sweetpotato_capture_view_tags.sql",
         ]
         blocks = []
         for path in paths:
@@ -63,7 +64,7 @@ class MZ151PotatoCaptureTests(unittest.TestCase):
             self.assertEqual(len(matches), 1, path)
             blocks.extend(matches)
         database_views = set().union(*(set(re.findall(r"'([a-z_]+)'", b)) for b in blocks))
-        expected = set(diagnostic_cases.VIEW_ORGAN) | set(diagnostic_cases.RICE_VIEW_ORGAN) | set(diagnostic_cases.CASSAVA_VIEW_ORGAN) | set(POTATO_VIEW_ORGAN)
+        expected = set(diagnostic_cases.VIEW_ORGAN) | set(diagnostic_cases.RICE_VIEW_ORGAN) | set(diagnostic_cases.CASSAVA_VIEW_ORGAN) | set(POTATO_VIEW_ORGAN) | set(SWEETPOTATO_VIEW_ORGAN)
         self.assertEqual(database_views, expected)
 
 
