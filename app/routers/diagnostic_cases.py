@@ -19,7 +19,7 @@ from PIL import Image
 from app.services.auth import verify_supabase_token
 from app.services.capture_quality import compute_quality
 from app.services.l4_graphrag import build_candidate_pack
-from app.services.deepseek_vision import run_l5_differential, run_l5_visual_evidence
+from app.services.deepseek_vision import run_l5_visual_evidence
 from app.services.scan_service import deduct_scan
 
 router = APIRouter(prefix="/diagnostic-cases", tags=["diagnostic-cases"])
@@ -426,7 +426,8 @@ def analyze_case(case_id: str, authorization: Optional[str] = Header(default=Non
         )
         retake_views = sorted({
             item["view_tag"] for item in per_view
-            if item.get("analysis") and any(
+            if not (item.get("analysis") or {}).get("observations")
+            or all(
                 observation.get("insufficient", False)
                 for observation in item["analysis"].get("observations", [])
             )
