@@ -1,11 +1,14 @@
 import unittest
 import re
+import json
 from pathlib import Path
+from unittest.mock import patch
 
 from fastapi import HTTPException
 from app.routers import diagnostic_cases
 from app.services.capture_quality import CAPTURE_QUALITY_REQUIREMENTS
 from app.services.diagnostic_differentials import build_structured_differentials, crop_discovery_leads_for_view
+from app.services.deepseek_vision import run_l5_visual_evidence
 from app.services.yam_diagnostics import (
     YAM_SPECIES, YAM_VIEW_ORGAN, YAM_REQUIRED_VIEWS, yam_discovery_leads_for_view,
 )
@@ -102,6 +105,32 @@ class MZ191YamCaptureTests(unittest.TestCase):
         self.assertIn("yam_species is null", sql.lower())
         for species in YAM_SPECIES:
             self.assertIn(species, sql)
+
+
+    def test_declared_species_is_context_only_for_visual_evidence(self):
+        class Response:
+            def raise_for_status(self):
+                return None
+            def json(self):
+                return {"usage": {}, "choices": [{"message": {"content": json.dumps({"observations": [{
+                    "card_id": "yam:test", "evidence_for": ["Visible leaf mottling"],
+                    "evidence_against": [], "insufficient": False, "reason": "Visible pattern only"
+                }]})}}]}
+        candidate = {"card_id": "yam:test", "common_name": "draft yam syndrome",
+                     "category": "viral", "discriminators": {"for_traits": ["mosaic"]}}
+        with patch.dict("os.environ", {"DEEPSEEK_API_KEY": "test-key"}), patch(
+            "app.services.deepseek_vision.requests.post", return_value=Response()
+        ) as post:
+            result = run_l5_visual_evidence(
+                image_bytes=b"fake-image", crop_key="yam", growth_stage="TUBER_BULKING",
+                view_tag="yam_leaf_upper", region_code="NG", candidates=[candidate],
+                yam_species="Dioscorea rotundata",
+            )
+        self.assertEqual(result["observations"][0]["card_id"], "yam:test")
+        prompt = post.call_args.kwargs["json"]["messages"][1]["content"][1]["text"]
+        self.assertIn("Dioscorea rotundata", prompt)
+        self.assertIn("Farmer-declared metadata only", prompt)
+        self.assertIn("Do not identify, verify, or infer species", prompt)
 
     def test_yam_can_never_open_definitive_diagnostic_gate(self):
         packs = [{"diagnostic_release_gate":{"diagnostic_claims_allowed":True}}]
