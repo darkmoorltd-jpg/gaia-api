@@ -17,7 +17,7 @@ alter table public.gaia_diagnostic_case_images
     'sweetpotato_whole_plant','sweetpotato_upper_leaf','sweetpotato_lower_leaf','sweetpotato_leaf_underside','sweetpotato_leaf_lesion_closeup',
     'sweetpotato_vine_base','sweetpotato_vine_cross_section','sweetpotato_petiole_node','sweetpotato_fibrous_root_system',
     'sweetpotato_storage_root_exterior','sweetpotato_storage_root_cross_section','sweetpotato_root_damage_closeup',
-    'sweetpotato_field_pattern','sweetpotato_planting_vine_cutting','sweetpotato_storage_root_storage'
+    'sweetpotato_field_pattern','sweetpotato_planting_vine_cutting','sweetpotato_storage_root_storage',
     'soybean_whole_plant','soybean_seedling','soybean_upper_leaf','soybean_lower_leaf','soybean_leaf_underside','soybean_leaf_lesion_closeup','soybean_leaf_pustule_closeup','soybean_stem_base','soybean_stem_cross_section','soybean_root_washed','soybean_root_nodules','soybean_pod_cluster','soybean_pod_closeup','soybean_seed_closeup','soybean_field_pattern'
   ));
 commit;
