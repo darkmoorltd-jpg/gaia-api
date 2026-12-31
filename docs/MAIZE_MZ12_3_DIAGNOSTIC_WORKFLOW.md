@@ -6,7 +6,7 @@
 
 ## 1. Multi-view capture matrix
 
-The API and mobile app now define matching capture profiles for 14 views.
+The API and mobile app now define matching capture profiles for 16 views.
 
 | Organ | View | Minimum short edge | Sharpness threshold | Glare ratio target |
 |---|---|---:|---:|---:|
@@ -19,6 +19,8 @@ The API and mobile app now define matching capture profiles for 14 views.
 | Tassel | `tassel_closeup` | 400 px | 45 | 8% |
 | Leaf | `upper_blade` | 350 px | 35 | 12% |
 | Leaf | `underside_shade` | 350 px | 40 | 10% |
+| Leaf | `lower_leaf` | 350 px | 35 | 12% |
+| Leaf | `upper_whorl` | 350 px | 40 | 10% |
 | Whole plant | `whole_plant` | 400 px | 25 | 15% |
 | Stalk | `lower_stalk_external` | 350 px | 35 | 12% |
 | Stalk | `stalk_split` | 400 px | 45 | 8% |
@@ -33,7 +35,7 @@ The API and mobile app now define matching capture profiles for 14 views.
 - Stalk: external lower stalk and split stalk.
 - Root: crown and washed root.
 
-The mobile screen now has an explicit capture-view picker and displays the view instructions and quality thresholds. The server validates the selected view tag against the same organ map.
+The mobile screen now has an explicit capture-view picker and displays the view instructions and quality thresholds. The leaf matrix includes optional older/lower-leaf and newest-whorl views so nutrient candidates can compare mobile versus less-mobile nutrient symptom positions. The server validates the selected view tag against the same organ map.
 
 ### Quality gate
 
@@ -53,12 +55,12 @@ Each candidate carries its evidence status, retrieval score semantics, visual di
 
 Staging currently contains **no maize-specific nutrient-deficiency or abiotic KB cards**. It has 7 nutrient-deficiency and 12 abiotic cards, but those belong to cassava, groundnut, oil palm, tomato, and wheat. They are not reused as maize evidence.
 
-For maize cases, the API therefore adds 8 nutrient and 6 abiotic *discovery leads* from the MZ-11 proposal. They are tagged:
+For maize cases, the API therefore adds 8 nutrient and 6 abiotic *discovery leads* with scoped visual features to check, drawn from the MZ-11 proposal and source-backed references including NAERLS/SAMMAZ, SDSU Extension, IITA, CGIAR and FAO. These leads are included in per-view observation extraction only when their required organ view is present. They are tagged:
 - `evidence_status=draft`;
 - `discovery_status=not_seeded_not_expert_reviewed`;
-- `visual_assessment_allowed=false`.
+- `visual_assessment_allowed=true` for provisional observation extraction only; they are not diagnostic authorities.
 
-No maize-specific visual symptom claims are invented for these leads. The FAO nutrient guide and IITA maize overview are broad discovery references only, not local diagnostic protocols or fertilizer prescriptions.
+The visual features are treated as candidate signs to inspect, not proof of deficiency or stress. Sources carry scope limitations; local field measurements and lab confirmation remain necessary. The leads are not seeded as validated KB cards and do not contain fertilizer prescriptions.
 
 ### Farmer/field context
 
@@ -89,7 +91,7 @@ These are escalation recommendations, not test orders. GAIA must not recommend f
 
 L4 now fetches source-level provenance from `kb_card_sources` and attaches it to retrieved candidates. This preserves source IDs, title, publisher, authors, date, URL/DOI, evidence level, supported claims, and notes where source rows exist.
 
-The MZ-11.2 source registry was imported into staging as **40 card-source links**, spanning **18 maize cards** and **32 unique source URLs**. Each link records the linked draft claim ID, source scope/locator, and an explicit note that the packet remains draft-unreviewed. All 18 cards remain `evidence_status=unreviewed`; all 18 still have null `content_hash`. No card or claim was promoted, and production was not changed. Cards without linked sources still return an empty source list; the app must display that absence rather than invent citations.
+The MZ-11.2 source registry was imported into staging as **40 card-source links**, spanning **18 maize disease cards** and **32 unique source URLs**. MZ-12.3 additionally attaches explicit source metadata to the code-only maize nutrient/abiotic discovery leads. Each link records the linked draft claim ID, source scope/locator, and an explicit note that the packet remains draft-unreviewed. All 18 cards remain `evidence_status=unreviewed`; all 18 still have null `content_hash`. No card or claim was promoted, and production was not changed. Cards without linked sources still return an empty source list; the app must display that absence rather than invent citations.
 
 ## 5. Tests
 
