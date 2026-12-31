@@ -1,0 +1,584 @@
+{
+  "schema": "gaia.maize.claim_packet_bundle",
+  "bundle_version": "1.0.0-draft",
+  "created_at": "2026-12-31",
+  "branch": "main",
+  "baseline_snapshot": {
+    "snapshot_id": "MZ10-1-STAGING-2026-12-31",
+    "path": "data/maize/mz10_1_legacy_disease_cards_snapshot_2026-12-31.json",
+    "blob_sha256": "9ac80c2a54eb9084c79ca5492480d5c550fca22b",
+    "record_count": 18,
+    "immutable": true
+  },
+  "governance": {
+    "overall_status": "draft_unreviewed",
+    "expert_reviewed": false,
+    "validated": false,
+    "diagnostic_release_authorized": false,
+    "db_mutations": false,
+    "claims_are_not_probabilities": true,
+    "independent_review_required": true
+  },
+  "sources": {
+    "S01": {
+      "title": "Penn State Extension — Scouting for Stalk Rots in Corn",
+      "url": "https://extension.psu.edu/scouting-for-stalk-rots-in-corn",
+      "locator": "Charcoal rot subsection; internal stalk appearance and microsclerotia",
+      "scope": "US extension; symptom differential only"
+    },
+    "S02": {
+      "title": "University of Arkansas Extension — Corn Diseases",
+      "url": "https://www.uaex.uada.edu/farm-ranch/pest-management/plant-disease/corn.aspx",
+      "locator": "Soilborne Diseases > Charcoal Rot; Gray Leaf Spot subsection",
+      "scope": "US extension; symptom and stress association only"
+    },
+    "S03": {
+      "title": "UMN Extension — Gray leaf spot on corn",
+      "url": "https://extension.umn.edu/agriculture/crop-production/corn/gray-leaf-spot-on-corn",
+      "locator": "Symptoms and Causal pathogen sections",
+      "scope": "US extension; mature lesion morphology; no Nigerian prevalence"
+    },
+    "S04": {
+      "title": "EPPO Global Database — Clavibacter nebraskensis",
+      "url": "https://gd.eppo.int/taxon/CORBNE",
+      "locator": "Identity/preferred name and other scientific names",
+      "scope": "Taxonomic identifier; EPPO notes database is not primary taxonomy"
+    },
+    "S05": {
+      "title": "EPPO-Q-bank — Clavibacter nebraskensis",
+      "url": "https://qbank.eppo.int/bacteria/taxon/CORBNE/",
+      "locator": "Overview: preferred name and synonyms",
+      "scope": "Diagnostic taxonomy reference; not field occurrence evidence"
+    },
+    "S06": {
+      "title": "University of Nebraska CropWatch — Goss's Bacterial Wilt and Leaf Blight",
+      "url": "https://cropwatch.unl.edu/plant-disease/corn/goss-wilt/",
+      "locator": "Pathogen and Symptoms sections",
+      "scope": "US regional extension; freckles/exudate differential"
+    },
+    "S07": {
+      "title": "EPPO Global Database — Sporisorium reilianum",
+      "url": "https://gd.eppo.int/taxon/SPHTRE",
+      "locator": "Basic information and other scientific names",
+      "scope": "Taxonomy only"
+    },
+    "S08": {
+      "title": "Pacific Northwest Plant Disease Management Handbook — Corn Head Smut",
+      "url": "https://pnwhandbooks.org/plantdisease/host-disease/corn-zea-mays-head-smut",
+      "locator": "Cause and Symptoms sections; March 2026 revision",
+      "scope": "US extension; head/tassel symptom differentiation"
+    },
+    "S09": {
+      "title": "EPPO Global Database — Pantoea stewartii subsp. stewartii",
+      "url": "https://gd.eppo.int/taxon/ERWIST/datasheet",
+      "locator": "Identity, geographical distribution dated 2022-02-24, symptoms and detection/inspection methods",
+      "scope": "EPPO distribution records include Benin and Togo; not Nigeria"
+    },
+    "S10": {
+      "title": "EPPO Standard PM 7/60 (2) — Pantoea stewartii subsp. stewartii",
+      "url": "https://gd.eppo.int/download/standard/184/pm7-060-2-en.pdf",
+      "locator": "Sections 1–3: identity, detection and diagnostic protocol",
+      "scope": "Formal diagnostic protocol; approved 2005, revised 2016"
+    },
+    "S11": {
+      "title": "EPPO Global Database — Fusarium graminearum",
+      "url": "https://gd.eppo.int/taxon/GIBBZE",
+      "locator": "Basic information and other scientific names",
+      "scope": "Taxonomy; lists Gibberella zeae as synonym"
+    },
+    "S12": {
+      "title": "UF/IFAS Extension — Corn Ear Rot Identification and Management",
+      "url": "https://blogs.ifas.ufl.edu/alachuaco/2025/07/07/uf-ifas-corn-ear-rot-identification-and-management/",
+      "locator": "Fusarium ear rot and Gibberella ear rot subsections",
+      "scope": "US extension; ear morphology and associated toxin hazards; visual distinction not species confirmation"
+    },
+    "S13": {
+      "title": "South Dakota State University Extension — Gibberella and Fusarium Ear Rots Developing in Corn",
+      "url": "https://extension.sdstate.edu/gibberella-and-fusarium-ear-rots-developing-corn",
+      "locator": "Disease description and symptom comparison",
+      "scope": "US extension; appearance can overlap"
+    },
+    "S14": {
+      "title": "Penn State Extension — Not Every Spot Is the Same: Identifying Corn Leaf Diseases",
+      "url": "https://extension.psu.edu/not-every-spot-is-the-same-identifying-corn-leaf-diseases",
+      "locator": "Northern corn leaf blight and Gray leaf spot sections",
+      "scope": "US extension; lesion morphology differential"
+    },
+    "S15": {
+      "title": "NC State Extension — Gray Leaf Spot in Corn",
+      "url": "https://content.ces.ncsu.edu/gray-leaf-spot-in-corn",
+      "locator": "Gray leaf spot and differential disease sections",
+      "scope": "US extension; immature lesions overlap with other disorders"
+    },
+    "S16": {
+      "title": "IITA — African crop viruses chapter (2019)",
+      "url": "https://biblio.iita.org/documents/S19InbkLeggVirusesNothomNodev.pdf-a4b8f6e6b08541c3f56f0b7c9b1e2e0a.pdf",
+      "locator": "Maize streak virus and maize lethal necrosis discussion",
+      "scope": "Sub-Saharan African historical/contextual evidence; not current Nigerian surveillance"
+    },
+    "S17": {
+      "title": "EPPO Global Database — Exserohilum turcicum",
+      "url": "https://gd.eppo.int/taxon/SETOTU",
+      "locator": "Preferred name and EPPO code",
+      "scope": "Taxonomy only"
+    },
+    "S18": {
+      "title": "EPPO Global Database — Bipolaris maydis",
+      "url": "https://gd.eppo.int/taxon/COCHHE",
+      "locator": "Preferred name, synonym and EPPO code",
+      "scope": "Taxonomy only"
+    },
+    "S19": {
+      "title": "EPPO Global Database — Stenocarpella maydis",
+      "url": "https://gd.eppo.int/taxon/DIPDMA",
+      "locator": "Preferred name and synonyms",
+      "scope": "Taxonomy only"
+    },
+    "S20": {
+      "title": "EPPO Global Database — Stenocarpella macrospora",
+      "url": "https://gd.eppo.int/taxon/DIPDMC",
+      "locator": "Preferred name and synonyms",
+      "scope": "Taxonomy only"
+    }
+  },
+  "packets": [
+    {
+      "card_id": "maize:anthracnose_stalk",
+      "snapshot_sha256": "1e5f0e9232298b4859ca1b9c88f8138c59c30c1d9bb4da0febde7481d8ce1146",
+      "legacy_agent": "Colletotrichum graminicola",
+      "legacy_eppo_code": null,
+      "legacy_required_views": [
+        "stalk_split"
+      ],
+      "legacy_lab_confirm": "Colletotrichum culture",
+      "version": "1.0.0-draft",
+      "claims": [
+        {
+          "id": "MZ11.2-ANTH-001",
+          "claim": "Colletotrichum graminicola is associated with maize anthracnose stalk rot; stalk symptoms may include rind lesions and internal pith deterioration.",
+          "sources": [
+            "MZ11.1-CL-001"
+          ],
+          "limitations": "North American extension evidence; reddish discoloration is not a safe exclusion; requires African field and lab review."
+        }
+      ],
+      "taxonomy": "Colletotrichum graminicola retained provisionally; no new EPPO code assigned.",
+      "disposition": "draft_claims_pending_expert_review"
+    },
+    {
+      "card_id": "maize:bacterial_stalk_rot",
+      "snapshot_sha256": "5e220f14e54f4db819a1fcb1171e54c4e55f83dee7130cb47ab7c298b273de61",
+      "legacy_agent": "Erwinia chrysanthemi",
+      "legacy_eppo_code": "ERWICR",
+      "legacy_required_views": [
+        "stalk_split"
+      ],
+      "legacy_lab_confirm": "Erwinia isolation",
+      "version": "1.0.0-draft",
+      "claims": [
+        {
+          "id": "MZ11.2-BSR-001",
+          "claim": "The legacy label Erwinia chrysanthemi is insufficient to identify a modern bacterial species or pathovar for a particular maize isolate.",
+          "sources": [
+            "MZ11.1-CL-010"
+          ],
+          "limitations": "Mixed bacterial stalk rot agents and historic nomenclature; require isolate-level biochemical/molecular identification."
+        }
+      ],
+      "taxonomy": "HOLD: preserve legacy label in history; do not replace globally with Dickeya zeae.",
+      "disposition": "quarantined_taxonomy_and_isolate_review"
+    },
+    {
+      "card_id": "maize:charcoal_rot",
+      "snapshot_sha256": "848b2bef80c1ffd5120e5c7c9da866b9c098cd5c2743250023b1ce764622a55a",
+      "legacy_agent": "Macrophomina phaseolina",
+      "legacy_eppo_code": null,
+      "legacy_required_views": [
+        "stalk_split"
+      ],
+      "legacy_lab_confirm": "Macrophomina culture",
+      "version": "1.0.0-draft",
+      "claims": [
+        {
+          "id": "MZ11.2-CHR-001",
+          "claim": "Maize charcoal rot is associated with Macrophomina phaseolina; black microsclerotia in lower stalk/pith tissue are a key differentiating sign, often with dry gray-black internal tissue and lodging under hot/dry stress.",
+          "sources": [
+            "S01",
+            "S02"
+          ],
+          "limitations": "Stress association is not diagnostic alone; microsclerotia may require microscopy; culture/PCR protocol must be locally validated."
+        }
+      ],
+      "taxonomy": "Macrophomina phaseolina retained; no change to legacy agent.",
+      "disposition": "draft_claims_pending_expert_review"
+    },
+    {
+      "card_id": "maize:common_rust",
+      "snapshot_sha256": "dd7753cdeebc78049882849e5708dae823c213df23fe27573564d5ea5734193e",
+      "legacy_agent": "Puccinia sorghi",
+      "legacy_eppo_code": "PUCCSO",
+      "legacy_required_views": [
+        "upper_blade",
+        "underside_shade"
+      ],
+      "legacy_lab_confirm": "Puccinia urediniospores",
+      "version": "1.0.0-draft",
+      "claims": [
+        {
+          "id": "MZ11.2-CR-001",
+          "claim": "Common rust is associated with Puccinia sorghi; pustules and spore morphology support a rust differential but visual appearance alone is not definitive.",
+          "sources": [
+            "MZ11.1-CL-002"
+          ],
+          "limitations": "Common and southern rust may co-occur; require both leaf surfaces and microscopy for uncertain cases."
+        }
+      ],
+      "taxonomy": "Puccinia sorghi retained; legacy code PUCCSO requires registry verification before mutation.",
+      "disposition": "draft_claims_pending_expert_review"
+    },
+    {
+      "card_id": "maize:common_smut",
+      "snapshot_sha256": "dc9563a73d09683d267a036493f5916304422263028b2162460a044e3a35e353",
+      "legacy_agent": "Ustilago maydis",
+      "legacy_eppo_code": null,
+      "legacy_required_views": [
+        "upper_blade",
+        "stalk_split"
+      ],
+      "legacy_lab_confirm": "Ustilago teliospores",
+      "version": "1.0.0-draft",
+      "claims": [
+        {
+          "id": "MZ11.2-CS-001",
+          "claim": "Ustilago maydis causes common smut, forming conspicuous galls on susceptible above-ground maize tissues that mature into dark teliospore masses.",
+          "sources": [
+            "MZ11.1-CL-003"
+          ],
+          "limitations": "Do not conflate common smut galls with systemic head-smut sori; image capture must include gall and organ context."
+        }
+      ],
+      "taxonomy": "Ustilago maydis retained provisionally.",
+      "disposition": "draft_claims_pending_expert_review"
+    },
+    {
+      "card_id": "maize:ear_rot_aspergillus",
+      "snapshot_sha256": "9b5d9d91c3a7c27b1d9c6f747b94a0d49af27f1b9e567d2592e5624202c65bd9",
+      "legacy_agent": "Aspergillus flavus",
+      "legacy_eppo_code": null,
+      "legacy_required_views": [
+        "upper_blade"
+      ],
+      "legacy_lab_confirm": "Aflatoxin ELISA",
+      "version": "1.0.0-draft",
+      "claims": [
+        {
+          "id": "MZ11.2-ASG-001",
+          "claim": "Aspergillus flavus may cause maize ear rot with yellow-green to olive-green mold; visual mold presence does not quantify aflatoxin.",
+          "sources": [
+            "MZ11.1-CL-004"
+          ],
+          "limitations": "Pathogen identification and aflatoxin quantification are separate laboratory outputs; do not use aflatoxin ELISA as organism identification."
+        }
+      ],
+      "taxonomy": "Aspergillus flavus retained provisionally.",
+      "disposition": "draft_claims_pending_expert_review"
+    },
+    {
+      "card_id": "maize:ear_rot_diplodia",
+      "snapshot_sha256": "e9b759fa0c17a8b8b5eb17be43a40f6493cfe29755f8c03b7566973d658625d0",
+      "legacy_agent": "Stenocarpella maydis",
+      "legacy_eppo_code": null,
+      "legacy_required_views": [
+        "upper_blade"
+      ],
+      "legacy_lab_confirm": "Diplodia macrospora",
+      "version": "1.0.0-draft",
+      "claims": [
+        {
+          "id": "MZ11.2-DIP-001",
+          "claim": "Stenocarpella maydis and Stenocarpella macrospora are distinct taxa; Diplodia macrospora is a synonym associated with S. macrospora, not S. maydis.",
+          "sources": [
+            "S19",
+            "S20"
+          ],
+          "limitations": "Do not infer species from field appearance. Existing card lab_confirm field conflicts with causal_agent."
+        }
+      ],
+      "taxonomy": "P0 HOLD: causal_agent Stenocarpella maydis may map to DIPDMA; Diplodia macrospora lab string maps to S. macrospora/DIPDMC. Diagnostic lab must decide intended target.",
+      "disposition": "quarantined_taxonomy_and_diagnostic_protocol"
+    },
+    {
+      "card_id": "maize:ear_rot_fusarium",
+      "snapshot_sha256": "14e03ff284eb4d32fd063e7bc7410081112c70b69e1f3ac29d921bd6ab9fd500",
+      "legacy_agent": "Fusarium verticillioides",
+      "legacy_eppo_code": null,
+      "legacy_required_views": [
+        "upper_blade"
+      ],
+      "legacy_lab_confirm": "Fusarium spp. culture",
+      "version": "1.0.0-draft",
+      "claims": [
+        {
+          "id": "MZ11.2-FUS-001",
+          "claim": "Fusarium ear rot is a syndrome involving multiple Fusarium species; F. verticillioides is one important causal species and symptoms may occur on scattered kernels.",
+          "sources": [
+            "S12",
+            "S13"
+          ],
+          "limitations": "Species and mycotoxin profiles cannot be determined from visual symptoms; use validated lab methods and toxin assays separately."
+        }
+      ],
+      "taxonomy": "Fusarium verticillioides retained as a scoped candidate, not universal cause.",
+      "disposition": "draft_claims_pending_expert_review"
+    },
+    {
+      "card_id": "maize:ear_rot_gibberella",
+      "snapshot_sha256": "73d0afa7adbd72c56ccee11f9a4c6ba1d452f69f8af3971337fe9986310ffa78",
+      "legacy_agent": "Fusarium graminearum",
+      "legacy_eppo_code": null,
+      "legacy_required_views": [
+        "upper_blade"
+      ],
+      "legacy_lab_confirm": "F. graminearum culture",
+      "version": "1.0.0-draft",
+      "claims": [
+        {
+          "id": "MZ11.2-GIB-001",
+          "claim": "Fusarium graminearum is the preferred name; Gibberella zeae is a listed synonym/sexual-morph name. Gibberella ear rot is associated with F. graminearum and often produces red/pink mold beginning near the ear tip.",
+          "sources": [
+            "S11",
+            "S12",
+            "S13"
+          ],
+          "limitations": "Do not treat Gibberella zeae as a separate species from F. graminearum in this card; distinguish from other Fusarium ear rots with lab confirmation."
+        }
+      ],
+      "taxonomy": "Normalize causal agent to Fusarium graminearum; preserve Gibberella zeae as synonym/alias; EPPO GIBBZE.",
+      "disposition": "draft_taxonomy_correction_pending_review"
+    },
+    {
+      "card_id": "maize:gls",
+      "snapshot_sha256": "b9f36b815cfdb48e90d5e6b638ee611a459f39d685f0be98457f6e7cb714d7d1",
+      "legacy_agent": "Cercospora zeae-maydis",
+      "legacy_eppo_code": null,
+      "legacy_required_views": [
+        "upper_blade",
+        "underside_shade"
+      ],
+      "legacy_lab_confirm": "Cercospora spores",
+      "version": "1.0.0-draft",
+      "claims": [
+        {
+          "id": "MZ11.2-GLS-001",
+          "claim": "Gray leaf spot is associated with Cercospora zeae-maydis; mature lesions are typically rectangular, gray/tan, and bounded by leaf veins, while early lesions can resemble other leaf disorders.",
+          "sources": [
+            "S02",
+            "S03",
+            "S15"
+          ],
+          "limitations": "Remove rigid universal lesion-size threshold; hybrid and environment alter morphology; no Nigerian prevalence claim."
+        }
+      ],
+      "taxonomy": "Cercospora zeae-maydis retained; confirm accepted nomenclature against current taxonomic authority before database normalization.",
+      "disposition": "draft_claims_pending_expert_review"
+    },
+    {
+      "card_id": "maize:goss_wilt",
+      "snapshot_sha256": "20cfa48ac273f25d50f3ce8903baae84919474e61f2c33394b3fe07fb29b1513",
+      "legacy_agent": "Clavibacter michiganensis subsp. nebraskensis",
+      "legacy_eppo_code": null,
+      "legacy_required_views": [
+        "upper_blade",
+        "underside_shade"
+      ],
+      "legacy_lab_confirm": "Clavibacter PCR",
+      "version": "1.0.0-draft",
+      "claims": [
+        {
+          "id": "MZ11.2-GOSS-001",
+          "claim": "Goss's wilt/leaf blight is associated with Clavibacter nebraskensis; dark water-soaked freckles and shiny bacterial exudate can support suspicion, but definitive identification requires laboratory confirmation.",
+          "sources": [
+            "S04",
+            "S05",
+            "S06"
+          ],
+          "limitations": "Reviewed distribution sources are predominantly North American; no claim of Nigerian presence. Do not diagnose from freckles alone."
+        }
+      ],
+      "taxonomy": "Preferred name Clavibacter nebraskensis (EPPO CORBNE); legacy Clavibacter michiganensis subsp. nebraskensis retained as synonym.",
+      "disposition": "geographic_hold_and_lab_confirmation_required"
+    },
+    {
+      "card_id": "maize:head_smut",
+      "snapshot_sha256": "563c134da77ad588093822ec616f36e1c84ba248a16cc06cb8c78c5d594c9447",
+      "legacy_agent": "Sphacelotheca reiliana",
+      "legacy_eppo_code": null,
+      "legacy_required_views": [
+        "stalk_split"
+      ],
+      "legacy_lab_confirm": "Sphacelotheca spores",
+      "version": "1.0.0-draft",
+      "claims": [
+        {
+          "id": "MZ11.2-HS-001",
+          "claim": "Head smut is associated with Sporisorium reilianum; sori replace parts of tassel/ear, and vascular strands within sori distinguish it from discrete common-smut galls.",
+          "sources": [
+            "S07",
+            "S08"
+          ],
+          "limitations": "Legacy Sphacelotheca reiliana is a synonym. Require ear/tassel views; a stalk split alone is inadequate."
+        }
+      ],
+      "taxonomy": "Preferred name Sporisorium reilianum; EPPO SPHTRE; Sphacelotheca reiliana retained as synonym.",
+      "disposition": "draft_taxonomy_correction_pending_review"
+    },
+    {
+      "card_id": "maize:mln",
+      "snapshot_sha256": "1b8165e01dbfc1a79d97ecc251910b97ce3811e12687d196e6ab9e9d339284c4",
+      "legacy_agent": null,
+      "legacy_eppo_code": null,
+      "legacy_required_views": [
+        "upper_blade",
+        "underside_shade"
+      ],
+      "legacy_lab_confirm": "MCMV + WCMV PCR",
+      "version": "1.0.0-draft",
+      "claims": [
+        {
+          "id": "MZ11.2-MLN-001",
+          "claim": "Maize lethal necrosis is a synergistic mixed viral disease involving MCMV plus a compatible cereal-infecting potyvirus; the partner virus and assay panel are region-dependent.",
+          "sources": [
+            "MZ11.1-CL-006",
+            "S16"
+          ],
+          "limitations": "Do not hard-code MCMV+WCMV or MCMV+SCMV as universal. Test locally relevant viruses with validated assays."
+        }
+      ],
+      "taxonomy": "Disease complex, not one causal taxon; retain component viruses and isolate/region metadata.",
+      "disposition": "draft_claims_pending_expert_review"
+    },
+    {
+      "card_id": "maize:msv",
+      "snapshot_sha256": "252f95f1d129bbb6bd57cfc7d2cb023a003b8e90eef9abe1b268d0a481b8697d",
+      "legacy_agent": null,
+      "legacy_eppo_code": null,
+      "legacy_required_views": [
+        "upper_blade",
+        "underside_shade"
+      ],
+      "legacy_lab_confirm": "MSV ELISA or PCR",
+      "version": "1.0.0-draft",
+      "claims": [
+        {
+          "id": "MZ11.2-MSV-001",
+          "claim": "Maize streak virus is an important African maize virus; historical continental context supports inclusion in African differential diagnosis, not a current Nigerian outbreak claim.",
+          "sources": [
+            "MZ11.1-CL-007",
+            "S16"
+          ],
+          "limitations": "Photo-only streak/chlorosis is nonspecific; distinguish nutrient deficiency, herbicide injury and other viruses; current local surveillance needed."
+        }
+      ],
+      "taxonomy": "Maize streak virus; virus taxonomy and strain naming require virologist review.",
+      "disposition": "africa_context_only_pending_local_surveillance"
+    },
+    {
+      "card_id": "maize:nclb",
+      "snapshot_sha256": "261b79c623a4cf2cd0f837f623749b0805778039827daebfd1fba75e2ef8e359",
+      "legacy_agent": "Exserohilum turcicum",
+      "legacy_eppo_code": "EXERO",
+      "legacy_required_views": [
+        "upper_blade",
+        "underside_shade"
+      ],
+      "legacy_lab_confirm": "Exserohilum spores on tissue",
+      "version": "1.0.0-draft",
+      "claims": [
+        {
+          "id": "MZ11.2-NCLB-001",
+          "claim": "Northern corn leaf blight is associated with Exserohilum turcicum; mature lesions are elongated cigar-shaped, gray-green to tan and not strictly bounded by veins.",
+          "sources": [
+            "S14",
+            "S17"
+          ],
+          "limitations": "Early lesions overlap with other leaf blights; symptoms do not prove pathogen species or local prevalence."
+        }
+      ],
+      "taxonomy": "Preferred name Exserohilum turcicum; EPPO SETOTU; retain legacy EXERO only in migration history.",
+      "disposition": "draft_taxonomy_and_symptom_correction_pending_review"
+    },
+    {
+      "card_id": "maize:sclb",
+      "snapshot_sha256": "9dcefd843efce8193ab94244ec1b3f0a4dcc41944b968fc3a9e4fc0c9f7af411",
+      "legacy_agent": "Cochliobolus heterostrophus",
+      "legacy_eppo_code": "BIPOHE",
+      "legacy_required_views": [
+        "upper_blade",
+        "underside_shade"
+      ],
+      "legacy_lab_confirm": "Cochliobolus spores",
+      "version": "1.0.0-draft",
+      "claims": [
+        {
+          "id": "MZ11.2-SCLB-001",
+          "claim": "Southern corn leaf blight is associated with Bipolaris maydis; Cochliobolus heterostrophus is a synonym. Lesions are generally smaller and more oval/rectangular than NCLB, but overlap requires abstention or lab confirmation.",
+          "sources": [
+            "S18",
+            "S14"
+          ],
+          "limitations": "Morphology varies by race, hybrid and environment; no single visual exclusion is reliable."
+        }
+      ],
+      "taxonomy": "Preferred name Bipolaris maydis; EPPO COCHHE; preserve Cochliobolus heterostrophus as synonym.",
+      "disposition": "draft_taxonomy_and_symptom_correction_pending_review"
+    },
+    {
+      "card_id": "maize:southern_rust",
+      "snapshot_sha256": "53a278f750bdfc5159609f44863cdae88fb36cae599516f552f7bb655f9ddf36",
+      "legacy_agent": "Puccinia polysora",
+      "legacy_eppo_code": "PUCCPO",
+      "legacy_required_views": [
+        "upper_blade",
+        "underside_shade"
+      ],
+      "legacy_lab_confirm": "Puccinia polysora urediniospores",
+      "version": "1.0.0-draft",
+      "claims": [
+        {
+          "id": "MZ11.2-SR-001",
+          "claim": "Southern rust is associated with Puccinia polysora; rust pustule distribution and spore morphology can help distinguish it from common rust, but colour/surface alone is insufficient.",
+          "sources": [
+            "MZ11.1-CL-002"
+          ],
+          "limitations": "Need southern-rust-specific primary source and independent expert review before final diagnostic wording."
+        }
+      ],
+      "taxonomy": "Puccinia polysora retained provisionally; EPPO identifier must be rechecked before any mutation.",
+      "disposition": "draft_claims_pending_expert_review"
+    },
+    {
+      "card_id": "maize:stewarts_wilt",
+      "snapshot_sha256": "c93c54fcb5694e1d2c9f34b407fcef0600902ad1e27e69d425e475fa48804d92",
+      "legacy_agent": "Pantoea stewartii",
+      "legacy_eppo_code": null,
+      "legacy_required_views": [
+        "upper_blade"
+      ],
+      "legacy_lab_confirm": "Pantoea culture",
+      "version": "1.0.0-draft",
+      "claims": [
+        {
+          "id": "MZ11.2-STEW-001",
+          "claim": "Stewart's wilt is associated with Pantoea stewartii subsp. stewartii (EPPO ERWIST); long irregular pale-green/yellow streaks parallel to veins may occur, but Goss's wilt and other leaf blights can look similar.",
+          "sources": [
+            "S09",
+            "S10"
+          ],
+          "limitations": "EPPO distribution record dated 2022-02-24 lists Benin and Togo; it does not establish Nigerian occurrence. Definitive identification follows validated lab protocol, not image alone."
+        }
+      ],
+      "taxonomy": "Pantoea stewartii subsp. stewartii; EPPO ERWIST; Erwinia stewartii is historical synonym.",
+      "disposition": "african_occurrence_recorded_benin_togo_nigeria_unverified"
+    }
+  ]
+}
