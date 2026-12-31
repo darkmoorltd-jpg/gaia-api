@@ -18,7 +18,7 @@ The API and mobile app now define matching capture profiles for 16 views.
 | Tassel | `tassel_full` | 400 px | 35 | 12% |
 | Tassel | `tassel_closeup` | 400 px | 45 | 8% |
 | Leaf | `upper_blade` | 350 px | 35 | 12% |
-| Leaf | `underside_shade` | 350 px | 40 | 10% |\n| Leaf | `lower_leaf` | 350 px | 35 | 12% |\n| Leaf | `upper_whorl` | 350 px | 40 | 10% |
+| Leaf | `underside_shade` | 350 px | 40 | 10% |
 | Leaf | `lower_leaf` | 350 px | 35 | 12% |
 | Leaf | `upper_whorl` | 350 px | 40 | 10% |
 | Whole plant | `whole_plant` | 400 px | 25 | 15% |
