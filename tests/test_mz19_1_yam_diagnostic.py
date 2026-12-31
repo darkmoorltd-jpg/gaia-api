@@ -1,0 +1,80 @@
+import unittest
+
+from app.routers import diagnostic_cases
+from app.services.capture_quality import CAPTURE_QUALITY_REQUIREMENTS
+from app.services.diagnostic_differentials import build_structured_differentials, crop_discovery_leads_for_view
+from app.services.yam_diagnostics import (
+    YAM_SPECIES, YAM_VIEW_ORGAN, YAM_REQUIRED_VIEWS, yam_discovery_leads_for_view,
+)
+
+
+class MZ191YamCaptureTests(unittest.TestCase):
+    def test_species_scope_is_explicit_and_includes_unknown(self):
+        self.assertIn("Dioscorea rotundata", YAM_SPECIES)
+        self.assertIn("Dioscorea alata", YAM_SPECIES)
+        self.assertIn("unknown", YAM_SPECIES)
+
+    def test_nineteen_namespaced_views_and_crop_isolation(self):
+        self.assertEqual(len(YAM_VIEW_ORGAN), 19)
+        self.assertTrue(all(tag.startswith("yam_") for tag in YAM_VIEW_ORGAN))
+        for crop in ("maize", "rice", "cassava", "potato", "sweet_potato", "soybean", "groundnut"):
+            self.assertTrue(set(YAM_VIEW_ORGAN).isdisjoint(diagnostic_cases.CROP_VIEW_ORGAN[crop]))
+        self.assertIs(diagnostic_cases.CROP_VIEW_ORGAN["yam"], YAM_VIEW_ORGAN)
+
+    def test_every_view_has_quality_profile(self):
+        self.assertTrue(set(YAM_VIEW_ORGAN).issubset(CAPTURE_QUALITY_REQUIREMENTS))
+        for tag, organ in YAM_VIEW_ORGAN.items():
+            profile = CAPTURE_QUALITY_REQUIREMENTS[tag]
+            self.assertEqual(profile["organ"], organ)
+            self.assertGreater(profile["min_pixels"], 0)
+            self.assertGreater(profile["min_sharpness"], 0)
+            self.assertGreater(profile["max_glare_ratio"], 0)
+            self.assertLess(profile["max_glare_ratio"], 1)
+
+    def test_required_views_are_organ_scoped(self):
+        expected = {
+            "leaf": {"yam_leaf_lower", "yam_leaf_lesion_closeup"},
+            "tuber": {"yam_tuber_skin_closeup", "yam_tuber_eye_bud"},
+            "tuber_flesh": {"yam_tuber_rot_margin", "yam_tuber_cross_section"},
+            "root": {"yam_vine_base"},
+        }
+        for organ, tag in (("leaf","yam_leaf_upper"),("tuber","yam_tuber_whole"),
+                           ("tuber_flesh","yam_tuber_cut_surface"),("root","yam_root_system")):
+            missing = set(diagnostic_cases._required_views([], [{"view_tag":tag,"organ":organ}], "yam"))
+            self.assertEqual(missing, expected[organ])
+
+    def test_draft_claims_are_quarantined_and_species_not_inferred(self):
+        leads = yam_discovery_leads_for_view("yam_leaf_upper")
+        anthracnose = next(x for x in leads if x["card_id"].endswith("dis-001"))
+        virus = next(x for x in leads if x["card_id"].endswith("dis-002"))
+        self.assertEqual(anthracnose["evidence_status"], "unreviewed")
+        self.assertTrue(anthracnose["quarantine_flag"])
+        self.assertIn("species", anthracnose["source_limitations"].lower())
+        self.assertEqual(virus["category"], "viral")
+        self.assertIn("validated", virus["source_limitations"].lower())
+
+    def test_tuber_rot_and_nematode_claims_are_separate_syndromes(self):
+        leads = yam_discovery_leads_for_view("yam_tuber_cross_section")
+        ids = {x["card_id"] for x in leads}
+        self.assertIn("yam:yam-dis-003", ids)
+        self.assertIn("yam:yam-dis-005", ids)
+        self.assertIn("yam:yam-dis-004", ids)
+
+    def test_structured_differentials_have_lab_escalations_and_no_authority(self):
+        self.assertTrue(crop_discovery_leads_for_view("yam", "yam_tuber_whole"))
+        self.assertEqual(len(yam_discovery_leads_for_view("yam_leaf_upper")), 2)
+        result = build_structured_differentials([], {"growth_stage":"tuber_bulking"}, "yam")
+        self.assertEqual(len(result["domains"]["nutrient_deficiency"]), 8)
+        self.assertEqual(len(result["domains"]["abiotic_stress"]), 5)
+        self.assertTrue(any("nematode" in " ".join(x["recommended_tests"]).lower()
+                            for x in result["laboratory_escalations"]))
+        self.assertEqual(result["diagnostic_authority"], "none_provisional_differential_only")
+
+    def test_yam_can_never_open_definitive_diagnostic_gate(self):
+        packs = [{"diagnostic_release_gate":{"diagnostic_claims_allowed":True}}]
+        visual = {"yam:yam-dis-001":{"evidence_status":"validated"}}
+        self.assertFalse(diagnostic_cases._diagnostic_release_allowed("yam", packs, visual))
+
+
+if __name__ == "__main__":
+    unittest.main()
