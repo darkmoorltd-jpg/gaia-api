@@ -1,0 +1,375 @@
+{
+  "schema_version": "1.0.0",
+  "crop_key": "potato",
+  "common_name": "Irish potato",
+  "scientific_name": "Solanum tuberosum",
+  "packet_status": "draft_quarantine",
+  "diagnostic_eligibility": "not_eligible",
+  "release_policy": {
+    "independent_expert_review_required": true,
+    "local_occurrence_requires_evidence": true,
+    "visual_observation_is_not_lab_confirmation": true,
+    "no_disease_ranking_or_probability": true
+  },
+  "source_registry": [
+    {
+      "id": "CORNELL-LATE-BLIGHT",
+      "organization": "Cornell Cooperative Extension",
+      "title": "Late Blight and Its Lookalikes: Correctly Identify Late Blight in Potatoes",
+      "url": "https://cce.cornell.edu/cornell-vegetable-program/late-blight-and-its-lookalikes-correctly-identify-late-blight-potatoes",
+      "scope": "Reference for bounded field symptom observations and diagnostic limitations; not local validation."
+    },
+    {
+      "id": "OSU-LATE-BLIGHT",
+      "organization": "Oregon State University Extension",
+      "title": "What's wrong with my potato tubers?",
+      "url": "https://extension.oregonstate.edu/catalog/pub/em8948?reference=catalog",
+      "scope": "Reference for bounded field symptom observations and diagnostic limitations; not local validation."
+    },
+    {
+      "id": "CABI-NIGERIA-POTATO",
+      "organization": "CABI / GIZ",
+      "title": "Irish potato: best management practices — Nigeria",
+      "url": "https://content.cabi.org/Uploads/CABI/projects/GIZ/Giz%20Country%20Report%20Nigeria%20Final.pdf",
+      "scope": "Reference for bounded field symptom observations and diagnostic limitations; not local validation."
+    },
+    {
+      "id": "AHDB-BLACKLEG",
+      "organization": "Agriculture and Horticulture Development Board",
+      "title": "Blackleg and bacterial soft rot symptoms in potatoes",
+      "url": "https://horticulture.ahdb.org.uk/knowledge-library/blackleg-and-bacterial-soft-rot-symptoms-in-potatoes",
+      "scope": "Reference for bounded field symptom observations and diagnostic limitations; not local validation."
+    },
+    {
+      "id": "UCANR-SOFT-ROT",
+      "organization": "University of California Agriculture and Natural Resources",
+      "title": "Bacterial Soft Rot and Blackleg — Potato",
+      "url": "https://ipm.ucanr.edu/agriculture/potato/bacterial-soft-rot-and-blackleg/",
+      "scope": "Reference for bounded field symptom observations and diagnostic limitations; not local validation."
+    },
+    {
+      "id": "BSPP-PECTO-DICKEYA",
+      "organization": "British Society for Plant Pathology",
+      "title": "EPPO PM 7/155 Pectobacterium spp. and Dickeya spp.",
+      "url": "https://bsppjournals.onlinelibrary.wiley.com/doi/10.1111/epp.12935",
+      "scope": "Reference for bounded field symptom observations and diagnostic limitations; not local validation."
+    },
+    {
+      "id": "FAOIPGRI-POTATO",
+      "organization": "FAO / IPGRI / CGIAR",
+      "title": "Technical guidelines for the safe movement of potato germplasm",
+      "url": "https://genebanks.cgiar.org/wp-content/uploads/2010/09/stogs_potato.pdf",
+      "scope": "Reference for bounded field symptom observations and diagnostic limitations; not local validation."
+    },
+    {
+      "id": "FAO-POTATO-POSTHARVEST",
+      "organization": "FAO",
+      "title": "Post-harvest compendium — Potato",
+      "url": "https://www.fao.org/fileadmin/user_upload/inpho/docs/Post_Harvest_Compendium_-_Potato.pdf",
+      "scope": "Reference for bounded field symptom observations and diagnostic limitations; not local validation."
+    },
+    {
+      "id": "UNECE-POTATO-ROT",
+      "organization": "UNECE",
+      "title": "Potato diseases and disorders causing rot symptoms",
+      "url": "https://unece.org/sites/default/files/2022-05/ECE_TRADE_435_E.pdf",
+      "scope": "Reference for bounded field symptom observations and diagnostic limitations; not local validation."
+    },
+    {
+      "id": "SASK-POTATO",
+      "organization": "Government of Saskatchewan",
+      "title": "Potatoes — crop disease information",
+      "url": "https://www.saskatchewan.ca/business/agriculture-natural-resources-and-industry/agribusiness-farmers-and-ranchers/crops-and-irrigation/horticultural-crops/potatoes",
+      "scope": "Reference for bounded field symptom observations and diagnostic limitations; not local validation."
+    },
+    {
+      "id": "TEXAS-POTATO",
+      "organization": "Texas A&M AgriLife Extension",
+      "title": "Irish Potato — Texas Plant Disease Handbook",
+      "url": "https://plantdiseasehandbook.tamu.edu/food-crops/vegetable-crops/irish-potato/",
+      "scope": "Reference for bounded field symptom observations and diagnostic limitations; not local validation."
+    }
+  ],
+  "disease_claim_packets": [
+    {
+      "claim_id": "POTATO-DIS-001",
+      "name": "Potato late blight",
+      "category": "oomycete",
+      "visual_claim": "Water-soaked, irregular lesions may become dark brown to black; under humid conditions a pale sporulation margin may be visible on leaf undersides. Stem lesions and tuber lesions can occur.",
+      "views": [
+        "potato_upper_leaf",
+        "potato_lower_leaf",
+        "potato_leaf_underside",
+        "potato_lesion_closeup",
+        "potato_stem_base",
+        "potato_tuber_exterior",
+        "potato_tuber_cross_section",
+        "potato_whole_plant"
+      ],
+      "differentials": [
+        "Early blight",
+        "heat injury",
+        "chemical injury",
+        "other foliar blights"
+      ],
+      "sources": [
+        "CORNELL-LATE-BLIGHT",
+        "OSU-LATE-BLIGHT",
+        "CABI-NIGERIA-POTATO"
+      ],
+      "limitations": "Visual appearance is not pathogen confirmation; distinguish from lookalikes and submit suspect material for qualified diagnosis. Tuber symptoms alone are not specific.",
+      "status": "draft_quarantine",
+      "evidence_status": "unreviewed",
+      "expert_review_required": true
+    },
+    {
+      "claim_id": "POTATO-DIS-002",
+      "name": "Potato early blight",
+      "category": "fungal",
+      "visual_claim": "Older leaves may develop dark, relatively discrete lesions with concentric target-like rings; lesions may be slow-growing and can be confused with other necrotic spots.",
+      "views": [
+        "potato_upper_leaf",
+        "potato_lower_leaf",
+        "potato_lesion_closeup",
+        "potato_whole_plant"
+      ],
+      "differentials": [
+        "Late blight",
+        "nutrient stress",
+        "senescence",
+        "other leaf spots"
+      ],
+      "sources": [
+        "SASK-POTATO",
+        "TEXAS-POTATO"
+      ],
+      "limitations": "Concentric rings are suggestive, not definitive; confirm when consequential and interpret against crop stage and weather.",
+      "status": "draft_quarantine",
+      "evidence_status": "unreviewed",
+      "expert_review_required": true
+    },
+    {
+      "claim_id": "POTATO-DIS-003",
+      "name": "Potato blackleg and bacterial soft rot complex",
+      "category": "bacterial_complex",
+      "visual_claim": "Blackened, wet or greasy basal stems, plant stunting or collapse may occur; tubers may show soft wet cream-coloured decay, often sharply demarcated from healthy tissue.",
+      "views": [
+        "potato_stem_base",
+        "potato_stem_cross_section",
+        "potato_tuber_exterior",
+        "potato_tuber_cross_section",
+        "potato_tuber_rot_closeup",
+        "potato_seed_tuber_sprouts",
+        "potato_whole_plant"
+      ],
+      "differentials": [
+        "Bacterial wilt",
+        "Rhizoctonia stem canker",
+        "late blight stem infection",
+        "mechanical damage"
+      ],
+      "sources": [
+        "AHDB-BLACKLEG",
+        "UCANR-SOFT-ROT",
+        "BSPP-PECTO-DICKEYA"
+      ],
+      "limitations": "Several Pectobacterium and Dickeya species can cause overlapping symptoms. Do not identify species from images or smell.",
+      "status": "draft_quarantine",
+      "evidence_status": "unreviewed",
+      "expert_review_required": true
+    },
+    {
+      "claim_id": "POTATO-DIS-004",
+      "name": "Potato bacterial wilt / brown rot syndrome",
+      "category": "bacterial",
+      "visual_claim": "Wilting, vascular browning and bacterial ooze may be observed in stems or tubers; tuber vascular discoloration may be internal and externally unapparent.",
+      "views": [
+        "potato_whole_plant",
+        "potato_stem_cross_section",
+        "potato_root_system",
+        "potato_tuber_exterior",
+        "potato_tuber_cross_section",
+        "potato_tuber_eye_closeup"
+      ],
+      "differentials": [
+        "Blackleg",
+        "water stress",
+        "vascular disorders",
+        "secondary soft rot"
+      ],
+      "sources": [
+        "FAOIPGRI-POTATO",
+        "CABI-NIGERIA-POTATO"
+      ],
+      "limitations": "Potentially serious and transmissible. Visual inspection cannot confirm Ralstonia solanacearum species complex; testing and phytosanitary protocols are required. Latent infection is possible.",
+      "status": "draft_quarantine",
+      "evidence_status": "unreviewed",
+      "expert_review_required": true
+    },
+    {
+      "claim_id": "POTATO-DIS-005",
+      "name": "Potato Fusarium dry rot syndrome",
+      "category": "fungal",
+      "visual_claim": "Tuber lesions may become sunken, wrinkled or dry and internally discoloured; symptoms are often more evident during storage and can follow wounds.",
+      "views": [
+        "potato_tuber_exterior",
+        "potato_tuber_cross_section",
+        "potato_tuber_rot_closeup"
+      ],
+      "differentials": [
+        "Late blight tuber rot",
+        "bacterial soft rot",
+        "bruising",
+        "storage injury"
+      ],
+      "sources": [
+        "FAO-POTATO-POSTHARVEST",
+        "UNECE-POTATO-ROT"
+      ],
+      "limitations": "Multiple Fusarium species and secondary organisms may be involved; visual symptoms cannot establish species or exclude mixed infection.",
+      "status": "draft_quarantine",
+      "evidence_status": "unreviewed",
+      "expert_review_required": true
+    }
+  ],
+  "nutrient_discovery_leads": [
+    {
+      "code": "N",
+      "name": "Nitrogen",
+      "visual_lead": "Older foliage may become pale or yellow; nonspecific.",
+      "views": [
+        "potato_lower_leaf",
+        "potato_whole_plant"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "code": "P",
+      "name": "Phosphorus",
+      "visual_lead": "Stunting and dark foliage or purpling may occur; nonspecific.",
+      "views": [
+        "potato_whole_plant",
+        "potato_lower_leaf"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "code": "K",
+      "name": "Potassium",
+      "visual_lead": "Older leaf margins may show chlorosis or scorch; nonspecific.",
+      "views": [
+        "potato_lower_leaf",
+        "potato_whole_plant"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "code": "Mg",
+      "name": "Magnesium",
+      "visual_lead": "Interveinal chlorosis may occur on older foliage; nonspecific.",
+      "views": [
+        "potato_lower_leaf",
+        "potato_leaf_underside"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "code": "Fe",
+      "name": "Iron",
+      "visual_lead": "Interveinal chlorosis may affect younger foliage; nonspecific.",
+      "views": [
+        "potato_upper_leaf",
+        "potato_leaf_underside"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "code": "Zn",
+      "name": "Zinc",
+      "visual_lead": "Reduced leaf size or shortened internodes may occur; nonspecific.",
+      "views": [
+        "potato_upper_leaf",
+        "potato_whole_plant"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    }
+  ],
+  "abiotic_stress_leads": [
+    {
+      "code": "DROUGHT",
+      "name": "Water deficit",
+      "visual_lead": "Wilting, reduced canopy growth or early senescence; distinguish from vascular disease.",
+      "views": [
+        "potato_whole_plant",
+        "potato_field_pattern",
+        "potato_upper_leaf"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "code": "WATERLOGGING",
+      "name": "Waterlogging / poor drainage",
+      "visual_lead": "Poor growth, root injury and yellowing may occur; assess soil saturation and drainage.",
+      "views": [
+        "potato_whole_plant",
+        "potato_root_system",
+        "potato_field_pattern"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "code": "HEAT",
+      "name": "Heat stress",
+      "visual_lead": "Leaf scorch, wilting or accelerated senescence may occur; correlate with weather and irrigation.",
+      "views": [
+        "potato_upper_leaf",
+        "potato_whole_plant",
+        "potato_field_pattern"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "code": "FROST",
+      "name": "Frost injury",
+      "visual_lead": "Water-soaked then necrotic foliage may occur after cold exposure; correlate with event history.",
+      "views": [
+        "potato_upper_leaf",
+        "potato_whole_plant",
+        "potato_field_pattern"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    },
+    {
+      "code": "COMPACTION",
+      "name": "Soil compaction",
+      "visual_lead": "Restricted root growth and uneven canopy may occur; verify soil physical condition.",
+      "views": [
+        "potato_root_system",
+        "potato_field_pattern"
+      ],
+      "status": "draft_not_seeded",
+      "evidence_status": "unreviewed",
+      "not_diagnostic": true
+    }
+  ]
+}
