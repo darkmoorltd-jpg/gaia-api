@@ -143,6 +143,9 @@ class MZ123CaptureMatrixTests(unittest.TestCase):
         from app.services.tomato_diagnostics import TOMATO_VIEW_ORGAN
         from app.services.pepper_diagnostics import PEPPER_VIEW_ORGAN
         from app.services.eggplant_diagnostics import EGGPLANT_VIEW_ORGAN
+        from app.services.cocoa_diagnostics import CROP_VIEW_ORGAN as COCOA_VIEW_ORGAN
+        from app.services.millet_diagnostics import CROP_VIEW_ORGAN as MILLET_VIEW_ORGAN
+        from app.services.sorghum_diagnostics import CROP_VIEW_ORGAN as SORGHUM_VIEW_ORGAN
         expected_views = set(diagnostic_cases.VIEW_ORGAN) | set(diagnostic_cases.RICE_VIEW_ORGAN) | set(CASSAVA_VIEW_ORGAN) | set(POTATO_VIEW_ORGAN) | set(SWEETPOTATO_VIEW_ORGAN) | set(SOYBEAN_VIEW_ORGAN) | set(GROUNDNUT_VIEW_ORGAN) | set(YAM_VIEW_ORGAN) | set(TOMATO_VIEW_ORGAN) | set(PEPPER_VIEW_ORGAN) | set(EGGPLANT_VIEW_ORGAN)
         self.assertEqual(database_views, expected_views)
 
@@ -156,7 +159,7 @@ class MZ123CaptureMatrixTests(unittest.TestCase):
         from app.services.tomato_diagnostics import TOMATO_VIEW_ORGAN
         from app.services.pepper_diagnostics import PEPPER_VIEW_ORGAN
         from app.services.eggplant_diagnostics import EGGPLANT_VIEW_ORGAN
-        expected = {**diagnostic_cases.VIEW_ORGAN, **diagnostic_cases.RICE_VIEW_ORGAN, **CASSAVA_VIEW_ORGAN, **POTATO_VIEW_ORGAN, **SWEETPOTATO_VIEW_ORGAN, **SOYBEAN_VIEW_ORGAN, **GROUNDNUT_VIEW_ORGAN, **YAM_VIEW_ORGAN, **TOMATO_VIEW_ORGAN, **PEPPER_VIEW_ORGAN, **EGGPLANT_VIEW_ORGAN}
+        expected = {**diagnostic_cases.VIEW_ORGAN, **diagnostic_cases.RICE_VIEW_ORGAN, **CASSAVA_VIEW_ORGAN, **POTATO_VIEW_ORGAN, **SWEETPOTATO_VIEW_ORGAN, **SOYBEAN_VIEW_ORGAN, **GROUNDNUT_VIEW_ORGAN, **YAM_VIEW_ORGAN, **TOMATO_VIEW_ORGAN, **PEPPER_VIEW_ORGAN, **EGGPLANT_VIEW_ORGAN, **COCOA_VIEW_ORGAN, **MILLET_VIEW_ORGAN, **SORGHUM_VIEW_ORGAN}
         self.assertEqual(set(CAPTURE_QUALITY_REQUIREMENTS), set(expected))
         for view, profile in CAPTURE_QUALITY_REQUIREMENTS.items():
             self.assertEqual(profile["organ"], expected[view])
