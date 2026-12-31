@@ -864,7 +864,17 @@ async def diagnose(
             "diagnostic_message": None if diagnostic_allowed else "No confirmed diagnosis: the evidence release gate is closed because one or more retrieved records are not validated.",
             "diagnostic_release_gate": diagnostic_gate,
             "capture_quality": capture_quality,
-            "recommended_capture_views": ["upper_blade", "underside_shade", "whole_plant"] if (view_tag or "upper_blade") in ("upper_blade", "underside_shade") else [],
+            "recommended_capture_views": (
+                ["ear_husk_intact", "ear_husk_opened", "ear_kernel_closeup", "ear_base", "ear_tip"]
+                if (view_tag or "").startswith("ear_") else
+                ["tassel_full", "tassel_closeup", "ear_husk_opened"]
+                if (view_tag or "").startswith("tassel_") else
+                ["lower_stalk_external", "stalk_split", "root_crown"]
+                if (view_tag or "") in ("stalk_split", "lower_stalk_external") else
+                ["root_crown", "root_washed", "whole_plant"]
+                if (view_tag or "").startswith("root_") else
+                ["upper_blade", "underside_shade", "whole_plant"]
+            ),
             "model_provenance": model_provenance("gaia-composite", f"L4+L5:{effective_crop}", "GAIA_MODEL_ARTIFACT_SHA256_GAIA_COMPOSITE", "GAIA_MODEL_CONFIG_VERSION_GAIA_COMPOSITE"),
         }
         try:
