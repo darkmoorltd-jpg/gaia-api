@@ -73,7 +73,7 @@ def _calculate_anomalies(base_rows,target_rows):
   if code not in VARIABLES: continue
   try:
    value=float(row["value"])
-   if not statistics.isfinite(value): continue
+   if not math.isfinite(value): continue
    month=datetime.fromisoformat(row["observed_at"].replace("Z","+00:00")).month
   except (ValueError,TypeError,KeyError): continue
   vals=groups[(code,month)]
