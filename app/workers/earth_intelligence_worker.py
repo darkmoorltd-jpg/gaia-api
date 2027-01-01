@@ -592,10 +592,9 @@ async def _process_job(client: httpx.AsyncClient, job: dict[str, Any]) -> None:
         else await _run_satellite(client, job, geometry)
     )
 
-    serialized = json.dumps(result["payload"], sort_keys=True, separators=(",", ":"), allow_nan=False)
     # Validate result serialization before persistence; each evidence record
-    # receives its own hash below so the hash binds to the actual evidence.
-    hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+    # receives its own independent hash below.
+    json.dumps(result["payload"], sort_keys=True, separators=(",", ":"), allow_nan=False)
     job_id = str(job["id"])
 
     result_row = {
