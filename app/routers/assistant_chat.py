@@ -253,13 +253,18 @@ async def _generate_and_gate(req: AssistantChatRequest, user: Dict[str, Any]) ->
         raise HTTPException(503, "Answer safety and evidence verification could not complete; draft withheld")
     gate = gate_response.json()
     if gate.get("gate_action") != "allow_unverified_draft":
-        withheld = "I can't provide that answer as actionable guidance because it did not pass GAIA's evidence and safety checks."
-        await _db("POST", "gaia_conversation_messages", payload={
+        withheld = "I can't provide that answer as actionable guidance because it did not pass GAIA's evidence and safety checks. The request has been retained in your conversation."
+        withheld_rows = await _db("POST", "gaia_conversation_messages", payload={
             "conversation_id": cid, "user_id": user["id"], "role": "assistant",
             "content": withheld, "status": "withheld",
             "metadata": {"gate_action": gate.get("gate_action"), "risk_level": gate.get("risk_level")},
-        }, prefer="return=minimal")
-        raise HTTPException(422, withheld)
+        }, prefer="return=representation")
+        if not withheld_rows:
+            raise HTTPException(503, "The safety decision was made but could not be saved")
+        await _db("PATCH", "gaia_conversations", {
+            "id": "eq." + cid, "user_id": "eq." + user["id"],
+        }, {"updated_at": datetime.now(timezone.utc).isoformat()}, "return=minimal")
+        return {"answer": withheld, "message": withheld_rows[0], "gate": gate}
 
     assistant = await _db("POST", "gaia_conversation_messages", payload={
         "conversation_id": cid, "user_id": user["id"], "role": "assistant",
