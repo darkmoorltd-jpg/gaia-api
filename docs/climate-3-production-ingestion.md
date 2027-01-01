@@ -39,3 +39,19 @@ Cron expression: `30 2,14 * * *` (UTC).
 - The worker does not create locations. Register approved locations through
   the climate location registration workflow before enabling the Cron Job.
 - No staging project is used.
+
+## Required public attribution
+
+Forecast responses and any GAIA screen/report that redistributes these fields
+must display an ECMWF attribution, link to the source and CC BY 4.0 licence,
+identify GAIA's transformations, and include the ECMWF disclaimer. Use the
+source registry metadata as the canonical text. The required elements are:
+
+- ECMWF IFS Forecast data, accessed from ECMWF Open Data.
+- Copyright © 2027 European Centre for Medium-Range Weather Forecasts (ECMWF).
+- Source: https://data.ecmwf.int/forecasts/
+- Licensed under CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+- State that GAIA decoded GRIB2, sampled nearest grid points, converted units,
+  and differenced cumulative precipitation/solar fields into intervals.
+- Disclaimer: ECMWF does not accept liability for errors, omissions,
+  availability, loss or damage arising from use of the data.
