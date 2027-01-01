@@ -1,0 +1,13 @@
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+COPY requirements-climate-worker.txt .
+RUN pip install --no-cache-dir -r requirements-climate-worker.txt
+
+COPY scripts/ingest_ecmwf_forecasts.py ./scripts/ingest_ecmwf_forecasts.py
+
+CMD ["python", "scripts/ingest_ecmwf_forecasts.py"]
