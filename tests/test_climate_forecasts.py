@@ -28,10 +28,10 @@ class ClimateForecastValidationTests(unittest.TestCase):
         with self.assertRaises(HTTPException):
             _period(now + timedelta(hours=2), now, now)
 
-    def test_horizon_over_16_days_rejected(self):
+    def test_horizon_over_10_days_rejected(self):
         now = datetime.now(timezone.utc)
         with self.assertRaises(HTTPException):
-            _period(now, now + timedelta(days=17), now)
+            _period(now, now + timedelta(days=11), now)
 
     def test_old_start_rejected(self):
         now = datetime.now(timezone.utc)
