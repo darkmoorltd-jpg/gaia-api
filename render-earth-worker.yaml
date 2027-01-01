@@ -13,9 +13,9 @@ services:
         value: https://pxvtvuwlpzwlkdoxjrep.supabase.co
       - key: SUPABASE_SERVICE_KEY
         sync: false
-      - key: COPERNICUS_CLIENT_ID
+      - key: SENTINEL_CLIENT_ID
         sync: false
-      - key: COPERNICUS_CLIENT_SECRET
+      - key: SENTINEL_CLIENT_SECRET
         sync: false
       - key: EARTH_WORKER_POLL_SECONDS
         value: "4"
