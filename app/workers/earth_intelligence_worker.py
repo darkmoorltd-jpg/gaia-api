@@ -439,7 +439,7 @@ async def _run_glad_disturbance(
     sql = (
         "SELECT longitude, latitude, area__ha, umd_glad_landsat_alerts__date, "
         "umd_glad_landsat_alerts__confidence, umd_glad_dist_alerts__intensity "
-        f"FROM results WHERE umd_glad_landsat_alerts__date >= '{date_literal}' LIMIT 5000"
+        f"FROM results WHERE umd_glad_landsat_alerts__date >= '{date_literal}' LIMIT 1000"
     )
     try:
         response = await client.post(
@@ -471,7 +471,7 @@ async def _run_glad_disturbance(
         "alert_count_returned": len(alerts),
         "alert_area_ha_returned": round(sum(area_values), 4) if area_values else None,
         "confidence_counts": confidence_counts,
-        "truncated_at_limit": len(alerts) >= 5000,
+        "truncated_at_limit": len(alerts) >= 1000,
         "alerts": alerts,
         "source_note": "GLAD DIST alerts indicate vegetation disturbance; they are not, by themselves, confirmed deforestation or legal forest-loss determinations.",
     }
@@ -481,6 +481,11 @@ async def _run_forest(client: httpx.AsyncClient, job: dict[str, Any], geometry: 
     params = job.get("request_payload") or {}
     if not isinstance(params, dict):
         raise PermanentJobError("invalid_job_parameters", "Forest parameters must be an object")
+    if not GLOBAL_FOREST_WATCH_API_KEY:
+        raise PermanentJobError(
+            "global_forest_watch_credentials_missing",
+            "GLOBAL_FOREST_WATCH_API_KEY must be configured to run Forest Intelligence",
+        )
     try:
         days_back = int(params.get("days_back", 365))
     except (TypeError, ValueError):
@@ -517,7 +522,7 @@ async def _run_forest(client: httpx.AsyncClient, job: dict[str, Any], geometry: 
         reasons.append("Sentinel-2 valid-pixel coverage is missing or below 50 percent")
     if glad["truncated_at_limit"]:
         quality = "partial"
-        reasons.append("GLAD alert response reached the 5,000-record cap; alert totals may be incomplete")
+        reasons.append("GLAD alert response reached the 1,000-record cap; alert totals may be incomplete")
     if recent["mean_ndvi"] is None or baseline["mean_ndvi"] is None:
         quality = "partial" if quality != "rejected" else quality
         reasons.append("NDVI comparison is incomplete because one comparison window has no usable observations")
@@ -588,7 +593,9 @@ async def _process_job(client: httpx.AsyncClient, job: dict[str, Any]) -> None:
     )
 
     serialized = json.dumps(result["payload"], sort_keys=True, separators=(",", ":"), allow_nan=False)
-    digest = hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+    # Validate result serialization before persistence; each evidence record
+    # receives its own hash below so the hash binds to the actual evidence.
+    hashlib.sha256(serialized.encode("utf-8")).hexdigest()
     job_id = str(job["id"])
 
     result_row = {
@@ -619,11 +626,15 @@ async def _process_job(client: httpx.AsyncClient, job: dict[str, Any]) -> None:
         )
     evidence_rows = [evidence] if isinstance(evidence, dict) else evidence
     for evidence_item in evidence_rows:
+        evidence_serialized = json.dumps(
+            evidence_item, sort_keys=True, separators=(",", ":"), allow_nan=False
+        )
+        evidence_digest = hashlib.sha256(evidence_serialized.encode("utf-8")).hexdigest()
         evidence_row = {
             **evidence_item,
             "job_id": job_id,
             "processed_at": datetime.now(timezone.utc).isoformat(),
-            "content_sha256": digest,
+            "content_sha256": evidence_digest,
         }
         await _rest(
             client, "POST", "earth_intelligence_evidence",
