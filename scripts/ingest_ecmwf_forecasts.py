@@ -143,6 +143,8 @@ def _download_and_sample(locations: list[dict[str, Any]]) -> tuple[datetime, dic
         )
         if not os.path.isfile(grib_path) or os.path.getsize(grib_path) == 0:
             raise RuntimeError("ECMWF returned an empty GRIB2 file")
+        if os.path.getsize(grib_path) > 750 * 1024 * 1024:
+            raise RuntimeError("ECMWF GRIB2 bundle exceeds the 750 MB safety limit")
 
         sampled: dict[str, dict[int, dict[str, dict[str, Any]]]] = {
             str(item["climate_id"]): {} for item in locations
