@@ -15,12 +15,10 @@ router = APIRouter(tags=["Climate Intelligence"])
 
 VARIABLES = {
     "T2M": {"name": "2-metre air temperature", "category": "temperature", "unit": "°C"},
-    "T2M_MAX": {"name": "Maximum 2-metre air temperature", "category": "temperature", "unit": "°C"},
-    "T2M_MIN": {"name": "Minimum 2-metre air temperature", "category": "temperature", "unit": "°C"},
-    "TP": {"name": "Total precipitation", "category": "rainfall", "unit": "mm"},
+    "TP": {"name": "Interval precipitation", "category": "rainfall", "unit": "mm"},
     "RH2M": {"name": "2-metre relative humidity", "category": "humidity", "unit": "%"},
     "WS10M": {"name": "10-metre wind speed", "category": "wind", "unit": "m/s"},
-    "SSRD": {"name": "Surface solar radiation downwards", "category": "solar_radiation", "unit": "kWh/m²"},
+    "SSRD": {"name": "Interval surface solar radiation", "category": "solar_radiation", "unit": "kWh/m²"},
 }
 MAX_FORECAST_WINDOW = timedelta(days=16)
 
