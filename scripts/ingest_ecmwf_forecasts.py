@@ -14,7 +14,7 @@ import tempfile
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-PARAMETERS = ("2t", "tp", "2r", "10u", "10v", "ssrd")
+PARAMETERS = ("2t", "2d", "tp", "10u", "10v", "ssrd")
 STEPS = (24, 48, 72, 96, 120, 144, 168, 192, 216, 240)
 MAX_LOCATIONS = 500
 
@@ -65,15 +65,27 @@ def _normalize_location(raw: dict[int, dict[str, dict[str, Any]]],
                 "metadata": {**meta_base, "grib_parameter": "2t"},
             })
 
-        humidity = _finite(fields.get("2r", {}).get("value"))
-        if humidity is not None and 0 <= humidity <= 100:
+        dewpoint_kelvin = _finite(fields.get("2d", {}).get("value"))
+        if temperature is not None and dewpoint_kelvin is not None:
+            temperature_c = temperature - 273.15
+            dewpoint_c = dewpoint_kelvin - 273.15
+            # Magnus-Tetens saturation-vapour-pressure ratio; dewpoint is
+            # converted to a 2-m relative-humidity estimate and capped physically.
+            exponent = (
+                17.625 * dewpoint_c / (243.04 + dewpoint_c)
+                - 17.625 * temperature_c / (243.04 + temperature_c)
+            )
+            humidity = min(100.0, max(0.0, 100.0 * math.exp(exponent)))
             output.append({
                 "variable_code": "RH2M", "value": round(humidity, 3),
                 "unit": "%", "issued_at": issued_at.isoformat(),
                 "valid_from": valid_at.isoformat(), "valid_to": valid_at.isoformat(),
                 "lead_hours": step,
                 "forecast_method": "ECMWF IFS deterministic forecast",
-                "metadata": {**meta_base, "grib_parameter": "2r"},
+                "metadata": {
+                    **meta_base, "components": ["2t", "2d"],
+                    "derivation": "Magnus-Tetens saturation-vapour-pressure ratio",
+                },
             })
 
         u10 = _finite(fields.get("10u", {}).get("value"))
