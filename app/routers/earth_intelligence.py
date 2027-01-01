@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 from typing import Any, Optional
+from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, Header, HTTPException
@@ -31,9 +32,8 @@ ENGINES = [
 
 
 class GeometryValidationRequest(BaseModel):
-    farm_id: str = Field(min_length=36, max_length=36)
-    plot_id: Optional[str] = Field(default=None, min_length=36, max_length=36)
-    geometry: dict[str, Any]
+    farm_id: UUID
+    plot_id: Optional[UUID] = None
 
 
 def _user(authorization: Optional[str]) -> dict:
@@ -93,32 +93,39 @@ async def validate_farm_geometry(
     _user_claims = _user(authorization)
     token = authorization.split(" ", 1)[1].strip()
 
+    farm_id = str(payload.farm_id)
     farms = await _read_as_user(
         "farms", token,
-        {"select": "id,user_id,boundary", "id": f"eq.{payload.farm_id}", "limit": "1"},
+        {"select": "id,user_id,boundary", "id": f"eq.{farm_id}", "limit": "1"},
     )
     if not farms:
         raise HTTPException(404, "Farm not found or access denied")
 
-    if payload.plot_id:
+    canonical_geometry = farms[0].get("boundary")
+    plot_id = str(payload.plot_id) if payload.plot_id else None
+    if plot_id:
         plots = await _read_as_user(
             "farm_plots", token,
-            {"select": "id,farm_id,polygon", "id": f"eq.{payload.plot_id}",
-             "farm_id": f"eq.{payload.farm_id}", "limit": "1"},
+            {"select": "id,farm_id,polygon", "id": f"eq.{plot_id}",
+             "farm_id": f"eq.{farm_id}", "limit": "1"},
         )
         if not plots:
             raise HTTPException(404, "Plot not found or access denied")
+        canonical_geometry = plots[0].get("polygon")
+
+    if not canonical_geometry:
+        raise HTTPException(422, "The selected farm or plot has no saved canonical boundary.")
 
     try:
-        metrics = validate_polygon_geometry(payload.geometry)
+        metrics = validate_polygon_geometry(canonical_geometry)
     except GeometryValidationError as exc:
         raise HTTPException(422, str(exc))
 
     return {
         "ok": True,
-        "farm_id": payload.farm_id,
-        "plot_id": payload.plot_id,
-        "geometry_fingerprint_input": payload.geometry,
+        "farm_id": farm_id,
+        "plot_id": plot_id,
+        "geometry_source": "farms.boundary" if not plot_id else "farm_plots.polygon",
         "validation": metrics,
         "quality_status": "valid_geometry_only",
         "warning": "Geometry validation does not establish Ministry approval, land tenure, EUDR compliance or satellite-data availability.",
