@@ -17,6 +17,8 @@ services:
         sync: false
       - key: SENTINEL_CLIENT_SECRET
         sync: false
+      - key: GLOBAL_FOREST_WATCH_API_KEY
+        sync: false
       - key: EARTH_WORKER_POLL_SECONDS
         value: "4"
       - key: EARTH_WORKER_BATCH_SIZE
