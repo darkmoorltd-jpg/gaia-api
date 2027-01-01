@@ -298,3 +298,37 @@ async def get_earth_intelligence_job(
                 "job_id": f"eq.{job_id}", "order": "created_at.asc", "limit": "500"},
     )
     return {"job": job, "result": results[0] if results else None, "evidence": evidence}
+
+@router.get("/farms/{farm_id}/forest-timeline")
+async def get_forest_observation_timeline(
+    farm_id: UUID,
+    limit: int = 30,
+    authorization: Optional[str] = Header(default=None),
+):
+    """Return owner-scoped immutable GLAD observation snapshots and alert transitions."""
+    claims = _user(authorization)
+    owner_id = str(claims["sub"])
+    snapshots = await _service_request(
+        "GET", "forest_observation_snapshots",
+        params={
+            "select": "id,job_id,farm_id,plot_id,dataset,dataset_version,query_start_date,query_end_date,observed_at,is_complete,truncated_at_limit,alert_count,high_count,nominal_count,low_count,unknown_count,returned_area_ha,compared_to_snapshot_id,comparison_status",
+            "owner_id": f"eq.{owner_id}",
+            "farm_id": f"eq.{str(farm_id)}",
+            "order": "observed_at.desc",
+            "limit": str(max(1, min(limit, 100))),
+        },
+    )
+    if not snapshots:
+        return {"farm_id": str(farm_id), "snapshots": [], "alerts": []}
+
+    snapshot_ids = [str(row["id"]) for row in snapshots]
+    alerts = await _service_request(
+        "GET", "forest_alert_observations",
+        params={
+            "select": "id,snapshot_id,alert_fingerprint,alert_date,latitude,longitude,area_ha,confidence,intensity,observation_status,first_seen_snapshot_id,last_seen_snapshot_id,source_record",
+            "snapshot_id": "in.(" + ",".join(snapshot_ids) + ")",
+            "order": "alert_date.desc.nullslast",
+            "limit": "5000",
+        },
+    )
+    return {"farm_id": str(farm_id), "snapshots": snapshots, "alerts": alerts}
