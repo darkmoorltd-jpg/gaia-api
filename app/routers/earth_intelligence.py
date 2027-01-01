@@ -1,8 +1,7 @@
-"""Shared GAIA Earth Intelligence API foundation.
+"""GAIA Earth Intelligence API: authenticated farm context, job submission and evidence retrieval.
 
-This first slice exposes capability discovery and structural farm-boundary validation.
-Processing jobs are intentionally not accepted until the durable job/evidence
-schema and worker are deployed; no in-memory pseudo-queue is presented as durable.
+Jobs are durably stored in Supabase. The Render worker currently processes the
+Satellite Intelligence reference adapter; other engines remain explicitly gated.
 """
 from __future__ import annotations
 
