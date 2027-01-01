@@ -177,9 +177,8 @@ async def create_earth_intelligence_job(
     idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=8, max_length=160),
     authorization: Optional[str] = Header(default=None),
 ):
-    _user(authorization)
-    token = authorization.split(" ", 1)[1].strip()
     claims = _user(authorization)
+    token = authorization.split(" ", 1)[1].strip()
     owner_id = claims["sub"]
     farm_id = str(payload.farm_id)
     farms = await _read_as_user(
@@ -212,6 +211,7 @@ async def create_earth_intelligence_job(
         payload=job,
         prefer="resolution=ignore-duplicates,return=representation",
     )
+    created_now = bool(rows)
     if not rows:
         rows = await _service_request(
             "GET", "earth_intelligence_jobs",
@@ -228,7 +228,7 @@ async def create_earth_intelligence_job(
         "id", "farm_id", "plot_id", "engine", "status", "attempts",
         "max_attempts", "created_at", "updated_at"
     )}
-    return {"ok": True, "job": safe, "idempotent_replay": rows[0].get("created_at") != rows[0].get("updated_at")}
+    return {"ok": True, "job": safe, "idempotent_replay": not created_now}
 
 
 @router.get("/jobs")
