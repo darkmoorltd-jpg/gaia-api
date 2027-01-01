@@ -52,9 +52,10 @@ class AssistantConversationLiveTests(unittest.TestCase):
         self.assertEqual(b_list.status_code, 200, b_list.text)
         self.assertNotIn(cid, [row["id"] for row in b_list.json()["conversations"]])
         self.assertEqual(self.b.get(f"{API_URL}/assistant/conversations/{cid}/messages", timeout=30).status_code, 404)
+        # No conversation update route is exposed; the method must be rejected.
         self.assertEqual(self.b.patch(
             f"{API_URL}/assistant/conversations/{cid}", json={"title": "hijacked"}, timeout=30
-        ).status_code, 404)
+        ).status_code, 405)
         self.assertEqual(self.b.delete(f"{API_URL}/assistant/conversations/{cid}", timeout=30).status_code, 404)
 
         # Owner can still read its own conversation.
