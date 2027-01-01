@@ -48,6 +48,7 @@ from app.routers.weed import router as weed_router
 from app.routers.farming_calendar import router as farming_calendar_router
 from app.routers.chat import router as chat_router
 from app.routers.assistant_chat import router as assistant_chat_router
+from app.routers.assistant_attachments import router as assistant_attachments_router
 from app.routers.rag import router as rag_router
 from app.routers.tts import router as tts_router
 from app.routers.agent import router as agent_router
@@ -113,6 +114,7 @@ app.include_router(weed_router)
 app.include_router(farming_calendar_router)
 app.include_router(chat_router)
 app.include_router(assistant_chat_router)
+app.include_router(assistant_attachments_router)
 app.include_router(rag_router)
 app.include_router(tts_router)
 app.include_router(agent_router)
