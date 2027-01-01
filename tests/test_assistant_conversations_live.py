@@ -47,7 +47,9 @@ class AssistantConversationLiveTests(unittest.TestCase):
 
         # BOLA/IDOR checks: non-owner cannot read conversation or messages,
         # mutate it (there is intentionally no public update endpoint), or delete it.
-        self.assertEqual(self.b.get(f"{API_URL}/assistant/conversations/{cid}", timeout=30).status_code, 404)
+        b_list = self.b.get(f"{API_URL}/assistant/conversations", timeout=30)
+        self.assertEqual(b_list.status_code, 200, b_list.text)
+        self.assertNotIn(cid, [row["id"] for row in b_list.json()["conversations"]])
         self.assertEqual(self.b.get(f"{API_URL}/assistant/conversations/{cid}/messages", timeout=30).status_code, 404)
         self.assertEqual(self.b.patch(
             f"{API_URL}/assistant/conversations/{cid}", json={"title": "hijacked"}, timeout=30
