@@ -19,7 +19,8 @@ class ECMWFForecastNormalizationTests(unittest.TestCase):
         by_code = {row["variable_code"]: row for row in rows}
         self.assertAlmostEqual(by_code["T2M"]["value"], 26.85)
         self.assertEqual(by_code["T2M"]["unit"], "°C")
-        self.assertGreater(by_code["RH2M"]["value"], 65.0)\n        self.assertLess(by_code["RH2M"]["value"], 75.0)
+        self.assertGreater(by_code["RH2M"]["value"], 65.0)
+        self.assertLess(by_code["RH2M"]["value"], 75.0)
 
     def test_derives_wind_speed_from_u_and_v_components(self):
         raw = {24: {"10u": {"value": 3.0}, "10v": {"value": 4.0}}}
