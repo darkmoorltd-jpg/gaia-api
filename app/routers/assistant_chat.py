@@ -1,0 +1,302 @@
+import json
+import os
+import uuid
+from datetime import datetime, timezone
+from typing import Optional, List, Dict, Any
+
+import httpx
+from fastapi import APIRouter, Header, HTTPException
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+
+from app.services.auth import verify_supabase_token
+
+router = APIRouter(prefix="/assistant", tags=["assistant-chat"])
+
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://pxvtvuwlpzwlkdoxjrep.supabase.co").rstrip("/")
+SUPABASE_SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
+GROQ_KEY = os.environ.get("GROQ_API_KEY", "")
+GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+GROQ_MODEL = os.environ.get("GAIA_CHAT_MODEL", "openai/gpt-oss-120b")
+GATEWAY_URL = SUPABASE_URL + "/functions/v1/gaia-answer-intelligence-gateway"
+
+
+class ConversationCreate(BaseModel):
+    title: str = Field(default="New chat", min_length=1, max_length=120)
+
+
+class ChatTurn(BaseModel):
+    role: str
+    content: str
+
+
+class AssistantChatRequest(BaseModel):
+    conversation_id: str
+    message: str = Field(min_length=1, max_length=12000)
+    language: Optional[str] = "en"
+    client_message_id: Optional[str] = None
+
+
+def _user(authorization: Optional[str]) -> Dict[str, Any]:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Missing Bearer token")
+    try:
+        claims = verify_supabase_token(authorization.split(" ", 1)[1])
+    except Exception:
+        raise HTTPException(401, "Invalid or expired access token")
+    uid = claims.get("sub")
+    if not uid:
+        raise HTTPException(401, "Authenticated user identifier missing")
+    return {"id": uid, "token": authorization.split(" ", 1)[1]}
+
+
+def _headers(prefer: Optional[str] = None) -> Dict[str, str]:
+    if not SUPABASE_SERVICE_KEY:
+        raise HTTPException(503, "Conversation storage is not configured")
+    result = {
+        "apikey": SUPABASE_SERVICE_KEY,
+        "Authorization": "Bearer " + SUPABASE_SERVICE_KEY,
+        "Content-Type": "application/json",
+    }
+    if prefer:
+        result["Prefer"] = prefer
+    return result
+
+
+def _uuid(value: str) -> str:
+    try:
+        return str(uuid.UUID(value))
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(400, "conversation_id must be a valid UUID")
+
+
+async def _db(method: str, table: str, params: Dict[str, str] = None,
+              payload: Any = None, prefer: Optional[str] = None) -> Any:
+    async with httpx.AsyncClient(timeout=20) as client:
+        response = await client.request(
+            method, SUPABASE_URL + "/rest/v1/" + table,
+            params=params or {}, headers=_headers(prefer), json=payload,
+        )
+    if response.status_code >= 400:
+        raise HTTPException(503, "Conversation storage request failed")
+    if not response.content:
+        return None
+    try:
+        return response.json()
+    except ValueError:
+        return None
+
+
+async def _owned_conversation(conversation_id: str, user_id: str) -> Dict[str, Any]:
+    rows = await _db("GET", "gaia_conversations", {
+        "select": "id,user_id,title,created_at,updated_at",
+        "id": "eq." + conversation_id, "user_id": "eq." + user_id, "limit": "1",
+    })
+    if not rows:
+        raise HTTPException(404, "Conversation not found")
+    return rows[0]
+
+
+@router.get("/conversations")
+async def list_conversations(authorization: str = Header(None), limit: int = 50):
+    user = _user(authorization)
+    rows = await _db("GET", "gaia_conversations", {
+        "select": "id,title,created_at,updated_at",
+        "user_id": "eq." + user["id"], "archived_at": "is.null",
+        "order": "updated_at.desc", "limit": str(max(1, min(limit, 100))),
+    })
+    return {"conversations": rows or []}
+
+
+@router.post("/conversations")
+async def create_conversation(req: ConversationCreate, authorization: str = Header(None)):
+    user = _user(authorization)
+    row = {
+        "user_id": user["id"],
+        "title": req.title.strip() or "New chat",
+    }
+    rows = await _db("POST", "gaia_conversations", payload=row, prefer="return=representation")
+    if not rows:
+        raise HTTPException(503, "Conversation could not be created")
+    return {"conversation": rows[0]}
+
+
+@router.get("/conversations/{conversation_id}/messages")
+async def get_conversation_messages(conversation_id: str, authorization: str = Header(None)):
+    user = _user(authorization)
+    cid = _uuid(conversation_id)
+    await _owned_conversation(cid, user["id"])
+    rows = await _db("GET", "gaia_conversation_messages", {
+        "select": "id,conversation_id,role,content,status,metadata,created_at,client_message_id",
+        "conversation_id": "eq." + cid, "user_id": "eq." + user["id"],
+        "order": "created_at.asc", "limit": "500",
+    })
+    return {"messages": rows or []}
+
+
+@router.delete("/conversations/{conversation_id}")
+async def delete_conversation(conversation_id: str, authorization: str = Header(None)):
+    user = _user(authorization)
+    cid = _uuid(conversation_id)
+    await _owned_conversation(cid, user["id"])
+    await _db("DELETE", "gaia_conversations", {
+        "id": "eq." + cid, "user_id": "eq." + user["id"],
+    }, prefer="return=minimal")
+    return {"ok": True}
+
+
+def _system_prompt(language: str) -> str:
+    return (
+        "You are GAIA, a capable general-purpose AI assistant created by Darkmoor Ltd. "
+        "You help with writing, reasoning, coding, learning, analysis, planning, and everyday questions. "
+        "You also have specialist knowledge pathways for agriculture, agronomy, veterinary science, "
+        "aquaculture, climate, agricultural economics, satellite and environmental intelligence. "
+        "Do not assume every question is agricultural. Answer the actual question directly. "
+        "Be accurate, distinguish established facts from uncertainty, never fabricate sources or actions, "
+        "and ask a focused clarification only when necessary. For medical, veterinary, chemical, legal, "
+        "financial, or safety-critical topics, communicate limits and avoid unsupported instructions. "
+        "Use the user's language when clear; requested language code: " + (language or "auto") + "."
+    )
+
+
+async def _generate_and_gate(req: AssistantChatRequest, user: Dict[str, Any]) -> Dict[str, Any]:
+    if not GROQ_KEY:
+        raise HTTPException(503, "AI model provider is not configured")
+    cid = _uuid(req.conversation_id)
+    conversation = await _owned_conversation(cid, user["id"])
+    history = await _db("GET", "gaia_conversation_messages", {
+        "select": "role,content", "conversation_id": "eq." + cid,
+        "user_id": "eq." + user["id"], "status": "eq.completed",
+        "order": "created_at.desc", "limit": "20",
+    })
+    history = list(reversed(history or []))
+    if req.client_message_id:
+        try:
+            client_message_id = str(uuid.UUID(req.client_message_id))
+        except ValueError:
+            raise HTTPException(400, "client_message_id must be a valid UUID")
+        duplicate = await _db("GET", "gaia_conversation_messages", {
+            "select": "id,role,content,status,created_at",
+            "client_message_id": "eq." + client_message_id,
+            "user_id": "eq." + user["id"], "limit": "1",
+        })
+        if duplicate:
+            raise HTTPException(409, "This message has already been submitted")
+    else:
+        client_message_id = str(uuid.uuid4())
+
+    user_message = {
+        "conversation_id": cid, "user_id": user["id"], "role": "user",
+        "content": req.message.strip(), "status": "completed",
+        "client_message_id": client_message_id, "metadata": {},
+    }
+    saved_user = await _db("POST", "gaia_conversation_messages", payload=user_message, prefer="return=representation")
+    if not saved_user:
+        raise HTTPException(503, "Your message could not be saved")
+
+    messages = [{"role": "system", "content": _system_prompt(req.language or "auto")}]
+    for turn in history[-20:]:
+        if turn.get("role") in ("user", "assistant"):
+            messages.append({"role": turn["role"], "content": str(turn.get("content") or "")[:12000]})
+    messages.append({"role": "user", "content": req.message.strip()})
+
+    chunks: List[str] = []
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(90.0, connect=15.0)) as client:
+            async with client.stream(
+                "POST", GROQ_URL,
+                headers={"Authorization": "Bearer " + GROQ_KEY, "Content-Type": "application/json"},
+                json={"model": GROQ_MODEL, "messages": messages, "temperature": 0.65,
+                      "max_tokens": 1800, "stream": True},
+            ) as response:
+                if response.status_code != 200:
+                    await response.aread()
+                    raise HTTPException(502, "AI provider rejected the request")
+                async for line in response.aiter_lines():
+                    if not line or not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if data == "[DONE]":
+                        break
+                    try:
+                        event = json.loads(data)
+                        token = event.get("choices", [{}])[0].get("delta", {}).get("content")
+                        if token:
+                            chunks.append(token)
+                    except (ValueError, IndexError, AttributeError):
+                        continue
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(502, "AI generation failed; your question has been saved")
+
+    draft = "".join(chunks).strip()
+    if not draft:
+        raise HTTPException(502, "AI provider returned an empty response")
+
+    # The answer-intelligence gateway is a mandatory release gate. Never expose
+    # model tokens until the complete draft has passed this policy/evidence check.
+    try:
+        async with httpx.AsyncClient(timeout=25) as client:
+            gate_response = await client.post(
+                GATEWAY_URL,
+                headers={"Authorization": "Bearer " + user["token"],
+                         "apikey": SUPABASE_SERVICE_KEY, "Content-Type": "application/json"},
+                json={"question": req.message, "answer": draft, "channel": "text",
+                      "session_id": cid, "message_id": saved_user[0]["id"]},
+            )
+    except Exception:
+        raise HTTPException(503, "Answer safety and evidence gateway is unavailable; draft withheld")
+    if gate_response.status_code != 200:
+        raise HTTPException(503, "Answer safety and evidence verification could not complete; draft withheld")
+    gate = gate_response.json()
+    if gate.get("gate_action") != "allow_unverified_draft":
+        withheld = "I can't provide that answer as actionable guidance because it did not pass GAIA's evidence and safety checks."
+        await _db("POST", "gaia_conversation_messages", payload={
+            "conversation_id": cid, "user_id": user["id"], "role": "assistant",
+            "content": withheld, "status": "withheld",
+            "metadata": {"gate_action": gate.get("gate_action"), "risk_level": gate.get("risk_level")},
+        }, prefer="return=minimal")
+        raise HTTPException(422, withheld)
+
+    assistant = await _db("POST", "gaia_conversation_messages", payload={
+        "conversation_id": cid, "user_id": user["id"], "role": "assistant",
+        "content": draft, "status": "completed",
+        "metadata": {"verification_status": gate.get("verification_status", "not_verified"),
+                     "domain": gate.get("domain"), "risk_level": gate.get("risk_level"),
+                     "evidence_gate": gate.get("evidence_gate")},
+    }, prefer="return=representation")
+    if not assistant:
+        raise HTTPException(503, "Answer was generated but could not be saved")
+    title = conversation.get("title") or "New chat"
+    if title == "New chat":
+        title = req.message.strip().replace("\n", " ")[:72] or "New chat"
+    await _db("PATCH", "gaia_conversations", {
+        "id": "eq." + cid, "user_id": "eq." + user["id"],
+    }, {"title": title, "updated_at": datetime.now(timezone.utc).isoformat()}, "return=minimal")
+    return {"answer": draft, "message": assistant[0], "gate": gate}
+
+
+@router.post("/chat/stream")
+async def stream_chat(req: AssistantChatRequest, authorization: str = Header(None)):
+    user = _user(authorization)
+
+    async def events():
+        try:
+            result = await _generate_and_gate(req, user)
+            answer = result["answer"]
+            # Release only the fully generated and gateway-approved answer.
+            # Chunking happens after approval; unsafe draft tokens are never exposed.
+            for start in range(0, len(answer), 48):
+                yield "event: token\ndata: " + json.dumps({"text": answer[start:start + 48]}, ensure_ascii=False) + "\n\n"
+            yield "event: done\ndata: " + json.dumps({
+                "message": result["message"],
+                "gate": result["gate"],
+            }, ensure_ascii=False) + "\n\n"
+        except HTTPException as exc:
+            yield "event: error\ndata: " + json.dumps({"error": exc.detail, "status": exc.status_code}, ensure_ascii=False) + "\n\n"
+        except Exception:
+            yield "event: error\ndata: " + json.dumps({"error": "Unexpected assistant failure"}, ensure_ascii=False) + "\n\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"})
