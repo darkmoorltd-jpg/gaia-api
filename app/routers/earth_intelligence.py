@@ -82,7 +82,7 @@ async def earth_intelligence_capabilities(authorization: Optional[str] = Header(
         "contract_version": "1.0.0",
         "shared_foundation": ["authenticated_farm_context", "geojson_structural_validation", "provenance_contract"],
         "engines": ENGINES,
-        "processing_jobs": {"available": False, "reason": "Durable job and evidence persistence must be deployed before accepting jobs."},
+        "processing_jobs": {"submission_available": True, "durable_persistence": True, "worker_execution_configured": False, "reason": "Jobs can be submitted and tracked; a Render worker must be deployed before processing begins."},
     }
 
 
