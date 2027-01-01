@@ -196,11 +196,11 @@ async def _generate_and_gate(req: AssistantChatRequest, user: Dict[str, Any]) ->
         for row in attachment_rows:
             sections.append(
                 "ATTACHED DOCUMENT: " + str(row.get("file_name") or "document") +
-                "\\nBEGIN EXTRACTED CONTENT\\n" +
+                "\nBEGIN EXTRACTED CONTENT\n" +
                 str(row.get("extracted_text") or "")[:100000] +
-                "\\nEND EXTRACTED CONTENT"
+                "\nEND EXTRACTED CONTENT"
             )
-        attachment_context = "\\n\\n".join(sections)
+        attachment_context = "\n\n".join(sections)
     if req.client_message_id:
         try:
             client_message_id = str(uuid.UUID(req.client_message_id))
