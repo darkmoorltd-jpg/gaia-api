@@ -20,7 +20,7 @@ VARIABLES = {
     "WS10M": {"name": "10-metre wind speed", "category": "wind", "unit": "m/s"},
     "SSRD": {"name": "Interval surface solar radiation", "category": "solar_radiation", "unit": "kWh/m²"},
 }
-MAX_FORECAST_WINDOW = timedelta(days=16)
+MAX_FORECAST_WINDOW = timedelta(days=10)
 
 
 def _auth(value: Optional[str]) -> None:
@@ -55,7 +55,7 @@ def _period(start: datetime, end: datetime, now: Optional[datetime] = None) -> N
     if start < now - timedelta(days=2):
         raise HTTPException(422, "Forecast start cannot be more than 48 hours in the past")
     if end > now + MAX_FORECAST_WINDOW:
-        raise HTTPException(422, "Forecast end exceeds the 16-day supported horizon")
+        raise HTTPException(422, "Forecast end exceeds the 10-day IFS supported horizon")
     if end - start > MAX_FORECAST_WINDOW:
         raise HTTPException(422, "Maximum forecast query window is 16 days")
 
