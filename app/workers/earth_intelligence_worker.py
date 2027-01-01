@@ -632,7 +632,7 @@ async def _record_forest_timeline(
     if not isinstance(raw_alerts, list):
         raise PermanentJobError("forest_timeline_invalid_alerts", "GLAD evidence alerts must be an array")
 
-    normalized = []
+    normalized_by_fingerprint: dict[str, dict[str, Any]] = {}
     for alert in raw_alerts:
         if not isinstance(alert, dict):
             continue
@@ -643,8 +643,9 @@ async def _record_forest_timeline(
             continue
         if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
             continue
-        normalized.append({
-            "fingerprint": _forest_alert_fingerprint(alert),
+        fingerprint = _forest_alert_fingerprint(alert)
+        normalized_by_fingerprint[fingerprint] = {
+            "fingerprint": fingerprint,
             "alert_date": str(alert.get("umd_glad_landsat_alerts__date") or "")[:10],
             "latitude": latitude,
             "longitude": longitude,
@@ -652,7 +653,8 @@ async def _record_forest_timeline(
             "confidence": alert.get("umd_glad_landsat_alerts__confidence") or "unknown",
             "intensity": alert.get("umd_glad_dist_alerts__intensity"),
             "source_record": alert,
-        })
+        }
+    normalized = list(normalized_by_fingerprint.values())
 
     # The worker's actual validated query window is embedded in the evidence.
     start_date = str(metadata.get("query_start_date") or "")
