@@ -1,9 +1,4 @@
-"""GAIA Earth Intelligence durable queue consumer.
-
-This worker currently executes the Satellite Intelligence reference adapter.
-Other engine jobs are terminally rejected as not-yet-implemented; they are
-never reported as successful with fabricated results.
-"""
+"""GAIA Earth Intelligence durable queue consumer for Satellite and Forest engines."""
 from __future__ import annotations
 
 import asyncio
@@ -568,6 +563,7 @@ async def _run_forest(client: httpx.AsyncClient, job: dict[str, Any], geometry: 
             "metadata": {
                 "dataset": glad["dataset"],
                 "query_start_date": date_from.date().isoformat(),
+                "query_end_date": date_to.date().isoformat(),
                 "returned_alert_count": glad["alert_count_returned"],
                 "returned_alert_area_ha": glad["alert_area_ha_returned"],
                 "confidence_counts": glad["confidence_counts"],
@@ -594,6 +590,80 @@ async def _run_forest(client: httpx.AsyncClient, job: dict[str, Any], geometry: 
     ]
     return {"payload": result_payload, "quality_status": quality, "confidence": None}, evidence
 
+def _forest_alert_fingerprint(alert: dict[str, Any]) -> str:
+    """Stable identity excludes mutable area/confidence/intensity attributes."""
+    alert_date = str(alert.get("umd_glad_landsat_alerts__date") or "")[:10]
+    try:
+        latitude = round(float(alert["latitude"]), 5)
+        longitude = round(float(alert["longitude"]), 5)
+    except (KeyError, TypeError, ValueError):
+        raise PermanentJobError("glad_alert_identity_missing", "GLAD alert lacks valid coordinates")
+    if not alert_date:
+        raise PermanentJobError("glad_alert_identity_missing", "GLAD alert lacks an event date")
+    identity = f"{alert_date}|{latitude:.5f}|{longitude:.5f}"
+    return hashlib.sha256(identity.encode("utf-8")).hexdigest()
+
+
+async def _record_forest_timeline(
+    client: httpx.AsyncClient,
+    job: dict[str, Any],
+    geometry: dict[str, Any],
+    forest_evidence: dict[str, Any],
+) -> dict[str, Any]:
+    metadata = forest_evidence.get("metadata") or {}
+    raw_alerts = metadata.get("alerts") or []
+    if not isinstance(raw_alerts, list):
+        raise PermanentJobError("forest_timeline_invalid_alerts", "GLAD evidence alerts must be an array")
+
+    normalized = []
+    for alert in raw_alerts:
+        if not isinstance(alert, dict):
+            continue
+        try:
+            latitude = float(alert["latitude"])
+            longitude = float(alert["longitude"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+            continue
+        normalized.append({
+            "fingerprint": _forest_alert_fingerprint(alert),
+            "alert_date": str(alert.get("umd_glad_landsat_alerts__date") or "")[:10],
+            "latitude": latitude,
+            "longitude": longitude,
+            "area_ha": alert.get("area__ha"),
+            "confidence": alert.get("umd_glad_landsat_alerts__confidence") or "unknown",
+            "intensity": alert.get("umd_glad_dist_alerts__intensity"),
+            "source_record": alert,
+        })
+
+    analysis_window = (job.get("request_payload") or {})
+    # The worker's actual validated query window is embedded in the result/evidence.
+    start_date = str(metadata.get("query_start_date") or "")
+    end_date = str(metadata.get("query_end_date") or "")
+    if not start_date or not end_date:
+        raise PermanentJobError("forest_timeline_window_missing", "GLAD query window metadata is missing")
+
+    geometry_digest = hashlib.sha256(
+        json.dumps(geometry, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    ).hexdigest()
+    rows = await _rest(
+        client,
+        "POST",
+        "rpc/record_forest_observation_snapshot",
+        payload={
+            "p_job_id": str(job["id"]),
+            "p_geometry_sha256": geometry_digest,
+            "p_dataset_version": str(forest_evidence.get("source_version") or ""),
+            "p_query_start_date": start_date,
+            "p_query_end_date": end_date,
+            "p_truncated": bool(metadata.get("truncated_at_limit")),
+            "p_alerts": normalized,
+        },
+    )
+    return rows if isinstance(rows, dict) else {"result": rows}
+
+
 async def _process_job(client: httpx.AsyncClient, job: dict[str, Any]) -> None:
     engine = str(job.get("engine") or "")
     if engine not in ("satellite", "forest"):
@@ -607,6 +677,16 @@ async def _process_job(client: httpx.AsyncClient, job: dict[str, Any]) -> None:
         if engine == "forest"
         else await _run_satellite(client, job, geometry)
     )
+
+    if engine == "forest":
+        glad_evidence = next(
+            (item for item in evidence if item.get("evidence_type") == "glad_disturbance_query"),
+            None,
+        )
+        if glad_evidence is None:
+            raise PermanentJobError("forest_timeline_evidence_missing", "GLAD evidence is required for timeline persistence")
+        timeline = await _record_forest_timeline(client, job, geometry, glad_evidence)
+        result["payload"]["observation_timeline"] = timeline
 
     # Validate result serialization before persistence; each evidence record
     # receives its own independent hash below.
