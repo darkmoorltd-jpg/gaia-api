@@ -53,7 +53,7 @@ class AssistantConversationLiveTests(unittest.TestCase):
         self.assertEqual(self.b.get(f"{API_URL}/assistant/conversations/{cid}/messages", timeout=30).status_code, 404)
         self.assertEqual(self.b.patch(
             f"{API_URL}/assistant/conversations/{cid}", json={"title": "hijacked"}, timeout=30
-        ).status_code, 405)
+        ).status_code, 404)
         self.assertEqual(self.b.delete(f"{API_URL}/assistant/conversations/{cid}", timeout=30).status_code, 404)
 
         # Owner can still read its own conversation.
