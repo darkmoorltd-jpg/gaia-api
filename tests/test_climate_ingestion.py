@@ -11,6 +11,7 @@ from app.routers.climate_ingestion import (
     NasaPowerIngestRequest,
     _authorize_ingestion,
     _validate_date_window,
+    _build_observations,
 )
 
 
@@ -50,6 +51,43 @@ class NasaPowerRequestValidationTests(unittest.TestCase):
 
     def test_accepts_exactly_365_calendar_days(self):
         _validate_date_window(date(2025, 1, 1), date(2025, 12, 31), date(2026, 1, 1))
+
+    def test_normalizer_drops_nasa_missing_sentinel_and_non_finite_values(self):
+        observations = _build_observations(
+            {"T2M": {"20251201": 25.0, "20251202": -999, "20251203": "nan",
+                     "20251204": "inf", "20251205": "bad"}},
+            {"T2M": {"units": "C"}},
+            6.5, 3.4, date(2025, 12, 1), date(2025, 12, 5),
+        )
+        self.assertEqual(len(observations), 1)
+        self.assertEqual(observations[0]["value"], 25.0)
+        self.assertEqual(observations[0]["unit"], "C")
+        self.assertEqual(observations[0]["metadata"]["evidence_class"], "gridded_source_estimate")
+
+    def test_normalizer_excludes_dates_outside_requested_window(self):
+        observations = _build_observations(
+            {"PRECTOTCORR": {"20251130": 1.2, "20251201": 0.0, "20251203": 4.5}},
+            {"PRECTOTCORR": {"units": "mm/day"}},
+            6.5, 3.4, date(2025, 12, 1), date(2025, 12, 2),
+        )
+        self.assertEqual([row["value"] for row in observations], [0.0])
+
+    def test_normalizer_rejects_empty_or_unusable_source_response(self):
+        with self.assertRaises(HTTPException) as ctx:
+            _build_observations(
+                {"T2M": {"20251201": -999}}, {"T2M": {"units": "C"}},
+                6.5, 3.4, date(2025, 12, 1), date(2025, 12, 1),
+            )
+        self.assertEqual(ctx.exception.status_code, 502)
+
+    def test_normalizer_ignores_unrequested_parameters(self):
+        observations = _build_observations(
+            {"UNREQUESTED": {"20251201": 1.0}, "T2M": {"20251201": 26.0}},
+            {"T2M": {"units": "C"}},
+            6.5, 3.4, date(2025, 12, 1), date(2025, 12, 1),
+        )
+        self.assertEqual(len(observations), 1)
+        self.assertEqual(observations[0]["variable_code"], "T2M")
 
     def test_ingestion_auth_fails_closed_when_secret_missing(self):
         with patch.dict(os.environ, {}, clear=True):
