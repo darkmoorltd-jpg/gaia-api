@@ -11,11 +11,11 @@ second shared HTTP credential. Keep the service-role key only in Render's
 encrypted environment configuration.
 
 ## Schedule
-Run at 02:30 and 14:30 UTC daily. ECMWF publishes the 00 and 12 UTC IFS
-operational forecast products after the cycle dissemination schedule; this
-buffer avoids repeatedly polling an incomplete cycle.
+Run at 10:00 and 22:00 UTC daily. ECMWF documents that forecast data can take
+7–9 hours after forecast initialization to become available; this schedule
+avoids polling incomplete cycles.
 
-Cron expression: `30 2,14 * * *` (UTC).
+Cron expression: `0 10,22 * * *` (UTC).
 
 ## Processing contract
 - IFS operational deterministic forecast, 0.25° grid.
@@ -52,6 +52,6 @@ source registry metadata as the canonical text. The required elements are:
 - Source: https://data.ecmwf.int/forecasts/
 - Licensed under CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
 - State that GAIA decoded GRIB2, sampled nearest grid points, converted units,
-  and differenced cumulative precipitation/solar fields into intervals.
+  derived 2-m relative humidity from temperature/dewpoint, and differenced cumulative precipitation/solar fields into intervals.
 - Disclaimer: ECMWF does not accept liability for errors, omissions,
   availability, loss or damage arising from use of the data.
