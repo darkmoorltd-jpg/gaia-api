@@ -40,8 +40,12 @@ create index if not exists gaia_conversation_messages_order_idx
 alter table public.gaia_conversations enable row level security;
 alter table public.gaia_conversation_messages enable row level security;
 
+revoke all on public.gaia_conversations from public, anon;
+revoke all on public.gaia_conversation_messages from public, anon;
 grant select on public.gaia_conversations to authenticated;
 grant select on public.gaia_conversation_messages to authenticated;
+grant all on public.gaia_conversations to service_role;
+grant all on public.gaia_conversation_messages to service_role;
 grant all on public.gaia_conversations, public.gaia_conversation_messages to service_role;
 
 drop policy if exists gaia_conversations_select_own on public.gaia_conversations;
