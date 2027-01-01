@@ -16,10 +16,8 @@ class ClimateHistoryTests(unittest.TestCase):
 
 class ClimateAnomalyCalculationTests(unittest.TestCase):
  def test_calendar_month_baseline_detects_high_outlier(self):
-  base=[{"variable_code":"T2M","observed_at":f"2020-{(i%12)+1:02d}-10T00:00:00+00:00","value":20} for i in range(30)]
-  # Use a common calendar month so the minimum sample gate is exercised.
-  base=[{"variable_code":"T2M","observed_at":f"2020-{(i%5)+1:02d}-10T00:00:00+00:00","value":20} for i in range(30)]
-  base=[{"variable_code":"T2M","observed_at":f"2020-{1:02d}-{(i%28)+1:02d}T00:00:00+00:00","value":20+(i%2)*0.1} for i in range(30)]
+  # Thirty daily samples in January, with small natural variation.
+  base=[{"variable_code":"T2M","observed_at":f"2020-01-{(i%28)+1:02d}T00:00:00+00:00","value":20+(i%2)*0.1} for i in range(30)]
   target=[{"variable_code":"T2M","observed_at":"2025-01-15T00:00:00+00:00","value":30}]
   result=_calculate_anomalies(base,target)
   self.assertEqual(len(result),1)
