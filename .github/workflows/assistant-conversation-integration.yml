@@ -25,5 +25,10 @@ jobs:
         run: python -m pip install requests
       - name: Validate integration test syntax
         run: python -m py_compile tests/test_assistant_conversations_live.py
+      - name: Require disposable test credentials
+        run: |
+          test -n "$GAIA_TEST_API_URL" || { echo "GAIA_TEST_API_URL repository variable is required"; exit 1; }
+          test -n "$GAIA_TEST_USER_A_TOKEN" || { echo "GAIA_TEST_USER_A_TOKEN secret is required"; exit 1; }
+          test -n "$GAIA_TEST_USER_B_TOKEN" || { echo "GAIA_TEST_USER_B_TOKEN secret is required"; exit 1; }
       - name: Run authenticated two-user integration tests
         run: python -m unittest tests.test_assistant_conversations_live -v
