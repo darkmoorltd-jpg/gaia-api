@@ -7,7 +7,7 @@ schema and worker are deployed; no in-memory pseudo-queue is presented as durabl
 from __future__ import annotations
 
 import os
-from typing import Any, Optional
+from typing import Any, Optional, Literal
 from uuid import UUID
 
 import httpx
@@ -20,6 +20,7 @@ from app.services.earth_geometry import GeometryValidationError, validate_polygo
 router = APIRouter(prefix="/api/v1/earth-intelligence", tags=["GAIA Earth Intelligence"])
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
 SUPABASE_API_KEY = os.environ.get("SUPABASE_ANON_KEY", "") or os.environ.get("SUPABASE_SERVICE_KEY", "")
+SUPABASE_SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
 
 ENGINES = [
     {"id": "satellite", "name": "Satellite Intelligence", "status": "existing_pipeline"},
@@ -130,3 +131,149 @@ async def validate_farm_geometry(
         "quality_status": "valid_geometry_only",
         "warning": "Geometry validation does not establish Ministry approval, land tenure, EUDR compliance or satellite-data availability.",
     }
+
+
+class EarthJobRequest(BaseModel):
+    farm_id: UUID
+    plot_id: Optional[UUID] = None
+    engine: Literal["satellite", "forest", "eudr", "land_use", "climate", "agriculture"]
+    parameters: dict[str, Any] = Field(default_factory=dict)
+
+
+async def _service_request(method: str, path: str, *, params: Optional[dict] = None,
+                           payload: Optional[dict] = None, prefer: Optional[str] = None):
+    if not SUPABASE_URL or not SUPABASE_SERVICE_KEY:
+        raise HTTPException(503, "Earth Intelligence persistence is not configured")
+    headers = {
+        "apikey": SUPABASE_SERVICE_KEY,
+        "Authorization": f"Bearer {SUPABASE_SERVICE_KEY}",
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+    if prefer:
+        headers["Prefer"] = prefer
+    try:
+        async with httpx.AsyncClient(timeout=12) as client:
+            response = await client.request(
+                method, f"{SUPABASE_URL}/rest/v1/{path}",
+                headers=headers, params=params, json=payload,
+            )
+        if response.status_code >= 400:
+            raise HTTPException(503, "Earth Intelligence persistence operation failed")
+        if not response.content:
+            return []
+        return response.json()
+    except HTTPException:
+        raise
+    except httpx.TimeoutException:
+        raise HTTPException(504, "Earth Intelligence persistence timed out")
+    except Exception:
+        raise HTTPException(503, "Earth Intelligence persistence unavailable")
+
+
+@router.post("/jobs", status_code=202)
+async def create_earth_intelligence_job(
+    payload: EarthJobRequest,
+    idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=8, max_length=160),
+    authorization: Optional[str] = Header(default=None),
+):
+    _user(authorization)
+    token = authorization.split(" ", 1)[1].strip()
+    claims = _user(authorization)
+    owner_id = claims["sub"]
+    farm_id = str(payload.farm_id)
+    farms = await _read_as_user(
+        "farms", token,
+        {"select": "id", "id": f"eq.{farm_id}", "limit": "1"},
+    )
+    if not farms:
+        raise HTTPException(404, "Farm not found or access denied")
+
+    plot_id = str(payload.plot_id) if payload.plot_id else None
+    if plot_id:
+        plots = await _read_as_user(
+            "farm_plots", token,
+            {"select": "id", "id": f"eq.{plot_id}", "farm_id": f"eq.{farm_id}", "limit": "1"},
+        )
+        if not plots:
+            raise HTTPException(404, "Plot not found or access denied")
+
+    job = {
+        "owner_id": owner_id,
+        "farm_id": farm_id,
+        "plot_id": plot_id,
+        "engine": payload.engine,
+        "request_payload": payload.parameters,
+        "idempotency_key": idempotency_key,
+    }
+    rows = await _service_request(
+        "POST", "earth_intelligence_jobs",
+        params={"on_conflict": "owner_id,idempotency_key"},
+        payload=job,
+        prefer="resolution=ignore-duplicates,return=representation",
+    )
+    if not rows:
+        rows = await _service_request(
+            "GET", "earth_intelligence_jobs",
+            params={
+                "select": "id,owner_id,farm_id,plot_id,engine,status,attempts,max_attempts,created_at,updated_at",
+                "owner_id": f"eq.{owner_id}",
+                "idempotency_key": f"eq.{idempotency_key}",
+                "limit": "1",
+            },
+        )
+    if not rows:
+        raise HTTPException(503, "Earth Intelligence job could not be created or recovered")
+    safe = {k: rows[0].get(k) for k in (
+        "id", "farm_id", "plot_id", "engine", "status", "attempts",
+        "max_attempts", "created_at", "updated_at"
+    )}
+    return {"ok": True, "job": safe, "idempotent_replay": rows[0].get("created_at") != rows[0].get("updated_at")}
+
+
+@router.get("/jobs")
+async def list_earth_intelligence_jobs(
+    limit: int = 20,
+    authorization: Optional[str] = Header(default=None),
+):
+    claims = _user(authorization)
+    rows = await _service_request(
+        "GET", "earth_intelligence_jobs",
+        params={
+            "select": "id,farm_id,plot_id,engine,status,attempts,max_attempts,error_code,created_at,updated_at,started_at,completed_at",
+            "owner_id": f"eq.{claims['sub']}",
+            "order": "created_at.desc",
+            "limit": str(max(1, min(limit, 100))),
+        },
+    )
+    return {"jobs": rows}
+
+
+@router.get("/jobs/{job_id}")
+async def get_earth_intelligence_job(
+    job_id: UUID,
+    authorization: Optional[str] = Header(default=None),
+):
+    claims = _user(authorization)
+    owner_id = claims["sub"]
+    rows = await _service_request(
+        "GET", "earth_intelligence_jobs",
+        params={
+            "select": "id,farm_id,plot_id,engine,status,attempts,max_attempts,error_code,error_message,created_at,updated_at,started_at,completed_at",
+            "id": f"eq.{job_id}", "owner_id": f"eq.{owner_id}", "limit": "1",
+        },
+    )
+    if not rows:
+        raise HTTPException(404, "Earth Intelligence job not found")
+    job = rows[0]
+    results = await _service_request(
+        "GET", "earth_intelligence_results",
+        params={"select": "engine,schema_version,result_payload,confidence,quality_status,created_at",
+                "job_id": f"eq.{job_id}", "limit": "1"},
+    )
+    evidence = await _service_request(
+        "GET", "earth_intelligence_evidence",
+        params={"select": "evidence_type,source_name,source_record_id,acquisition_at,processed_at,spatial_resolution_m,valid_pixel_percentage,source_version,content_sha256,metadata",
+                "job_id": f"eq.{job_id}", "order": "created_at.asc", "limit": "500"},
+    )
+    return {"job": job, "result": results[0] if results else None, "evidence": evidence}
