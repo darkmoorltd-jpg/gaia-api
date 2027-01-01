@@ -1,6 +1,6 @@
 """Authenticated CLIMATE-2 historical and anomaly API backed by production RPC."""
 from __future__ import annotations
-import os, logging, statistics
+import os, logging, statistics, math
 from collections import defaultdict
 from datetime import date, datetime, timezone
 from typing import Optional
@@ -63,7 +63,7 @@ def _calculate_anomalies(base_rows,target_rows):
  for row in base_rows:
   try:
    value=float(row["value"])
-   if not statistics.isfinite(value): continue
+   if not math.isfinite(value): continue
    month=datetime.fromisoformat(row["observed_at"].replace("Z","+00:00")).month
    groups[(row["variable_code"],month)].append(value)
   except (ValueError,TypeError,KeyError): continue
