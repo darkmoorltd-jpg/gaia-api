@@ -217,7 +217,10 @@ async def _generate_and_gate(req: AssistantChatRequest, user: Dict[str, Any]) ->
     user_message = {
         "conversation_id": cid, "user_id": user["id"], "role": "user",
         "content": req.message.strip(), "status": "completed",
-        "client_message_id": client_message_id, "metadata": {},
+        "client_message_id": client_message_id,
+        "metadata": {"attachments": [
+            {"id": row["id"], "file_name": row["file_name"]} for row in (rows or [])
+        ]},
     }
     saved_user = await _db("POST", "gaia_conversation_messages", payload=user_message, prefer="return=representation")
     if not saved_user:
