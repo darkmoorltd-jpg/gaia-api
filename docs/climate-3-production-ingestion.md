@@ -1,0 +1,41 @@
+# CLIMATE-3 production forecast ingestion
+
+## Runtime
+Run `python scripts/ingest_ecmwf_forecasts.py` as a private Render Cron Job.
+Required environment variables:
+- `SUPABASE_URL`
+- `SUPABASE_SERVICE_KEY`
+
+The worker does not expose a public ingestion endpoint and does not require a
+second shared HTTP credential. Keep the service-role key only in Render's
+encrypted environment configuration.
+
+## Schedule
+Run at 02:30 and 14:30 UTC daily. ECMWF publishes the 00 and 12 UTC IFS
+operational forecast products after the cycle dissemination schedule; this
+buffer avoids repeatedly polling an incomplete cycle.
+
+Cron expression: `30 2,14 * * *` (UTC).
+
+## Processing contract
+- IFS operational deterministic forecast, 0.25° grid.
+- Forecast leads: 24-hour intervals from 24 to 240 hours.
+- GRIB2 parameters: 2t, tp, 2r, 10u, 10v, ssrd.
+- GAIA variables: T2M (°C), TP (mm per interval), RH2M (%), WS10M (m/s),
+  SSRD (kWh/m² per interval).
+- Total precipitation and solar radiation are cumulative from the forecast
+  cycle; the worker differences successive cumulative fields to store interval
+  amounts. Temperature, humidity and wind are instantaneous valid-time values.
+- Each record preserves issue time, valid interval, lead time, model, grid
+  resolution, nearest gridpoint and sampling distance.
+- Forecasts are explicitly marked as model predictions and remain
+  `unreviewed` until downstream quality checks.
+- The worker fails if there are no registered production climate locations,
+  if the download is empty, or if no records are persisted.
+
+## Operational safeguards
+- One GRIB2 bundle is downloaded per run and reused for all registered points.
+- Maximum 500 climate locations and 750 MB downloaded bundle.
+- The worker does not create locations. Register approved locations through
+  the climate location registration workflow before enabling the Cron Job.
+- No staging project is used.
