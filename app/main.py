@@ -349,7 +349,7 @@ def apply_l3_priors(predictions: list, crop_hint: Optional[str], multipliers: di
 # ============================================================
 # HEALTH
 # ============================================================
-@app.get("/health")
+@app.api_route("/health", methods=["GET", "HEAD"])
 async def health():
     supabase_url = os.environ.get("SUPABASE_URL", "").rstrip("/")
     project_ref = supabase_url.split("://")[-1].split(".", 1)[0] if supabase_url else None
