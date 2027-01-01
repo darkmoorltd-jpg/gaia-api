@@ -1,0 +1,27 @@
+name: Earth Intelligence worker tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["main"]
+    paths:
+      - "app/workers/earth_intelligence_worker.py"
+      - "app/routers/earth_intelligence.py"
+      - "tests/test_earth_intelligence_worker.py"
+      - ".github/workflows/earth-intelligence-worker-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install pinned worker test dependency
+        run: python -m pip install httpx==0.27.2
+      - name: Run Earth Intelligence worker tests
+        run: python -m unittest tests.test_earth_intelligence_worker -v
