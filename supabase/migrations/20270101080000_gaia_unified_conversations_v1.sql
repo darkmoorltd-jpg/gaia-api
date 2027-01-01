@@ -42,6 +42,7 @@ alter table public.gaia_conversation_messages enable row level security;
 
 grant select on public.gaia_conversations to authenticated;
 grant select on public.gaia_conversation_messages to authenticated;
+grant all on public.gaia_conversations, public.gaia_conversation_messages to service_role;
 
 drop policy if exists gaia_conversations_select_own on public.gaia_conversations;
 create policy gaia_conversations_select_own on public.gaia_conversations
