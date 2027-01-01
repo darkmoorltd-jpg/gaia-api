@@ -277,6 +277,17 @@ async def _generate_and_gate(req: AssistantChatRequest, user: Dict[str, Any]) ->
     return {"answer": draft, "message": assistant[0], "gate": gate}
 
 
+@router.post("/chat")
+async def assistant_chat(req: AssistantChatRequest, authorization: str = Header(None)):
+    user = _user(authorization)
+    result = await _generate_and_gate(req, user)
+    return {
+        "answer": result["answer"],
+        "message": result["message"],
+        "gate": result["gate"],
+    }
+
+
 @router.post("/chat/stream")
 async def stream_chat(req: AssistantChatRequest, authorization: str = Header(None)):
     user = _user(authorization)
