@@ -14,12 +14,12 @@ class ECMWFForecastNormalizationTests(unittest.TestCase):
         self.assertEqual(_utc_from_grib(20270101, 1200), datetime(2027, 1, 1, 12, tzinfo=timezone.utc))
 
     def test_normalizes_temperature_and_humidity(self):
-        raw = {24: {"2t": {"value": 300.0}, "2r": {"value": 72.0}}}
+        raw = {24: {"2t": {"value": 300.0}, "2d": {"value": 294.0}}}
         rows = _normalize_location(raw, self.location, self.issued)
         by_code = {row["variable_code"]: row for row in rows}
         self.assertAlmostEqual(by_code["T2M"]["value"], 26.85)
         self.assertEqual(by_code["T2M"]["unit"], "°C")
-        self.assertEqual(by_code["RH2M"]["value"], 72.0)
+        self.assertGreater(by_code["RH2M"]["value"], 65.0)\n        self.assertLess(by_code["RH2M"]["value"], 75.0)
 
     def test_derives_wind_speed_from_u_and_v_components(self):
         raw = {24: {"10u": {"value": 3.0}, "10v": {"value": 4.0}}}
