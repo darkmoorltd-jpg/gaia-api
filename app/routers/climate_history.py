@@ -58,22 +58,43 @@ def _enrich(rows):
 async def climate_history(climate_id:str,start_date:date=Query(...),end_date:date=Query(...),variables:Optional[str]=Query(None),authorization:Optional[str]=Header(None)):
  _auth(authorization); _period(start_date,end_date); codes=_vars(variables); data=await _history(climate_id,start_date,end_date,codes); rows=_enrich(data["observations"])
  return {"ok":True,"climate_id":climate_id,"location":data["location"],"period":{"start":start_date.isoformat(),"end":end_date.isoformat()},"variables":codes,"count":len(rows),"observations":rows,"evidence_note":"NASA POWER values are gridded source-derived estimates, not farm weather-station measurements."}
+def _calculate_anomalies(base_rows,target_rows):
+ groups=defaultdict(list)
+ for row in base_rows:
+  try:
+   value=float(row["value"])
+   if not statistics.isfinite(value): continue
+   month=datetime.fromisoformat(row["observed_at"].replace("Z","+00:00")).month
+   groups[(row["variable_code"],month)].append(value)
+  except (ValueError,TypeError,KeyError): continue
+ results=[]
+ for row in target_rows:
+  code=row.get("variable_code")
+  if code not in VARIABLES: continue
+  try:
+   value=float(row["value"])
+   if not statistics.isfinite(value): continue
+   month=datetime.fromisoformat(row["observed_at"].replace("Z","+00:00")).month
+  except (ValueError,TypeError,KeyError): continue
+  vals=groups[(code,month)]
+  if len(vals)<30:
+   results.append({**row,"variable":VARIABLES[code],"anomaly_status":"insufficient_baseline","baseline_sample_count":len(vals)})
+   continue
+  mean=statistics.fmean(vals); sd=statistics.pstdev(vals); z=(value-mean)/sd if sd else None
+  status="no_variability" if z is None else "unusually_high" if z>=2 else "unusually_low" if z<=-2 else "within_baseline_range"
+  results.append({**row,"variable":VARIABLES[code],"baseline_month_mean":mean,"baseline_month_stddev":sd,"baseline_sample_count":len(vals),"anomaly_z_score":round(z,3) if z is not None else None,"anomaly_status":status})
+ return results
 @router.get("/api/v1/climate/{climate_id}/anomalies")
 async def climate_anomalies(climate_id:str,start_date:date=Query(...),end_date:date=Query(...),baseline_start:date=Query(...),baseline_end:date=Query(...),variables:Optional[str]=Query(None),authorization:Optional[str]=Header(None)):
  _auth(authorization); _period(start_date,end_date); _period(baseline_start,baseline_end)
  if baseline_start>start_date or baseline_end>=start_date: raise HTTPException(422,"Baseline must end before assessment period starts")
  if (baseline_end-baseline_start).days<364: raise HTTPException(422,"Baseline must cover at least 365 calendar days")
- codes=_vars(variables); base=await _history(climate_id,baseline_start,baseline_end,codes); target=await _history(climate_id,start_date,end_date,codes); groups=defaultdict(list)
- for row in base["observations"]:
-  try: groups[(row["variable_code"],datetime.fromisoformat(row["observed_at"].replace("Z","+00:00")).month)].append(float(row["value"]))
-  except (ValueError,TypeError,KeyError): continue
- results=[]
- for row in target["observations"]:
-  code=row.get("variable_code")
-  if code not in VARIABLES: continue
-  month=datetime.fromisoformat(row["observed_at"].replace("Z","+00:00")).month; vals=groups[(code,month)]
-  if len(vals)<30: results.append({**row,"anomaly_status":"insufficient_baseline","baseline_sample_count":len(vals)}); continue
-  mean=statistics.fmean(vals); sd=statistics.pstdev(vals); z=(float(row["value"])-mean)/sd if sd else None
-  status="no_variability" if z is None else "unusually_high" if z>=2 else "unusually_low" if z<=-2 else "within_baseline_range"
-  results.append({**row,"variable":VARIABLES[code],"baseline_month_mean":mean,"baseline_month_stddev":sd,"baseline_sample_count":len(vals),"anomaly_z_score":round(z,3) if z is not None else None,"anomaly_status":status})
- return {"ok":True,"climate_id":climate_id,"location":target["location"],"assessment_period":{"start":start_date.isoformat(),"end":end_date.isoformat()},"baseline_period":{"start":baseline_start.isoformat(),"end":baseline_end.isoformat()},"method":"Calendar-month baseline z-score; population standard deviation; ±2 threshold; minimum 30 samples per variable/month.","count":len(results),"anomalies":results,"caveat":"Statistical anomaly screening only; not a drought, flood or agricultural impact declaration."}
+ codes=_vars(variables); results=[]; location=None
+ # The production RPC caps each response at 5,000 rows. Query each variable
+ # independently so a multi-variable five-year baseline cannot overflow it.
+ for code in codes:
+  base=await _history(climate_id,baseline_start,baseline_end,[code])
+  target=await _history(climate_id,start_date,end_date,[code])
+  if location is None: location=target["location"]
+  results.extend(_calculate_anomalies(base["observations"],target["observations"]))
+ return {"ok":True,"climate_id":climate_id,"location":location,"assessment_period":{"start":start_date.isoformat(),"end":end_date.isoformat()},"baseline_period":{"start":baseline_start.isoformat(),"end":baseline_end.isoformat()},"variables":codes,"method":"Calendar-month baseline z-score; population standard deviation; ±2 threshold; minimum 30 daily samples per variable/month. Each variable is queried independently to respect the database RPC response cap.","count":len(results),"anomalies":results,"caveat":"Statistical anomaly screening only; not a drought, flood or agricultural impact declaration."}
