@@ -179,6 +179,11 @@ async def create_earth_intelligence_job(
     claims = _user(authorization)
     token = authorization.split(" ", 1)[1].strip()
     owner_id = claims["sub"]
+    if payload.engine != "satellite":
+        raise HTTPException(
+            501,
+            f"The {payload.engine} engine is not yet executable. No job was queued.",
+        )
     farm_id = str(payload.farm_id)
     farms = await _read_as_user(
         "farms", token,
