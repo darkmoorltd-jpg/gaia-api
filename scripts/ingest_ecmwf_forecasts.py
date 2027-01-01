@@ -62,7 +62,7 @@ def _normalize_location(raw: dict[int, dict[str, dict[str, Any]]],
                 "valid_to": valid_at.isoformat(),
                 "lead_hours": step,
                 "forecast_method": "ECMWF IFS deterministic forecast",
-                "metadata": {**meta_base, "grib_parameter": "2t"},
+                "metadata": {**meta_base, "grib_parameter": "2t",\n                            "grib_step_range": fields.get("2t", {}).get("step_range")},
             })
 
         dewpoint_kelvin = _finite(fields.get("2d", {}).get("value"))
@@ -84,7 +84,7 @@ def _normalize_location(raw: dict[int, dict[str, dict[str, Any]]],
                 "forecast_method": "ECMWF IFS deterministic forecast",
                 "metadata": {
                     **meta_base, "components": ["2t", "2d"],
-                    "derivation": "Magnus-Tetens saturation-vapour-pressure ratio",
+                    "derivation": "Magnus-Tetens saturation-vapour-pressure ratio",\n                    "grib_step_ranges": {\n                        "2t": fields.get("2t", {}).get("step_range"),\n                        "2d": fields.get("2d", {}).get("step_range"),\n                    },
                 },
             })
 
@@ -98,7 +98,7 @@ def _normalize_location(raw: dict[int, dict[str, dict[str, Any]]],
                 "valid_from": valid_at.isoformat(), "valid_to": valid_at.isoformat(),
                 "lead_hours": step,
                 "forecast_method": "ECMWF IFS deterministic forecast",
-                "metadata": {**meta_base, "components": ["10u", "10v"]},
+                "metadata": {**meta_base, "components": ["10u", "10v"],\n                            "grib_step_ranges": {\n                                "10u": fields.get("10u", {}).get("step_range"),\n                                "10v": fields.get("10v", {}).get("step_range"),\n                            }},
             })
 
         for grib_code, gaia_code, unit, multiplier, divisor in (
@@ -128,7 +128,7 @@ def _normalize_location(raw: dict[int, dict[str, dict[str, Any]]],
                 "metadata": {
                     **meta_base, "grib_parameter": grib_code,
                     "accumulation_semantics": "difference_of_forecast_cycle_cumulative",
-                    "cumulative_step_hours": step,
+                    "cumulative_step_hours": step,\n                    "grib_step_range": fields.get(grib_code, {}).get("step_range"),
                 },
             })
     return output
