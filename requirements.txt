@@ -42,7 +42,3 @@ phonenumbers==9.0.46
 
 rasterio==1.4.3
 pystac==1.14.1
-
-# ECMWF IFS Open Data GRIB2 retrieval and decoding
-ecmwf-opendata>=0.3.15,<1.0.0
-eccodes>=2.42.0,<3.0.0
