@@ -1,7 +1,7 @@
 """GAIA Earth Intelligence API: authenticated farm context, job submission and evidence retrieval.
 
-Jobs are durably stored in Supabase. The Render worker currently processes the
-Satellite Intelligence reference adapter; other engines remain explicitly gated.
+Jobs are durably stored in Supabase. The worker has Satellite and Forest adapters;
+worker execution remains unavailable until the separately approved worker is deployed.
 """
 from __future__ import annotations
 
@@ -179,7 +179,7 @@ async def create_earth_intelligence_job(
     claims = _user(authorization)
     token = authorization.split(" ", 1)[1].strip()
     owner_id = claims["sub"]
-    if payload.engine != "satellite":
+    if payload.engine not in ("satellite", "forest"):
         raise HTTPException(
             501,
             f"The {payload.engine} engine is not yet executable. No job was queued.",
