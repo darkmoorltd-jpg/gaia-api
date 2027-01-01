@@ -162,6 +162,8 @@ def _system_prompt(language: str) -> str:
 async def _generate_and_gate(req: AssistantChatRequest, user: Dict[str, Any]) -> Dict[str, Any]:
     if not GROQ_KEY:
         raise HTTPException(503, "AI model provider is not configured")
+    if not req.message.strip():
+        raise HTTPException(400, "message must not be empty")
     cid = _uuid(req.conversation_id)
     conversation = await _owned_conversation(cid, user["id"])
     history = await _db("GET", "gaia_conversation_messages", {
