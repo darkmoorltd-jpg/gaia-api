@@ -27,7 +27,7 @@ def test_utf8_text_is_extracted():
 
 def test_non_utf8_text_is_rejected():
     with pytest.raises(HTTPException) as error:
-        attachments._extract("notes.txt", "text/plain", b"\xff\xfe")
+        attachments._extract("notes.txt", "text/plain", b"\\xff\\xfe")
     assert error.value.status_code == 415
 
 
@@ -52,7 +52,7 @@ def test_docx_text_and_table_content_are_extracted():
 
 def test_malformed_docx_archive_is_rejected():
     with pytest.raises(HTTPException) as error:
-        attachments._extract("broken.docx", attachments.ALLOWED[".docx"], b"PK\x03\x04")
+        attachments._extract("broken.docx", attachments.ALLOWED[".docx"], b"PK\\x03\\x04")
     assert error.value.status_code == 415
 
 
@@ -157,3 +157,78 @@ def test_mime_mismatch_is_rejected_before_storage(monkeypatch):
         ))
     assert error.value.status_code == 415
     assert stored == []
+
+
+def test_owner_deletion_removes_storage_before_metadata(monkeypatch):
+    uid, cid, aid = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
+    events = []
+
+    async def owned(conversation_id, user_id):
+        assert (conversation_id, user_id) == (cid, uid)
+        return {"id": cid, "user_id": uid}
+
+    async def db(method, table, params=None, payload=None, prefer=None):
+        events.append(("db", method, table))
+        if method == "GET":
+            return [{"id": aid, "storage_path": f"{uid}/{cid}/{aid}/note.txt"}]
+        if method == "DELETE":
+            return None
+        raise AssertionError((method, table))
+
+    class Response:
+        status_code = 200
+
+    class Client:
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *args):
+            return False
+        async def request(self, method, url, **kwargs):
+            events.append(("storage", method, kwargs["json"]["prefixes"]))
+            return Response()
+
+    monkeypatch.setattr(attachments, "_user", lambda auth: {"id": uid, "token": "test"})
+    monkeypatch.setattr(attachments, "_owned_conversation", owned)
+    monkeypatch.setattr(attachments, "_db", db)
+    monkeypatch.setattr(attachments.httpx, "AsyncClient", lambda **kwargs: Client())
+
+    result = asyncio.run(attachments.delete_attachment(cid, aid, "Bearer test"))
+    assert result == {"ok": True}
+    assert events[1][0] == "storage"
+    assert events[2] == ("db", "DELETE", "gaia_assistant_attachments")
+
+
+def test_storage_deletion_failure_preserves_attachment_metadata(monkeypatch):
+    uid, cid, aid = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
+    deleted_metadata = []
+
+    async def owned(*args):
+        return {"id": cid, "user_id": uid}
+
+    async def db(method, table, params=None, payload=None, prefer=None):
+        if method == "GET":
+            return [{"id": aid, "storage_path": f"{uid}/{cid}/{aid}/note.txt"}]
+        if method == "DELETE":
+            deleted_metadata.append(True)
+        return None
+
+    class Response:
+        status_code = 500
+
+    class Client:
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *args):
+            return False
+        async def request(self, *args, **kwargs):
+            return Response()
+
+    monkeypatch.setattr(attachments, "_user", lambda auth: {"id": uid, "token": "test"})
+    monkeypatch.setattr(attachments, "_owned_conversation", owned)
+    monkeypatch.setattr(attachments, "_db", db)
+    monkeypatch.setattr(attachments.httpx, "AsyncClient", lambda **kwargs: Client())
+
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(attachments.delete_attachment(cid, aid, "Bearer test"))
+    assert error.value.status_code == 503
+    assert deleted_metadata == []
