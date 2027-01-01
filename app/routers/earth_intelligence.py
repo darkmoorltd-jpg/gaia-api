@@ -23,7 +23,7 @@ SUPABASE_SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
 
 ENGINES = [
     {"id": "satellite", "name": "Satellite Intelligence", "status": "existing_pipeline"},
-    {"id": "forest", "name": "Forest Intelligence", "status": "partial"},
+    {"id": "forest", "name": "Forest Intelligence", "status": "worker_adapter_implemented_not_deployed"},
     {"id": "eudr", "name": "EUDR Evidence", "status": "partial"},
     {"id": "land_use", "name": "Land-Use Intelligence", "status": "planned"},
     {"id": "climate", "name": "Climate Intelligence", "status": "partial"},
