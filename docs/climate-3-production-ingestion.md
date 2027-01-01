@@ -11,11 +11,14 @@ second shared HTTP credential. Keep the service-role key only in Render's
 encrypted environment configuration.
 
 ## Schedule
-Run at 10:00 and 22:00 UTC daily. ECMWF documents that forecast data can take
-7–9 hours after forecast initialization to become available; this schedule
-avoids polling incomplete cycles.
+Run at 02:30 and 14:30 UTC daily for the 00 and 12 UTC IFS cycles. This gives
+a buffer after the real-time dissemination schedule while using the earlier
+0.25° product rather than waiting for the later 0.1° release.
 
-Cron expression: `0 10,22 * * *` (UTC).\n\nRender Cron Job configuration: Dockerfile path `Dockerfile.climate-worker`; no\npublic HTTP port; set only the two required Supabase environment variables.
+Cron expression: `30 2,14 * * *` (UTC).
+
+Render Cron Job configuration: Dockerfile path `Dockerfile.climate-worker`; no
+public HTTP port; set only the two required Supabase environment variables.
 
 ## Processing contract
 - IFS operational deterministic forecast, 0.25° grid.
