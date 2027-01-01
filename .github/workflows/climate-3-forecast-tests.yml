@@ -18,6 +18,8 @@ on:
   pull_request:
     paths:
       - "app/routers/climate_forecasts.py"
+      - "app/main.py"
+      - "tests/test_health_head_contract.py"
       - "tests/test_climate_forecasts.py"
       - "scripts/ingest_ecmwf_forecasts.py"
       - "tests/test_ecmwf_forecast_worker.py"
