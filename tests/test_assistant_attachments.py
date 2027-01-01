@@ -21,7 +21,7 @@ def test_images_are_stored_but_not_misrepresented_as_analysed():
     assert status == "unsupported"
 
 
-def test_empty_or_scanned_pdf_without_text_is_not_marked_ready():
-    text, status = _extract("scan.pdf", "application/pdf", b"%PDF-1.4")
-    assert text == ""
-    assert status == "unsupported"
+def test_malformed_pdf_is_rejected():
+    with pytest.raises(HTTPException) as error:
+        _extract("broken.pdf", "application/pdf", b"%PDF-1.4")
+    assert error.value.status_code == 415
