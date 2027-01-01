@@ -120,8 +120,11 @@ class EarthWorkerTests(unittest.TestCase):
                 "source_note": "disturbance only",
             }
 
+        ndvi_call_count = {"value": 0}
+
         async def ndvi(_client, _geometry, start, end):
-            is_recent = start.date() > worker.datetime(2026, 12, 1, tzinfo=worker.timezone.utc).date()
+            ndvi_call_count["value"] += 1
+            is_recent = ndvi_call_count["value"] == 1
             return {
                 "mean_ndvi": 0.61 if is_recent else 0.72,
                 "valid_pixel_percentage": 82.0,
