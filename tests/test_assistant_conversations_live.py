@@ -11,6 +11,7 @@ accounts containing user data; use dedicated disposable test identities.
 """
 import os
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 import uuid
 
 import requests
@@ -96,6 +97,45 @@ class AssistantConversationLiveTests(unittest.TestCase):
         self.assertEqual(self.b.get(
             f"{API_URL}/assistant/conversations/{cid}/messages", timeout=30
         ).status_code, 404)
+
+
+    def test_concurrent_duplicate_submission_is_atomic(self):
+        created = self.a.post(
+            f"{API_URL}/assistant/conversations",
+            json={"title": "REBUILD-03.1 concurrent idempotency test"},
+            timeout=30,
+        )
+        self.assertEqual(created.status_code, 200, created.text)
+        self.conversation_id = created.json()["conversation"]["id"]
+        client_message_id = str(uuid.uuid4())
+        body = {
+            "conversation_id": self.conversation_id,
+            "message": "Give a one-sentence greeting.",
+            "language": "en",
+            "client_message_id": client_message_id,
+        }
+
+        def submit():
+            session = requests.Session()
+            session.headers.update({"Authorization": f"Bearer {TOKEN_A}"})
+            return session.post(f"{API_URL}/assistant/chat", json=body, timeout=150)
+
+        # The DB unique constraint, not only an application pre-check, must
+        # serialize simultaneous retries using the same idempotency key.
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            responses = list(pool.map(lambda _: submit(), range(2)))
+
+        self.assertEqual(sorted(response.status_code for response in responses), [200, 409])
+        history = self.a.get(
+            f"{API_URL}/assistant/conversations/{self.conversation_id}/messages",
+            timeout=30,
+        )
+        self.assertEqual(history.status_code, 200, history.text)
+        user_records = [
+            row for row in history.json()["messages"]
+            if row.get("role") == "user" and row.get("client_message_id") == client_message_id
+        ]
+        self.assertEqual(len(user_records), 1)
 
 
 if __name__ == "__main__":
