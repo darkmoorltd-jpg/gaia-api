@@ -20,12 +20,12 @@ Cron expression: `30 2,14 * * *` (UTC).
 ## Processing contract
 - IFS operational deterministic forecast, 0.25° grid.
 - Forecast leads: 24-hour intervals from 24 to 240 hours.
-- GRIB2 parameters: 2t, tp, 2r, 10u, 10v, ssrd.
-- GAIA variables: T2M (°C), TP (mm per interval), RH2M (%), WS10M (m/s),
+- GRIB2 parameters: 2t, 2d, tp, 10u, 10v, ssrd.
+- GAIA variables: T2M (°C), TP (mm per interval), RH2M (%) derived from 2t/2d, WS10M (m/s),
   SSRD (kWh/m² per interval).
 - Total precipitation and solar radiation are cumulative from the forecast
   cycle; the worker differences successive cumulative fields to store interval
-  amounts. Temperature, humidity and wind are instantaneous valid-time values.
+  amounts. Temperature, derived humidity and wind are instantaneous valid-time values. Relative humidity is derived from 2-m temperature and dewpoint using the Magnus-Tetens saturation-vapour-pressure ratio; it is not a directly retrieved ECMWF 2-m RH field.
 - Each record preserves issue time, valid interval, lead time, model, grid
   resolution, nearest gridpoint and sampling distance.
 - Forecasts are explicitly marked as model predictions and remain
