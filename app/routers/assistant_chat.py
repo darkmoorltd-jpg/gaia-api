@@ -196,6 +196,15 @@ async def _generate_and_gate(req: AssistantChatRequest, user: Dict[str, Any]) ->
     if not saved_user:
         raise HTTPException(503, "Your message could not be saved")
 
+    # Update recency and first-turn title immediately so a failed model call
+    # does not make a conversation disappear from the user's recent history.
+    conversation_title = conversation.get("title") or "New chat"
+    if conversation_title == "New chat":
+        conversation_title = req.message.strip().replace("\\n", " ")[:72] or "New chat"
+    await _db("PATCH", "gaia_conversations", {
+        "id": "eq." + cid, "user_id": "eq." + user["id"],
+    }, {"title": conversation_title, "updated_at": datetime.now(timezone.utc).isoformat()}, "return=minimal")
+
     messages = [{"role": "system", "content": _system_prompt(req.language or "auto")}]
     for turn in history[-20:]:
         if turn.get("role") in ("user", "assistant"):
