@@ -200,13 +200,14 @@ def _download_and_sample(locations: list[dict[str, Any]]) -> tuple[datetime, dic
             enriched_location["_grid_lon"] = first.get("grid_lon")
             enriched_location["_grid_distance_km"] = first.get("distance_km")
             rows = _normalize_location(raw, enriched_location, issued_at)
-            # Keep each variable's exact nearest grid point and distance in its metadata.
+            # Bind spatial provenance to the exact forecast lead and parameter.
             for row in rows:
+                step_fields = raw.get(int(row["lead_hours"]), {})
                 code = row["metadata"].get("grib_parameter")
                 if code:
-                    field = next((f.get(code) for f in raw.values() if code in f), None)
+                    field = step_fields.get(code)
                 elif row["variable_code"] == "WS10M":
-                    field = next((f.get("10u") for f in raw.values() if "10u" in f), None)
+                    field = step_fields.get("10u")
                 else:
                     field = None
                 if field:
