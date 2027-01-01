@@ -199,7 +199,7 @@ async def _generate_and_gate(req: AssistantChatRequest, user: Dict[str, Any]) ->
 
     title = conversation.get("title") or "New chat"
     if title == "New chat":
-        title = req.message.strip().replace("\\n", " ")[:72] or "New chat"
+        title = req.message.strip().replace("\n", " ")[:72] or "New chat"
     await _db("PATCH", "gaia_conversations", {
         "id": "eq." + cid, "user_id": "eq." + user["id"],
     }, {"title": title, "updated_at": datetime.now(timezone.utc).isoformat()}, "return=minimal")
@@ -305,14 +305,14 @@ async def stream_chat(req: AssistantChatRequest, authorization: str = Header(Non
             answer = result["answer"]
             # This is post-gate chunked delivery, not raw token streaming.
             for start in range(0, len(answer), 48):
-                yield "event: token\\ndata: " + json.dumps({"text": answer[start:start + 48]}, ensure_ascii=False) + "\\n\\n"
-            yield "event: done\\ndata: " + json.dumps({
+                yield "event: token\ndata: " + json.dumps({"text": answer[start:start + 48]}, ensure_ascii=False) + "\n\n"
+            yield "event: done\ndata: " + json.dumps({
                 "message": result["message"], "gate": result["gate"],
-            }, ensure_ascii=False) + "\\n\\n"
+            }, ensure_ascii=False) + "\n\n"
         except HTTPException as exc:
-            yield "event: error\\ndata: " + json.dumps({"error": exc.detail, "status": exc.status_code}, ensure_ascii=False) + "\\n\\n"
+            yield "event: error\ndata: " + json.dumps({"error": exc.detail, "status": exc.status_code}, ensure_ascii=False) + "\n\n"
         except Exception:
-            yield "event: error\\ndata: " + json.dumps({"error": "Unexpected assistant failure"}, ensure_ascii=False) + "\\n\\n"
+            yield "event: error\ndata: " + json.dumps({"error": "Unexpected assistant failure"}, ensure_ascii=False) + "\n\n"
 
     return StreamingResponse(events(), media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"})
