@@ -1,0 +1,492 @@
+"""GAIA Earth Intelligence durable queue consumer.
+
+This worker currently executes the Satellite Intelligence reference adapter.
+Other engine jobs are terminally rejected as not-yet-implemented; they are
+never reported as successful with fabricated results.
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import logging
+import os
+import signal
+import socket
+import time
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+import httpx
+
+logging.basicConfig(
+    level=os.getenv("LOG_LEVEL", "INFO").upper(),
+    format="%(asctime)s %(levelname)s [earth-worker] %(message)s",
+)
+log = logging.getLogger("gaia.earth.worker")
+
+SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
+SUPABASE_SERVICE_KEY = os.getenv("SUPABASE_SERVICE_KEY", "")
+COPERNICUS_CLIENT_ID = os.getenv("COPERNICUS_CLIENT_ID") or os.getenv("SENTINEL_CLIENT_ID", "")
+COPERNICUS_CLIENT_SECRET = os.getenv("COPERNICUS_CLIENT_SECRET") or os.getenv("SENTINEL_CLIENT_SECRET", "")
+POLL_SECONDS = max(1, min(30, int(os.getenv("EARTH_WORKER_POLL_SECONDS", "4"))))
+BATCH_SIZE = max(1, min(10, int(os.getenv("EARTH_WORKER_BATCH_SIZE", "2"))))
+WORKER_ID = os.getenv("EARTH_WORKER_ID") or f"{socket.gethostname()}-{os.getpid()}"
+CLAIM_RPC = "claim_earth_intelligence_jobs"
+TOKEN_URL = "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token"
+STATISTICS_URL = "https://sh.dataspace.copernicus.eu/statistics/v1"
+
+shutdown_requested = False
+token_cache: dict[str, Any] = {"token": None, "expires_at": 0.0}
+
+
+class PermanentJobError(Exception):
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+class RetryableJobError(Exception):
+    def __init__(self, code: str, message: str, retry_after: int | None = None):
+        super().__init__(message)
+        self.code = code
+        self.retry_after = retry_after
+
+
+def _headers() -> dict[str, str]:
+    if not SUPABASE_URL or not SUPABASE_SERVICE_KEY:
+        raise RuntimeError("SUPABASE_URL and SUPABASE_SERVICE_KEY are required")
+    return {
+        "apikey": SUPABASE_SERVICE_KEY,
+        "Authorization": f"Bearer {SUPABASE_SERVICE_KEY}",
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+
+
+async def _rest(
+    client: httpx.AsyncClient,
+    method: str,
+    path: str,
+    *,
+    params: dict[str, str] | None = None,
+    payload: Any = None,
+    prefer: str | None = None,
+) -> Any:
+    headers = _headers()
+    if prefer:
+        headers["Prefer"] = prefer
+    try:
+        response = await client.request(
+            method,
+            f"{SUPABASE_URL}/rest/v1/{path}",
+            headers=headers,
+            params=params,
+            json=payload,
+        )
+    except (httpx.TimeoutException, httpx.NetworkError) as exc:
+        raise RetryableJobError("database_unavailable", type(exc).__name__) from exc
+    if response.status_code >= 500 or response.status_code in (408, 429):
+        raise RetryableJobError("database_upstream_error", f"Supabase HTTP {response.status_code}")
+    if response.status_code >= 400:
+        raise PermanentJobError("database_request_rejected", f"Supabase rejected operation ({response.status_code})")
+    if not response.content:
+        return []
+    try:
+        return response.json()
+    except ValueError as exc:
+        raise RetryableJobError("database_invalid_response", "Supabase returned invalid JSON") from exc
+
+
+async def _claim(client: httpx.AsyncClient) -> list[dict[str, Any]]:
+    rows = await _rest(
+        client,
+        "POST",
+        f"rpc/{CLAIM_RPC}",
+        payload={"p_worker_id": WORKER_ID, "p_batch_size": BATCH_SIZE},
+    )
+    return rows if isinstance(rows, list) else []
+
+
+async def _farm_geometry(client: httpx.AsyncClient, job: dict[str, Any]) -> dict[str, Any]:
+    farm_id = str(job["farm_id"])
+    farms = await _rest(
+        client, "GET", "farms",
+        params={"select": "id,boundary", "id": f"eq.{farm_id}", "limit": "1"},
+    )
+    if not farms:
+        raise PermanentJobError("farm_geometry_missing", "Farm record or canonical boundary is unavailable")
+    geometry = farms[0].get("boundary")
+    if job.get("plot_id"):
+        plots = await _rest(
+            client, "GET", "farm_plots",
+            params={
+                "select": "id,polygon",
+                "id": f"eq.{job['plot_id']}",
+                "farm_id": f"eq.{farm_id}",
+                "limit": "1",
+            },
+        )
+        if not plots:
+            raise PermanentJobError("plot_not_found", "The selected plot does not belong to this farm")
+        geometry = plots[0].get("polygon")
+    if not isinstance(geometry, dict) or geometry.get("type") != "Polygon":
+        raise PermanentJobError("invalid_saved_geometry", "Canonical farm/plot Polygon geometry is missing")
+    _validate_polygon_structure(geometry)
+    return geometry
+
+
+def _validate_polygon_structure(geometry: dict[str, Any]) -> None:
+    rings = geometry.get("coordinates")
+    if not isinstance(rings, list) or not rings:
+        raise PermanentJobError("invalid_saved_geometry", "Polygon coordinates are missing")
+    for ring in rings:
+        if not isinstance(ring, list) or len(ring) < 4 or ring[0] != ring[-1]:
+            raise PermanentJobError("invalid_saved_geometry", "Polygon ring is not closed or has too few vertices")
+        if len(ring) > 5000:
+            raise PermanentJobError("geometry_too_complex", "Polygon ring exceeds the 5,000-vertex processing limit")
+        for point in ring:
+            if not isinstance(point, (list, tuple)) or len(point) < 2:
+                raise PermanentJobError("invalid_saved_geometry", "Polygon coordinate is malformed")
+            try:
+                lon, lat = float(point[0]), float(point[1])
+            except (TypeError, ValueError):
+                raise PermanentJobError("invalid_saved_geometry", "Polygon coordinate is not numeric")
+            if not (-180 <= lon <= 180 and -90 <= lat <= 90):
+                raise PermanentJobError("invalid_saved_geometry", "Polygon coordinate is outside WGS84 bounds")
+
+
+async def _copernicus_token(client: httpx.AsyncClient) -> str:
+    if not COPERNICUS_CLIENT_ID or not COPERNICUS_CLIENT_SECRET:
+        raise PermanentJobError("satellite_credentials_missing", "Copernicus Data Space credentials are not configured")
+    now = time.time()
+    if token_cache["token"] and token_cache["expires_at"] > now + 60:
+        return str(token_cache["token"])
+    try:
+        response = await client.post(
+            TOKEN_URL,
+            data={"grant_type": "client_credentials"},
+            auth=(COPERNICUS_CLIENT_ID, COPERNICUS_CLIENT_SECRET),
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+    except (httpx.TimeoutException, httpx.NetworkError) as exc:
+        raise RetryableJobError("copernicus_auth_unavailable", type(exc).__name__) from exc
+    if response.status_code in (429, 500, 502, 503, 504):
+        raise RetryableJobError("copernicus_auth_upstream_error", f"Copernicus auth HTTP {response.status_code}")
+    if response.status_code != 200:
+        raise PermanentJobError("copernicus_auth_rejected", f"Copernicus authentication rejected ({response.status_code})")
+    data = response.json()
+    token_cache["token"] = data["access_token"]
+    token_cache["expires_at"] = now + int(data.get("expires_in", 3500))
+    return str(token_cache["token"])
+
+
+def _satellite_evalscript(index_type: str) -> str:
+    expressions = {
+        "NDVI": "(s.B08 - s.B04) / (s.B08 + s.B04 + 0.0001)",
+        "NDMI": "(s.B08 - s.B11) / (s.B08 + s.B11 + 0.0001)",
+        "NDWI": "(s.B03 - s.B08) / (s.B03 + s.B08 + 0.0001)",
+        "SAVI": "1.5 * (s.B08 - s.B04) / (s.B08 + s.B04 + 0.5)",
+        "EVI": "2.5 * (s.B08 - s.B04) / (s.B08 + 6.0 * s.B04 - 7.5 * s.B02 + 1.0)",
+    }
+    expression = expressions.get(index_type)
+    if not expression:
+        raise PermanentJobError("unsupported_index", f"Unsupported satellite index: {index_type}")
+    return f"""//VERSION=3
+function setup() {{
+  return {{
+    input: [{{ bands: ["B02", "B03", "B04", "B08", "B11", "SCL", "dataMask"] }}],
+    output: [
+      {{ id: "index", bands: 1, sampleType: "FLOAT32" }},
+      {{ id: "dataMask", bands: 1, sampleType: "FLOAT32" }}
+    ]
+  }};
+}}
+function evaluatePixel(s) {{
+  const cloudOrShadow = [3, 8, 9, 10, 11].includes(s.SCL);
+  const value = {expression};
+  const valid = s.dataMask * (!cloudOrShadow && Number.isFinite(value) ? 1 : 0);
+  return {{ index: [valid ? value : NaN], dataMask: [valid] }};
+}}"""
+
+
+async def _run_satellite(
+    client: httpx.AsyncClient, job: dict[str, Any], geometry: dict[str, Any]
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    parameters = job.get("request_payload") or {}
+    if not isinstance(parameters, dict):
+        raise PermanentJobError("invalid_job_parameters", "Satellite parameters must be an object")
+    index_type = str(parameters.get("index_type", "NDVI")).upper()
+    try:
+        days_back = int(parameters.get("days_back", 30))
+    except (TypeError, ValueError):
+        raise PermanentJobError("invalid_days_back", "days_back must be an integer")
+    if not 5 <= days_back <= 90:
+        raise PermanentJobError("invalid_days_back", "days_back must be between 5 and 90")
+
+    token = await _copernicus_token(client)
+    date_to = datetime.now(timezone.utc).date()
+    date_from = date_to - timedelta(days=days_back)
+    body = {
+        "input": {
+            "bounds": {
+                "geometry": geometry,
+                "properties": {"crs": "http://www.opengis.net/def/crs/EPSG/0/4326"},
+            },
+            "data": [{
+                "type": "sentinel-2-l2a",
+                "dataFilter": {"maxCloudCoverage": 80, "mosaickingOrder": "leastCC"},
+            }],
+        },
+        "aggregation": {
+            "timeRange": {
+                "from": f"{date_from.isoformat()}T00:00:00Z",
+                "to": f"{date_to.isoformat()}T23:59:59Z",
+            },
+            "aggregationInterval": {"of": "P5D"},
+            "lastIntervalBehavior": "SHORTEN",
+            "evalscript": _satellite_evalscript(index_type),
+            "resx": 10,
+            "resy": 10,
+        },
+        "calculations": {
+            "index": {"statistics": {"default": {"percentiles": {"k": [10, 50, 90]}}}},
+            "dataMask": {"statistics": {"default": {"percentiles": {"k": [10, 50, 90]}}}},
+        },
+    }
+    try:
+        response = await client.post(
+            STATISTICS_URL,
+            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json", "Accept": "application/json"},
+            json=body,
+            timeout=100,
+        )
+    except (httpx.TimeoutException, httpx.NetworkError) as exc:
+        raise RetryableJobError("satellite_request_unavailable", type(exc).__name__) from exc
+    if response.status_code in (429, 500, 502, 503, 504):
+        raise RetryableJobError("satellite_upstream_error", f"Copernicus statistics HTTP {response.status_code}")
+    if response.status_code != 200:
+        raise PermanentJobError("satellite_request_rejected", f"Copernicus statistics rejected ({response.status_code})")
+
+    raw = response.json()
+    intervals = raw.get("data") if isinstance(raw, dict) else None
+    intervals = intervals if isinstance(intervals, list) else []
+    valid_pcts: list[float] = []
+    index_means: list[float] = []
+    normalized_intervals: list[dict[str, Any]] = []
+    for item in intervals:
+        outputs = item.get("outputs") or {}
+        index_stats = (((outputs.get("index") or {}).get("bands") or {}).get("B0") or {}).get("stats") or {}
+        mask_stats = (((outputs.get("dataMask") or {}).get("bands") or {}).get("B0") or {}).get("stats") or {}
+        mean = index_stats.get("mean")
+        valid_mean = mask_stats.get("mean")
+        if isinstance(mean, (int, float)):
+            index_means.append(float(mean))
+        if isinstance(valid_mean, (int, float)):
+            valid_pcts.append(max(0.0, min(100.0, float(valid_mean) * 100.0)))
+        normalized_intervals.append({
+            "interval": item.get("interval"),
+            "index_statistics": index_stats,
+            "valid_pixel_fraction": valid_mean,
+        })
+
+    valid_pixel_percentage = round(sum(valid_pcts) / len(valid_pcts), 2) if valid_pcts else None
+    mean_index = round(sum(index_means) / len(index_means), 5) if index_means else None
+    if not intervals or mean_index is None:
+        quality_status = "rejected"
+        status_reason = "No usable Sentinel-2 observations in the requested window"
+    elif valid_pixel_percentage is not None and valid_pixel_percentage < 50:
+        quality_status = "partial"
+        status_reason = "Less than 50 percent valid pixels on average after cloud and shadow masking"
+    elif valid_pixel_percentage is None:
+        quality_status = "partial"
+        status_reason = "Index statistics returned but valid-pixel coverage could not be calculated"
+    else:
+        quality_status = "valid"
+        status_reason = None
+
+    result_payload = {
+        "engine": "satellite",
+        "index_type": index_type,
+        "mean_index": mean_index,
+        "valid_pixel_percentage": valid_pixel_percentage,
+        "date_from": date_from.isoformat(),
+        "date_to": date_to.isoformat(),
+        "spatial_resolution_m": 10,
+        "cloud_shadow_mask": "Sentinel-2 SCL classes 3,8,9,10,11 plus dataMask",
+        "intervals": normalized_intervals,
+        "source_response": raw,
+        "quality_reason": status_reason,
+    }
+    evidence_payload = {
+        "evidence_type": "satellite_statistics",
+        "source_name": "Copernicus Data Space Ecosystem - Sentinel-2 L2A",
+        "source_record_id": None,
+        "acquisition_at": None,
+        "spatial_resolution_m": 10,
+        "valid_pixel_percentage": valid_pixel_percentage,
+        "source_version": "Sentinel-2 L2A; GAIA satellite statistics adapter v1",
+        "metadata": {
+            "index_type": index_type,
+            "date_from": date_from.isoformat(),
+            "date_to": date_to.isoformat(),
+            "aggregation_interval": "P5D",
+            "max_cloud_coverage_pct": 80,
+            "quality_reason": status_reason,
+        },
+    }
+    return {"payload": result_payload, "quality_status": quality_status, "confidence": None}, evidence_payload
+
+
+async def _process_job(client: httpx.AsyncClient, job: dict[str, Any]) -> None:
+    engine = str(job.get("engine") or "")
+    if engine != "satellite":
+        raise PermanentJobError(
+            "engine_not_ready",
+            f"The {engine or 'unknown'} engine is not registered with this worker yet",
+        )
+    geometry = await _farm_geometry(client, job)
+    result, evidence = await _run_satellite(client, job, geometry)
+
+    serialized = json.dumps(result["payload"], sort_keys=True, separators=(",", ":"), allow_nan=False)
+    digest = hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+    job_id = str(job["id"])
+
+    result_row = {
+        "job_id": job_id,
+        "engine": engine,
+        "schema_version": "1.0.0",
+        "result_payload": result["payload"],
+        "confidence": result["confidence"],
+        "quality_status": result["quality_status"],
+    }
+    await _rest(
+        client, "POST", "earth_intelligence_results",
+        params={"on_conflict": "job_id"},
+        payload=result_row,
+        prefer="resolution=merge-duplicates,return=minimal",
+    )
+
+    # Evidence replacement is safe on retry: each job has one deterministic
+    # evidence record for this adapter and the result upsert is keyed by job_id.
+    await _rest(
+        client, "DELETE", "earth_intelligence_evidence",
+        params={"job_id": f"eq.{job_id}", "evidence_type": "eq.satellite_statistics"},
+        prefer="return=minimal",
+    )
+    evidence_row = {
+        **evidence,
+        "job_id": job_id,
+        "processed_at": datetime.now(timezone.utc).isoformat(),
+        "content_sha256": digest,
+    }
+    await _rest(
+        client, "POST", "earth_intelligence_evidence",
+        payload=evidence_row,
+        prefer="return=minimal",
+    )
+
+    updated = await _rest(
+        client, "PATCH", "earth_intelligence_jobs",
+        params={"id": f"eq.{job_id}", "status": "eq.running", "locked_by": f"eq.{WORKER_ID}"},
+        payload={
+            "status": "succeeded",
+            "completed_at": datetime.now(timezone.utc).isoformat(),
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "locked_at": None,
+            "locked_by": None,
+            "error_code": None,
+            "error_message": None,
+        },
+        prefer="return=representation",
+    )
+    if not updated:
+        raise RetryableJobError("job_lease_lost", "Job lease was lost before completion")
+
+
+async def _record_failure(
+    client: httpx.AsyncClient, job: dict[str, Any], code: str, message: str, permanent: bool,
+    retry_after: int | None = None,
+) -> None:
+    attempts = int(job.get("attempts") or 1)
+    max_attempts = int(job.get("max_attempts") or 4)
+    terminal = permanent or attempts >= max_attempts
+    delay = retry_after or min(900, 15 * (2 ** max(0, attempts - 1)))
+    payload = {
+        "status": "failed",
+        "error_code": code[:100],
+        "error_message": message[:1000],
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "locked_at": None,
+        "locked_by": None,
+    }
+    if terminal:
+        payload["attempts"] = max_attempts
+        payload["available_at"] = (datetime.now(timezone.utc) + timedelta(days=3650)).isoformat()
+        payload["completed_at"] = datetime.now(timezone.utc).isoformat()
+    else:
+        payload["available_at"] = (datetime.now(timezone.utc) + timedelta(seconds=delay)).isoformat()
+    await _rest(
+        client, "PATCH", "earth_intelligence_jobs",
+        params={"id": f"eq.{job['id']}", "status": "eq.running", "locked_by": f"eq.{WORKER_ID}"},
+        payload=payload,
+        prefer="return=minimal",
+    )
+    log.warning(
+        "job=%s engine=%s failure=%s terminal=%s attempts=%s/%s",
+        job.get("id"), job.get("engine"), code, terminal, attempts, max_attempts,
+    )
+
+
+async def _handle_job(client: httpx.AsyncClient, job: dict[str, Any]) -> None:
+    log.info("claimed job=%s engine=%s attempt=%s", job.get("id"), job.get("engine"), job.get("attempts"))
+    try:
+        await _process_job(client, job)
+        log.info("completed job=%s engine=%s", job.get("id"), job.get("engine"))
+    except PermanentJobError as exc:
+        await _record_failure(client, job, exc.code, str(exc), permanent=True)
+    except RetryableJobError as exc:
+        await _record_failure(client, job, exc.code, str(exc), permanent=False, retry_after=exc.retry_after)
+    except Exception as exc:
+        log.exception("unexpected job failure id=%s", job.get("id"))
+        await _record_failure(
+            client, job, "unexpected_worker_error", type(exc).__name__, permanent=False
+        )
+
+
+def _request_shutdown(signum: int, _frame: Any) -> None:
+    global shutdown_requested
+    shutdown_requested = True
+    log.info("received signal=%s; stopping new job claims after current job", signum)
+
+
+async def main() -> None:
+    if not SUPABASE_URL or not SUPABASE_SERVICE_KEY:
+        raise RuntimeError("SUPABASE_URL and SUPABASE_SERVICE_KEY must be configured")
+    signal.signal(signal.SIGTERM, _request_shutdown)
+    signal.signal(signal.SIGINT, _request_shutdown)
+    timeout = httpx.Timeout(110, connect=15)
+    limits = httpx.Limits(max_connections=10, max_keepalive_connections=5)
+    async with httpx.AsyncClient(timeout=timeout, limits=limits) as client:
+        log.info("worker started id=%s poll=%ss batch=%s", WORKER_ID, POLL_SECONDS, BATCH_SIZE)
+        while not shutdown_requested:
+            try:
+                jobs = await _claim(client)
+                if not jobs:
+                    await asyncio.sleep(POLL_SECONDS)
+                    continue
+                for job in jobs:
+                    if shutdown_requested:
+                        break
+                    await _handle_job(client, job)
+            except RetryableJobError as exc:
+                log.warning("queue polling failed: %s; retrying", exc.code)
+                await asyncio.sleep(POLL_SECONDS)
+            except Exception:
+                log.exception("queue polling failed")
+                await asyncio.sleep(POLL_SECONDS)
+    log.info("worker stopped cleanly")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
