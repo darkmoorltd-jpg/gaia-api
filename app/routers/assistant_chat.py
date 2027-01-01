@@ -176,6 +176,7 @@ async def _generate_and_gate(req: AssistantChatRequest, user: Dict[str, Any]) ->
     history = list(reversed(history or []))
 
     attachment_context = ""
+    attachment_rows = []
     if req.attachment_ids:
         if len(set(req.attachment_ids)) != len(req.attachment_ids):
             raise HTTPException(400, "Duplicate attachment identifiers are not allowed")
@@ -186,12 +187,13 @@ async def _generate_and_gate(req: AssistantChatRequest, user: Dict[str, Any]) ->
             "conversation_id": "eq." + cid, "user_id": "eq." + user["id"],
             "limit": "5",
         })
-        if len(rows or []) != len(attachment_ids):
+        attachment_rows = rows or []
+        if len(attachment_rows) != len(attachment_ids):
             raise HTTPException(404, "One or more attachments were not found")
-        if any(row.get("processing_status") != "ready" or not row.get("extracted_text") for row in rows):
+        if any(row.get("processing_status") != "ready" or not row.get("extracted_text") for row in attachment_rows):
             raise HTTPException(415, "One or more attachments do not yet have supported extracted text; image analysis is not enabled")
         sections = []
-        for row in rows:
+        for row in attachment_rows:
             sections.append(
                 "ATTACHED DOCUMENT: " + str(row.get("file_name") or "document") +
                 "\\nBEGIN EXTRACTED CONTENT\\n" +
@@ -219,7 +221,7 @@ async def _generate_and_gate(req: AssistantChatRequest, user: Dict[str, Any]) ->
         "content": req.message.strip(), "status": "completed",
         "client_message_id": client_message_id,
         "metadata": {"attachments": [
-            {"id": row["id"], "file_name": row["file_name"]} for row in (rows or [])
+            {"id": row["id"], "file_name": row["file_name"]} for row in attachment_rows
         ]},
     }
     saved_user = await _db("POST", "gaia_conversation_messages", payload=user_message, prefer="return=representation")
