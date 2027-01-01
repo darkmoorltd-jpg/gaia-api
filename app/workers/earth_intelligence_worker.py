@@ -610,6 +610,23 @@ async def _record_forest_timeline(
     geometry: dict[str, Any],
     forest_evidence: dict[str, Any],
 ) -> dict[str, Any]:
+    existing = await _rest(
+        client, "GET", "forest_observation_snapshots",
+        params={"select": "id,alert_count", "job_id": f"eq.{job['id']}", "limit": "1"},
+    )
+    if existing:
+        snapshot_id = str(existing[0]["id"])
+        prior_rows = await _rest(
+            client, "GET", "forest_alert_observations",
+            params={"select": "observation_status", "snapshot_id": f"eq.{snapshot_id}", "limit": "5000"},
+        )
+        counts = {"newly_appearing": 0, "recurring": 0, "no_longer_reported": 0}
+        for prior in prior_rows:
+            status = prior.get("observation_status")
+            if status in counts:
+                counts[status] += 1
+        return {"snapshot_id": snapshot_id, "alert_count": existing[0].get("alert_count", 0), **counts, "idempotent_replay": True}
+
     metadata = forest_evidence.get("metadata") or {}
     raw_alerts = metadata.get("alerts") or []
     if not isinstance(raw_alerts, list):
@@ -637,8 +654,7 @@ async def _record_forest_timeline(
             "source_record": alert,
         })
 
-    analysis_window = (job.get("request_payload") or {})
-    # The worker's actual validated query window is embedded in the result/evidence.
+    # The worker's actual validated query window is embedded in the evidence.
     start_date = str(metadata.get("query_start_date") or "")
     end_date = str(metadata.get("query_end_date") or "")
     if not start_date or not end_date:
