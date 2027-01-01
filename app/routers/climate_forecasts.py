@@ -129,5 +129,6 @@ async def climate_forecasts(
         "forecasts": rows,
         "model": "ECMWF Integrated Forecasting System (IFS)",
         "forecast_note": "These are model forecasts, not observed weather or farm weather-station measurements. Each record retains its issue time, valid period, lead time, source and quality status.",
-        "attribution": "ECMWF IFS Open Data; use subject to CC BY 4.0 attribution requirements.",
+        "attribution": (f"ECMWF IFS Forecast data, accessed from ECMWF Open Data, © European Centre for Medium-Range Weather Forecasts (ECMWF), {datetime.now(timezone.utc).year}. Licensed under CC BY 4.0. Adapted for GAIA; forecast fields are converted to GAIA units and sampled at registered climate points. Source: https://data.ecmwf.int/forecasts/. Licence: https://creativecommons.org/licenses/by/4.0/."),
+        "ecmwf_disclaimer": "ECMWF does not accept any liability whatsoever for any error or omission in the data, their availability, or for any loss or damage arising from their use.",
     }
