@@ -1,17 +1,20 @@
-name: GAIA authenticated conversation integration
+name: GAIA authenticated conversation and attachment integration
 on:
   push:
     branches: [main]
     paths:
       - "app/routers/assistant_chat.py"
+      - "app/routers/assistant_attachments.py"
       - "tests/test_assistant_conversations_live.py"
+      - "tests/test_assistant_attachments_live.py"
       - "supabase/migrations/20270101150000_gaia_unified_conversations_v1.sql"
+      - "supabase/migrations/20270101141552_gaia_assistant_private_attachments_v1.sql"
       - ".github/workflows/assistant-conversation-integration.yml"
   workflow_dispatch:
 jobs:
   live-two-user-integration:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       GAIA_TEST_API_URL: ${{ vars.GAIA_TEST_API_URL }}
       GAIA_TEST_USER_A_TOKEN: ${{ secrets.GAIA_TEST_USER_A_TOKEN }}
@@ -21,14 +24,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install integration test dependency
+      - name: Install integration test dependencies
         run: python -m pip install requests
       - name: Validate integration test syntax
-        run: python -m py_compile tests/test_assistant_conversations_live.py
+        run: |
+          python -m py_compile tests/test_assistant_conversations_live.py
+          python -m py_compile tests/test_assistant_attachments_live.py
       - name: Require disposable test credentials
         run: |
           test -n "$GAIA_TEST_API_URL" || { echo "GAIA_TEST_API_URL repository variable is required"; exit 1; }
           test -n "$GAIA_TEST_USER_A_TOKEN" || { echo "GAIA_TEST_USER_A_TOKEN secret is required"; exit 1; }
           test -n "$GAIA_TEST_USER_B_TOKEN" || { echo "GAIA_TEST_USER_B_TOKEN secret is required"; exit 1; }
       - name: Run authenticated two-user integration tests
-        run: python -m unittest tests.test_assistant_conversations_live -v
+        run: |
+          python -m unittest tests.test_assistant_conversations_live -v
+          python -m unittest tests.test_assistant_attachments_live -v
