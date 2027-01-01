@@ -2,6 +2,8 @@ import hashlib
 import io
 import os
 import uuid
+import zipfile
+import warnings
 from pathlib import PurePosixPath
 from typing import Optional
 
@@ -9,6 +11,7 @@ import httpx
 from docx import Document
 from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 from pypdf import PdfReader
+from PIL import Image, UnidentifiedImageError
 
 from app.routers.assistant_chat import (
     SUPABASE_URL, SUPABASE_SERVICE_KEY, _user, _owned_conversation, _headers, _db, _uuid
@@ -18,6 +21,9 @@ router = APIRouter(prefix="/assistant", tags=["assistant-attachments"])
 BUCKET = "gaia-assistant-private"
 MAX_BYTES = 10 * 1024 * 1024
 MAX_EXTRACTED_CHARS = 100_000
+MAX_DOCX_UNCOMPRESSED = 50 * 1024 * 1024
+MAX_DOCX_ENTRIES = 2000
+MAX_IMAGE_PIXELS = 40_000_000
 ALLOWED = {
     ".pdf": "application/pdf",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -42,8 +48,10 @@ def _extract(filename: str, mime: str, raw: bytes) -> tuple[str, str]:
             reader = PdfReader(io.BytesIO(raw), strict=True)
             if reader.is_encrypted:
                 raise HTTPException(415, "Encrypted PDFs are not supported")
+            if len(reader.pages) > 200:
+                raise HTTPException(413, "PDFs are limited to 200 pages")
             parts = []
-            for page in reader.pages[:200]:
+            for page in reader.pages:
                 parts.append(page.extract_text() or "")
             text = "\n".join(parts).strip()
             if not text:
@@ -55,6 +63,18 @@ def _extract(filename: str, mime: str, raw: bytes) -> tuple[str, str]:
             raise HTTPException(415, "PDF could not be safely parsed")
     if ext == ".docx":
         try:
+            with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+                infos = archive.infolist()
+                if len(infos) > MAX_DOCX_ENTRIES:
+                    raise HTTPException(413, "DOCX contains too many archive entries")
+                total_size = sum(item.file_size for item in infos)
+                if total_size > MAX_DOCX_UNCOMPRESSED:
+                    raise HTTPException(413, "DOCX expands beyond the permitted size")
+                if any(item.file_size > 0 and item.file_size / max(item.compress_size, 1) > 100 for item in infos):
+                    raise HTTPException(415, "DOCX compression ratio is not accepted")
+                names = {item.filename for item in infos}
+                if "[Content_Types].xml" not in names or "word/document.xml" not in names:
+                    raise HTTPException(415, "Invalid DOCX archive structure")
             doc = Document(io.BytesIO(raw))
             text = "\n".join(p.text for p in doc.paragraphs)
             text += "\n" + "\n".join(
@@ -62,9 +82,28 @@ def _extract(filename: str, mime: str, raw: bytes) -> tuple[str, str]:
                 for table in doc.tables for row in table.rows
             )
             return text[:MAX_EXTRACTED_CHARS], "ready" if text.strip() else "unsupported"
+        except HTTPException:
+            raise
+        except (zipfile.BadZipFile, KeyError, ValueError):
+            raise HTTPException(415, "DOCX could not be safely parsed")
         except Exception:
             raise HTTPException(415, "DOCX could not be safely parsed")
-    # Images are securely stored but are not yet sent to a vision model.
+    if ext in (".jpg", ".jpeg", ".png", ".webp"):
+        expected_format = {".jpg": "JPEG", ".jpeg": "JPEG", ".png": "PNG", ".webp": "WEBP"}[ext]
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", Image.DecompressionBombWarning)
+                image = Image.open(io.BytesIO(raw))
+                if image.format != expected_format:
+                    raise HTTPException(415, "Image content does not match its file extension")
+                if image.width * image.height > MAX_IMAGE_PIXELS:
+                    raise HTTPException(413, "Image dimensions exceed the permitted limit")
+                image.verify()
+        except HTTPException:
+            raise
+        except (UnidentifiedImageError, OSError, Image.DecompressionBombError, Image.DecompressionBombWarning):
+            raise HTTPException(415, "Image could not be safely decoded")
+    # Images are validated and stored, but not yet sent to a vision model.
     return "", "unsupported"
 
 
