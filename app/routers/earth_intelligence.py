@@ -1,6 +1,6 @@
 """Shared GAIA Earth Intelligence API foundation.
 
-This first slice exposes capability discovery and strict farm-boundary validation.
+This first slice exposes capability discovery and structural farm-boundary validation.
 Processing jobs are intentionally not accepted until the durable job/evidence
 schema and worker are deployed; no in-memory pseudo-queue is presented as durable.
 """
@@ -19,7 +19,7 @@ from app.services.earth_geometry import GeometryValidationError, validate_polygo
 
 router = APIRouter(prefix="/api/v1/earth-intelligence", tags=["GAIA Earth Intelligence"])
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
-SUPABASE_ANON_KEY = os.environ.get("SUPABASE_ANON_KEY", "")
+SUPABASE_API_KEY = os.environ.get("SUPABASE_ANON_KEY", "") or os.environ.get("SUPABASE_SERVICE_KEY", "")
 
 ENGINES = [
     {"id": "satellite", "name": "Satellite Intelligence", "status": "existing_pipeline"},
@@ -49,10 +49,10 @@ def _user(authorization: Optional[str]) -> dict:
 
 
 async def _read_as_user(path: str, token: str, params: dict[str, str]) -> list[dict]:
-    if not SUPABASE_URL or not SUPABASE_ANON_KEY:
+    if not SUPABASE_URL or not SUPABASE_API_KEY:
         raise HTTPException(503, "User-scoped database access is not configured")
     headers = {
-        "apikey": SUPABASE_ANON_KEY,
+        "apikey": SUPABASE_API_KEY,
         "Authorization": f"Bearer {token}",
         "Accept": "application/json",
     }
@@ -79,7 +79,7 @@ async def earth_intelligence_capabilities(authorization: Optional[str] = Header(
     return {
         "platform": "GAIA Earth Intelligence",
         "contract_version": "1.0.0",
-        "shared_foundation": ["authenticated_farm_context", "strict_geojson_validation", "provenance_contract"],
+        "shared_foundation": ["authenticated_farm_context", "geojson_structural_validation", "provenance_contract"],
         "engines": ENGINES,
         "processing_jobs": {"available": False, "reason": "Durable job and evidence persistence must be deployed before accepting jobs."},
     }
