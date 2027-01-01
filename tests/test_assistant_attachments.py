@@ -27,7 +27,7 @@ def test_utf8_text_is_extracted():
 
 def test_non_utf8_text_is_rejected():
     with pytest.raises(HTTPException) as error:
-        attachments._extract("notes.txt", "text/plain", b"\\xff\\xfe")
+        attachments._extract("notes.txt", "text/plain", b"\xff\xfe")
     assert error.value.status_code == 415
 
 
@@ -52,7 +52,7 @@ def test_docx_text_and_table_content_are_extracted():
 
 def test_malformed_docx_archive_is_rejected():
     with pytest.raises(HTTPException) as error:
-        attachments._extract("broken.docx", attachments.ALLOWED[".docx"], b"PK\\x03\\x04")
+        attachments._extract("broken.docx", attachments.ALLOWED[".docx"], b"PK\x03\x04")
     assert error.value.status_code == 415
 
 
