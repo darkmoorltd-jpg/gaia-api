@@ -40,26 +40,12 @@ create index if not exists gaia_conversation_messages_order_idx
 alter table public.gaia_conversations enable row level security;
 alter table public.gaia_conversation_messages enable row level security;
 
-grant select, insert, update, delete on public.gaia_conversations to authenticated;
-grant select, insert, update, delete on public.gaia_conversation_messages to authenticated;
+grant select on public.gaia_conversations to authenticated;
+grant select on public.gaia_conversation_messages to authenticated;
 
 drop policy if exists gaia_conversations_select_own on public.gaia_conversations;
 create policy gaia_conversations_select_own on public.gaia_conversations
   for select to authenticated using ((select auth.uid()) = user_id);
-
-drop policy if exists gaia_conversations_insert_own on public.gaia_conversations;
-create policy gaia_conversations_insert_own on public.gaia_conversations
-  for insert to authenticated with check ((select auth.uid()) = user_id);
-
-drop policy if exists gaia_conversations_update_own on public.gaia_conversations;
-create policy gaia_conversations_update_own on public.gaia_conversations
-  for update to authenticated
-  using ((select auth.uid()) = user_id)
-  with check ((select auth.uid()) = user_id);
-
-drop policy if exists gaia_conversations_delete_own on public.gaia_conversations;
-create policy gaia_conversations_delete_own on public.gaia_conversations
-  for delete to authenticated using ((select auth.uid()) = user_id);
 
 drop policy if exists gaia_conversation_messages_select_own on public.gaia_conversation_messages;
 create policy gaia_conversation_messages_select_own on public.gaia_conversation_messages
@@ -71,22 +57,3 @@ create policy gaia_conversation_messages_select_own on public.gaia_conversation_
     )
   );
 
-drop policy if exists gaia_conversation_messages_insert_own on public.gaia_conversation_messages;
-create policy gaia_conversation_messages_insert_own on public.gaia_conversation_messages
-  for insert to authenticated with check (
-    (select auth.uid()) = user_id
-    and exists (
-      select 1 from public.gaia_conversations c
-      where c.id = conversation_id and c.user_id = (select auth.uid())
-    )
-  );
-
-drop policy if exists gaia_conversation_messages_update_own on public.gaia_conversation_messages;
-create policy gaia_conversation_messages_update_own on public.gaia_conversation_messages
-  for update to authenticated
-  using ((select auth.uid()) = user_id)
-  with check ((select auth.uid()) = user_id);
-
-drop policy if exists gaia_conversation_messages_delete_own on public.gaia_conversation_messages;
-create policy gaia_conversation_messages_delete_own on public.gaia_conversation_messages
-  for delete to authenticated using ((select auth.uid()) = user_id);
