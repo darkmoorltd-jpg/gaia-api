@@ -75,6 +75,13 @@ class EarthWorkerTests(unittest.TestCase):
 
     def test_glad_adapter_extracts_disturbance_alerts_and_confidence(self):
         class GladClient:
+            async def get(self, *args, **kwargs):
+                class MetadataResponse:
+                    status_code = 200
+                    def json(self):
+                        return {"data": {"versions": ["v20261220", "v20261227"]}}
+                return MetadataResponse()
+
             async def post(self, *args, **kwargs):
                 self.request = (args, kwargs)
                 class Response:
@@ -101,12 +108,13 @@ class EarthWorkerTests(unittest.TestCase):
                 result = await worker._run_glad_disturbance(
                     client, self.polygon, worker.datetime(2026, 1, 1, tzinfo=worker.timezone.utc)
                 )
+            self.assertEqual(result["dataset_version"], "v20261227")
             self.assertEqual(result["alert_count_returned"], 2)
             self.assertAlmostEqual(result["alert_area_ha_returned"], 0.18)
             self.assertEqual(result["confidence_counts"]["high"], 1)
             self.assertEqual(result["confidence_counts"]["nominal"], 1)
             self.assertFalse(result["truncated_at_limit"])
-            self.assertIn("umd_glad_dist_alerts", client.request[0][0])
+            self.assertIn("/v20261227/query/json", client.request[0][0])
 
         asyncio.run(run())
 
