@@ -1,0 +1,29 @@
+name: GAIA authenticated conversation integration
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/routers/assistant_chat.py"
+      - "tests/test_assistant_conversations_live.py"
+      - "supabase/migrations/20270101150000_gaia_unified_conversations_v1.sql"
+      - ".github/workflows/assistant-conversation-integration.yml"
+  workflow_dispatch:
+jobs:
+  live-two-user-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GAIA_TEST_API_URL: ${{ vars.GAIA_TEST_API_URL }}
+      GAIA_TEST_USER_A_TOKEN: ${{ secrets.GAIA_TEST_USER_A_TOKEN }}
+      GAIA_TEST_USER_B_TOKEN: ${{ secrets.GAIA_TEST_USER_B_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install integration test dependency
+        run: python -m pip install requests
+      - name: Validate integration test syntax
+        run: python -m py_compile tests/test_assistant_conversations_live.py
+      - name: Run authenticated two-user integration tests
+        run: python -m unittest tests.test_assistant_conversations_live -v
