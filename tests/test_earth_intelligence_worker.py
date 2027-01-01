@@ -136,6 +136,7 @@ class EarthWorkerTests(unittest.TestCase):
 
         async def run():
             with (
+                patch.object(worker, "GLOBAL_FOREST_WATCH_API_KEY", "test-api-key"),
                 patch.object(worker, "_run_glad_disturbance", new=AsyncMock(side_effect=glad)),
                 patch.object(worker, "_run_sentinel_ndvi_period", new=AsyncMock(side_effect=ndvi)),
             ):
