@@ -9,7 +9,7 @@ from fastapi import APIRouter, Header, HTTPException, Query
 from app.services.auth import verify_supabase_token
 log=logging.getLogger("gaia.climate_history")
 router=APIRouter(tags=["Climate Intelligence"])
-URL=os.environ.get("SUPABASE_URL","").rstrip("")
+URL=os.environ.get("SUPABASE_URL","").rstrip("/")
 KEY=os.environ.get("SUPABASE_SERVICE_KEY","")
 VARIABLES={"T2M":{"name":"Mean air temperature","category":"temperature","unit":"°C"},"T2M_MAX":{"name":"Maximum air temperature","category":"temperature","unit":"°C"},"T2M_MIN":{"name":"Minimum air temperature","category":"temperature","unit":"°C"},"PRECTOTCORR":{"name":"Precipitation","category":"rainfall","unit":"mm/day"},"RH2M":{"name":"Relative humidity","category":"humidity","unit":"%"},"WS2M":{"name":"Wind speed","category":"wind","unit":"m/s"},"ALLSKY_SFC_SW_DWN":{"name":"Downward shortwave solar radiation","category":"solar_radiation","unit":"kWh/m²/day"}}
 MAX_DAYS=1826
