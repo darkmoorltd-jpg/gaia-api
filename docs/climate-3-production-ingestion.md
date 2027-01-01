@@ -1,7 +1,7 @@
 # CLIMATE-3 production forecast ingestion
 
 ## Runtime
-Run `python scripts/ingest_ecmwf_forecasts.py` as a private Render Cron Job.
+Run `python scripts/ingest_ecmwf_forecasts.py` as a private Render Cron Job using `Dockerfile.climate-worker` and `requirements-climate-worker.txt`. Keep the ECMWF decoder out of the GAIA API web-service image.
 Required environment variables:
 - `SUPABASE_URL`
 - `SUPABASE_SERVICE_KEY`
@@ -15,7 +15,7 @@ Run at 10:00 and 22:00 UTC daily. ECMWF documents that forecast data can take
 7–9 hours after forecast initialization to become available; this schedule
 avoids polling incomplete cycles.
 
-Cron expression: `0 10,22 * * *` (UTC).
+Cron expression: `0 10,22 * * *` (UTC).\n\nRender Cron Job configuration: Dockerfile path `Dockerfile.climate-worker`; no\npublic HTTP port; set only the two required Supabase environment variables.
 
 ## Processing contract
 - IFS operational deterministic forecast, 0.25° grid.
