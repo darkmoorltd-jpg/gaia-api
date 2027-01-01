@@ -73,5 +73,82 @@ class EarthWorkerTests(unittest.TestCase):
         asyncio.run(run())
 
 
+    def test_glad_adapter_extracts_disturbance_alerts_and_confidence(self):
+        class GladClient:
+            async def post(self, *args, **kwargs):
+                self.request = (args, kwargs)
+                class Response:
+                    status_code = 200
+                    def json(self):
+                        return {
+                            "status": "success",
+                            "data": [
+                                {"longitude": 3.01, "latitude": 6.01, "area__ha": 0.09,
+                                 "umd_glad_landsat_alerts__date": "2026-12-20",
+                                 "umd_glad_landsat_alerts__confidence": "high",
+                                 "umd_glad_dist_alerts__intensity": 65},
+                                {"longitude": 3.02, "latitude": 6.02, "area__ha": 0.09,
+                                 "umd_glad_landsat_alerts__date": "2026-12-21",
+                                 "umd_glad_landsat_alerts__confidence": "nominal",
+                                 "umd_glad_dist_alerts__intensity": 52},
+                            ],
+                        }
+                return Response()
+
+        async def run():
+            client = GladClient()
+            with patch.object(worker, "GLOBAL_FOREST_WATCH_API_KEY", "test-api-key"):
+                result = await worker._run_glad_disturbance(
+                    client, self.polygon, worker.datetime(2026, 1, 1, tzinfo=worker.timezone.utc)
+                )
+            self.assertEqual(result["alert_count_returned"], 2)
+            self.assertAlmostEqual(result["alert_area_ha_returned"], 0.18)
+            self.assertEqual(result["confidence_counts"]["high"], 1)
+            self.assertEqual(result["confidence_counts"]["nominal"], 1)
+            self.assertFalse(result["truncated_at_limit"])
+            self.assertIn("umd_glad_dist_alerts", client.request[0][0])
+
+        asyncio.run(run())
+
+    def test_forest_engine_compares_ndvi_windows_and_marks_signal_limit(self):
+        async def glad(*args, **kwargs):
+            return {
+                "dataset": "umd_glad_dist_alerts", "dataset_version": "latest",
+                "alert_count_returned": 3, "alert_area_ha_returned": 0.27,
+                "confidence_counts": {"high": 2, "nominal": 1, "low": 0, "unknown": 0},
+                "truncated_at_limit": False, "alerts": [],
+                "source_note": "disturbance only",
+            }
+
+        async def ndvi(_client, _geometry, start, end):
+            is_recent = start.date() > worker.datetime(2026, 12, 1, tzinfo=worker.timezone.utc).date()
+            return {
+                "mean_ndvi": 0.61 if is_recent else 0.72,
+                "valid_pixel_percentage": 82.0,
+                "interval_count": 6,
+                "date_from": start.date().isoformat(),
+                "date_to": end.date().isoformat(),
+                "intervals": [],
+            }
+
+        async def run():
+            with (
+                patch.object(worker, "_run_glad_disturbance", new=AsyncMock(side_effect=glad)),
+                patch.object(worker, "_run_sentinel_ndvi_period", new=AsyncMock(side_effect=ndvi)),
+            ):
+                result, evidence = await worker._run_forest(
+                    FakeClient(),
+                    {"request_payload": {"days_back": 365}},
+                    self.polygon,
+                )
+            self.assertEqual(result["payload"]["engine"], "forest")
+            self.assertEqual(result["payload"]["sentinel2_ndvi"]["mean_ndvi_change"], -0.11)
+            self.assertEqual(result["quality_status"], "valid")
+            self.assertEqual(len(evidence), 2)
+            self.assertIn("not a validated tree-cover-loss", result["payload"]["sentinel2_ndvi"]["interpretation"])
+
+        asyncio.run(run())
+
+
 if __name__ == "__main__":
     unittest.main()
