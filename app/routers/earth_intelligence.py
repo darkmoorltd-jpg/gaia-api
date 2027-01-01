@@ -215,7 +215,7 @@ async def create_earth_intelligence_job(
         rows = await _service_request(
             "GET", "earth_intelligence_jobs",
             params={
-                "select": "id,owner_id,farm_id,plot_id,engine,status,attempts,max_attempts,created_at,updated_at",
+                "select": "id,owner_id,farm_id,plot_id,engine,request_payload,status,attempts,max_attempts,created_at,updated_at",
                 "owner_id": f"eq.{owner_id}",
                 "idempotency_key": f"eq.{idempotency_key}",
                 "limit": "1",
@@ -223,6 +223,23 @@ async def create_earth_intelligence_job(
         )
     if not rows:
         raise HTTPException(503, "Earth Intelligence job could not be created or recovered")
+
+    # An idempotency key identifies one immutable request. Reusing it for a
+    # different farm, plot, engine, or parameter set must not silently return
+    # the earlier job.
+    existing = rows[0]
+    same_request = (
+        str(existing.get("farm_id")) == farm_id
+        and (str(existing.get("plot_id")) if existing.get("plot_id") else None) == plot_id
+        and existing.get("engine") == payload.engine
+        and (existing.get("request_payload") or {}) == payload.parameters
+    )
+    if not same_request:
+        raise HTTPException(
+            409,
+            "Idempotency-Key was already used for a different Earth Intelligence request",
+        )
+
     safe = {k: rows[0].get(k) for k in (
         "id", "farm_id", "plot_id", "engine", "status", "attempts",
         "max_attempts", "created_at", "updated_at"
