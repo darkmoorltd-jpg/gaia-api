@@ -308,6 +308,16 @@ async def get_forest_observation_timeline(
     """Return owner-scoped immutable GLAD observation snapshots and alert transitions."""
     claims = _user(authorization)
     owner_id = str(claims["sub"])
+    token = authorization.split(" ", 1)[1].strip()
+    # Re-check farm visibility through the caller's Supabase JWT/RLS before
+    # using the service role to read durable timeline records.
+    visible_farms = await _read_as_user(
+        "farms", token,
+        {"select": "id", "id": f"eq.{str(farm_id)}", "limit": "1"},
+    )
+    if not visible_farms:
+        raise HTTPException(404, "Farm not found or access denied")
+
     snapshots = await _service_request(
         "GET", "forest_observation_snapshots",
         params={
