@@ -118,6 +118,20 @@ class EarthWorkerTests(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_forest_alert_fingerprint_is_stable_across_mutable_attributes(self):
+        first = {
+            "umd_glad_landsat_alerts__date": "2026-12-20",
+            "latitude": 6.012345, "longitude": 3.012345,
+            "area__ha": 0.09, "umd_glad_landsat_alerts__confidence": "high",
+        }
+        second = {**first, "area__ha": 0.11, "umd_glad_landsat_alerts__confidence": "nominal"}
+        self.assertEqual(worker._forest_alert_fingerprint(first), worker._forest_alert_fingerprint(second))
+
+    def test_forest_alert_fingerprint_rejects_missing_coordinates(self):
+        with self.assertRaises(worker.PermanentJobError) as caught:
+            worker._forest_alert_fingerprint({"umd_glad_landsat_alerts__date": "2026-12-20"})
+        self.assertEqual(caught.exception.code, "glad_alert_identity_missing")
+
     def test_forest_engine_compares_ndvi_windows_and_marks_signal_limit(self):
         async def glad(*args, **kwargs):
             return {
