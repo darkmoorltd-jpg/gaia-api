@@ -141,6 +141,29 @@ async def delete_conversation(conversation_id: str, authorization: str = Header(
     user = _user(authorization)
     cid = _uuid(conversation_id)
     await _owned_conversation(cid, user["id"])
+    attachment_rows = await _db("GET", "gaia_assistant_attachments", {
+        "select": "storage_path", "conversation_id": "eq." + cid,
+        "user_id": "eq." + user["id"], "limit": "100",
+    })
+    paths = [row["storage_path"] for row in (attachment_rows or []) if row.get("storage_path")]
+    if paths:
+        if not SUPABASE_SERVICE_KEY:
+            raise HTTPException(503, "Private attachment deletion is not configured")
+        try:
+            async with httpx.AsyncClient(timeout=30) as client:
+                response = await client.request(
+                    "DELETE", SUPABASE_URL + "/storage/v1/object/gaia-assistant-private",
+                    headers={"apikey": SUPABASE_SERVICE_KEY,
+                             "Authorization": "Bearer " + SUPABASE_SERVICE_KEY,
+                             "Content-Type": "application/json"},
+                    json={"prefixes": paths},
+                )
+            if response.status_code >= 400:
+                raise HTTPException(503, "Conversation attachments could not be securely deleted")
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(503, "Conversation attachments could not be securely deleted")
     await _db("DELETE", "gaia_conversations", {
         "id": "eq." + cid, "user_id": "eq." + user["id"],
     }, prefer="return=minimal")
