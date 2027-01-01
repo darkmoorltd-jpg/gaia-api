@@ -1,0 +1,23 @@
+services:
+  - type: worker
+    name: gaia-earth-intelligence-worker
+    runtime: docker
+    dockerfilePath: ./Dockerfile.earth-worker
+    dockerContext: .
+    dockerCommand: python /worker/earth_intelligence_worker.py
+    plan: starter
+    region: oregon
+    autoDeploy: true
+    envVars:
+      - key: SUPABASE_URL
+        value: https://pxvtvuwlpzwlkdoxjrep.supabase.co
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
+      - key: COPERNICUS_CLIENT_ID
+        sync: false
+      - key: COPERNICUS_CLIENT_SECRET
+        sync: false
+      - key: EARTH_WORKER_POLL_SECONDS
+        value: "4"
+      - key: EARTH_WORKER_BATCH_SIZE
+        value: "2"
