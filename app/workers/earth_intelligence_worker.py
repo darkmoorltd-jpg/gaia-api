@@ -338,15 +338,254 @@ async def _run_satellite(
     return {"payload": result_payload, "quality_status": quality_status, "confidence": None}, evidence_payload
 
 
+
+GLOBAL_FOREST_WATCH_API_KEY = os.getenv("GLOBAL_FOREST_WATCH_API_KEY", "")
+GFW_DIST_ALERTS_URL = "https://data-api.globalforestwatch.org/dataset/umd_glad_dist_alerts/latest/query/json"
+
+
+def _date_parameter(value: Any, name: str) -> datetime:
+    try:
+        parsed = datetime.strptime(str(value), "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        raise PermanentJobError("invalid_forest_date", f"{name} must use YYYY-MM-DD")
+    return parsed
+
+
+async def _run_sentinel_ndvi_period(
+    client: httpx.AsyncClient,
+    geometry: dict[str, Any],
+    date_from: datetime,
+    date_to: datetime,
+) -> dict[str, Any]:
+    """Return zonal NDVI statistics for one explicit period; no forest classification is inferred."""
+    if date_from >= date_to:
+        raise PermanentJobError("invalid_forest_date_range", "Forest comparison start must precede end")
+    token = await _copernicus_token(client)
+    body = {
+        "input": {
+            "bounds": {
+                "geometry": geometry,
+                "properties": {"crs": "http://www.opengis.net/def/crs/EPSG/0/4326"},
+            },
+            "data": [{
+                "type": "sentinel-2-l2a",
+                "dataFilter": {"maxCloudCoverage": 80, "mosaickingOrder": "leastCC"},
+            }],
+        },
+        "aggregation": {
+            "timeRange": {
+                "from": f"{date_from.date().isoformat()}T00:00:00Z",
+                "to": f"{date_to.date().isoformat()}T23:59:59Z",
+            },
+            "aggregationInterval": {"of": "P10D"},
+            "lastIntervalBehavior": "SHORTEN",
+            "evalscript": _satellite_evalscript("NDVI"),
+            "resx": 10,
+            "resy": 10,
+        },
+        "calculations": {
+            "index": {"statistics": {"default": {"percentiles": {"k": [10, 50, 90]}}}},
+            "dataMask": {"statistics": {"default": {"percentiles": {"k": [10, 50, 90]}}}},
+        },
+    }
+    try:
+        response = await client.post(
+            STATISTICS_URL,
+            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json", "Accept": "application/json"},
+            json=body,
+            timeout=100,
+        )
+    except (httpx.TimeoutException, httpx.NetworkError) as exc:
+        raise RetryableJobError("forest_sentinel_unavailable", type(exc).__name__) from exc
+    if response.status_code in (408, 429, 500, 502, 503, 504):
+        raise RetryableJobError("forest_sentinel_upstream_error", f"Sentinel-2 statistics HTTP {response.status_code}")
+    if response.status_code != 200:
+        raise PermanentJobError("forest_sentinel_rejected", f"Sentinel-2 statistics rejected ({response.status_code})")
+    raw = response.json()
+    rows = raw.get("data") if isinstance(raw, dict) else None
+    rows = rows if isinstance(rows, list) else []
+    means: list[float] = []
+    coverage: list[float] = []
+    for row in rows:
+        outputs = row.get("outputs") or {}
+        stats = (((outputs.get("index") or {}).get("bands") or {}).get("B0") or {}).get("stats") or {}
+        mask = (((outputs.get("dataMask") or {}).get("bands") or {}).get("B0") or {}).get("stats") or {}
+        if isinstance(stats.get("mean"), (int, float)):
+            means.append(float(stats["mean"]))
+        if isinstance(mask.get("mean"), (int, float)):
+            coverage.append(float(mask["mean"]) * 100.0)
+    return {
+        "mean_ndvi": round(sum(means) / len(means), 5) if means else None,
+        "valid_pixel_percentage": round(sum(coverage) / len(coverage), 2) if coverage else None,
+        "interval_count": len(rows),
+        "date_from": date_from.date().isoformat(),
+        "date_to": date_to.date().isoformat(),
+        "intervals": rows,
+    }
+
+
+async def _run_glad_disturbance(
+    client: httpx.AsyncClient,
+    geometry: dict[str, Any],
+    date_from: datetime,
+) -> dict[str, Any]:
+    if not GLOBAL_FOREST_WATCH_API_KEY:
+        raise PermanentJobError(
+            "global_forest_watch_credentials_missing",
+            "GLOBAL_FOREST_WATCH_API_KEY must be configured to query GLAD disturbance data",
+        )
+    # Date is generated from a validated datetime, not accepted as arbitrary SQL.
+    date_literal = date_from.date().isoformat()
+    sql = (
+        "SELECT longitude, latitude, area__ha, umd_glad_landsat_alerts__date, "
+        "umd_glad_landsat_alerts__confidence, umd_glad_dist_alerts__intensity "
+        f"FROM results WHERE umd_glad_landsat_alerts__date >= '{date_literal}' LIMIT 5000"
+    )
+    try:
+        response = await client.post(
+            GFW_DIST_ALERTS_URL,
+            headers={"x-api-key": GLOBAL_FOREST_WATCH_API_KEY, "Content-Type": "application/json", "Accept": "application/json"},
+            json={"sql": sql, "geometry": geometry},
+            timeout=90,
+        )
+    except (httpx.TimeoutException, httpx.NetworkError) as exc:
+        raise RetryableJobError("glad_api_unavailable", type(exc).__name__) from exc
+    if response.status_code in (408, 429, 500, 502, 503, 504):
+        raise RetryableJobError("glad_api_upstream_error", f"Global Forest Watch API HTTP {response.status_code}")
+    if response.status_code != 200:
+        raise PermanentJobError("glad_api_rejected", f"Global Forest Watch API rejected query ({response.status_code})")
+    payload = response.json()
+    if not isinstance(payload, dict) or payload.get("status") not in (None, "success"):
+        raise RetryableJobError("glad_api_invalid_response", "Global Forest Watch returned an unexpected response")
+    alerts = payload.get("data")
+    if not isinstance(alerts, list):
+        raise RetryableJobError("glad_api_invalid_response", "Global Forest Watch response has no data array")
+    area_values = [float(row["area__ha"]) for row in alerts if isinstance(row, dict) and isinstance(row.get("area__ha"), (int, float))]
+    confidence_counts = {"high": 0, "nominal": 0, "low": 0, "unknown": 0}
+    for row in alerts:
+        confidence = str(row.get("umd_glad_landsat_alerts__confidence") or "unknown").lower()
+        confidence_counts[confidence if confidence in ("high", "nominal", "low") else "unknown"] += 1
+    return {
+        "dataset": "umd_glad_dist_alerts",
+        "dataset_version": "latest",
+        "alert_count_returned": len(alerts),
+        "alert_area_ha_returned": round(sum(area_values), 4) if area_values else None,
+        "confidence_counts": confidence_counts,
+        "truncated_at_limit": len(alerts) >= 5000,
+        "alerts": alerts,
+        "source_note": "GLAD DIST alerts indicate vegetation disturbance; they are not, by themselves, confirmed deforestation or legal forest-loss determinations.",
+    }
+
+
+async def _run_forest(client: httpx.AsyncClient, job: dict[str, Any], geometry: dict[str, Any]):
+    params = job.get("request_payload") or {}
+    if not isinstance(params, dict):
+        raise PermanentJobError("invalid_job_parameters", "Forest parameters must be an object")
+    try:
+        days_back = int(params.get("days_back", 365))
+    except (TypeError, ValueError):
+        raise PermanentJobError("invalid_forest_days_back", "days_back must be an integer")
+    if not 30 <= days_back <= 730:
+        raise PermanentJobError("invalid_forest_days_back", "days_back must be between 30 and 730")
+    date_to = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    date_from = date_to - timedelta(days=days_back)
+    comparison_days = min(90, max(30, days_back // 3))
+    recent_from = date_to - timedelta(days=comparison_days)
+    baseline_to = recent_from - timedelta(days=1)
+    baseline_from = baseline_to - timedelta(days=comparison_days - 1)
+
+    glad, recent, baseline = await asyncio.gather(
+        _run_glad_disturbance(client, geometry, date_from),
+        _run_sentinel_ndvi_period(client, geometry, recent_from, date_to),
+        _run_sentinel_ndvi_period(client, geometry, baseline_from, baseline_to),
+    )
+    delta = None
+    if recent["mean_ndvi"] is not None and baseline["mean_ndvi"] is not None:
+        delta = round(recent["mean_ndvi"] - baseline["mean_ndvi"], 5)
+    coverage_values = [
+        value for value in (recent["valid_pixel_percentage"], baseline["valid_pixel_percentage"])
+        if value is not None
+    ]
+    coverage = round(sum(coverage_values) / len(coverage_values), 2) if coverage_values else None
+    quality = "valid"
+    reasons = []
+    if not glad["alerts"] and recent["mean_ndvi"] is None and baseline["mean_ndvi"] is None:
+        quality = "rejected"
+        reasons.append("No GLAD alerts or usable Sentinel-2 observations were returned")
+    elif coverage is None or coverage < 50:
+        quality = "partial"
+        reasons.append("Sentinel-2 valid-pixel coverage is missing or below 50 percent")
+    if glad["truncated_at_limit"]:
+        quality = "partial"
+        reasons.append("GLAD alert response reached the 5,000-record cap; alert totals may be incomplete")
+    if recent["mean_ndvi"] is None or baseline["mean_ndvi"] is None:
+        quality = "partial" if quality != "rejected" else quality
+        reasons.append("NDVI comparison is incomplete because one comparison window has no usable observations")
+
+    result_payload = {
+        "engine": "forest",
+        "analysis_type": "GLAD disturbance alerts plus Sentinel-2 NDVI period comparison",
+        "analysis_window": {"date_from": date_from.date().isoformat(), "date_to": date_to.date().isoformat()},
+        "glad_disturbance": {k: v for k, v in glad.items() if k != "alerts"},
+        "sentinel2_ndvi": {
+            "baseline": {k: v for k, v in baseline.items() if k != "intervals"},
+            "recent": {k: v for k, v in recent.items() if k != "intervals"},
+            "mean_ndvi_change": delta,
+            "interpretation": "A change in NDVI is a vegetation-greenness signal, not a validated tree-cover-loss measurement.",
+        },
+        "quality_reasons": reasons,
+    }
+    evidence = [
+        {
+            "evidence_type": "glad_disturbance_query",
+            "source_name": "Global Forest Watch - UMD GLAD DIST Alerts",
+            "source_record_id": None,
+            "acquisition_at": None,
+            "spatial_resolution_m": 30,
+            "valid_pixel_percentage": None,
+            "source_version": glad["dataset_version"],
+            "metadata": {
+                "dataset": glad["dataset"],
+                "query_start_date": date_from.date().isoformat(),
+                "returned_alert_count": glad["alert_count_returned"],
+                "returned_alert_area_ha": glad["alert_area_ha_returned"],
+                "confidence_counts": glad["confidence_counts"],
+                "truncated_at_limit": glad["truncated_at_limit"],
+                "alerts": glad["alerts"],
+                "interpretation_limit": "Vegetation disturbance alerts are not confirmed deforestation.",
+            },
+        },
+        {
+            "evidence_type": "sentinel2_ndvi_comparison",
+            "source_name": "Copernicus Data Space Ecosystem - Sentinel-2 L2A",
+            "source_record_id": None,
+            "acquisition_at": None,
+            "spatial_resolution_m": 10,
+            "valid_pixel_percentage": coverage,
+            "source_version": "Sentinel-2 L2A; GAIA forest comparison adapter v1",
+            "metadata": {
+                "baseline": baseline,
+                "recent": recent,
+                "mean_ndvi_change": delta,
+                "cloud_shadow_mask": "Sentinel-2 SCL classes 3,8,9,10,11 plus dataMask",
+            },
+        },
+    ]
+    return {"payload": result_payload, "quality_status": quality, "confidence": None}, evidence
+
 async def _process_job(client: httpx.AsyncClient, job: dict[str, Any]) -> None:
     engine = str(job.get("engine") or "")
-    if engine != "satellite":
+    if engine not in ("satellite", "forest"):
         raise PermanentJobError(
             "engine_not_ready",
             f"The {engine or 'unknown'} engine is not registered with this worker yet",
         )
     geometry = await _farm_geometry(client, job)
-    result, evidence = await _run_satellite(client, job, geometry)
+    result, evidence = (
+        await _run_forest(client, job, geometry)
+        if engine == "forest"
+        else await _run_satellite(client, job, geometry)
+    )
 
     serialized = json.dumps(result["payload"], sort_keys=True, separators=(",", ":"), allow_nan=False)
     digest = hashlib.sha256(serialized.encode("utf-8")).hexdigest()
@@ -367,24 +606,30 @@ async def _process_job(client: httpx.AsyncClient, job: dict[str, Any]) -> None:
         prefer="resolution=merge-duplicates,return=minimal",
     )
 
-    # Evidence replacement is safe on retry: each job has one deterministic
-    # evidence record for this adapter and the result upsert is keyed by job_id.
-    await _rest(
-        client, "DELETE", "earth_intelligence_evidence",
-        params={"job_id": f"eq.{job_id}", "evidence_type": "eq.satellite_statistics"},
-        prefer="return=minimal",
+    # Replace evidence for this job on retry; the result row is keyed by job_id.
+    evidence_types = (
+        ["satellite_statistics"] if isinstance(evidence, dict)
+        else ["glad_disturbance_query", "sentinel2_ndvi_comparison"]
     )
-    evidence_row = {
-        **evidence,
-        "job_id": job_id,
-        "processed_at": datetime.now(timezone.utc).isoformat(),
-        "content_sha256": digest,
-    }
-    await _rest(
-        client, "POST", "earth_intelligence_evidence",
-        payload=evidence_row,
-        prefer="return=minimal",
-    )
+    for evidence_type in evidence_types:
+        await _rest(
+            client, "DELETE", "earth_intelligence_evidence",
+            params={"job_id": f"eq.{job_id}", "evidence_type": f"eq.{evidence_type}"},
+            prefer="return=minimal",
+        )
+    evidence_rows = [evidence] if isinstance(evidence, dict) else evidence
+    for evidence_item in evidence_rows:
+        evidence_row = {
+            **evidence_item,
+            "job_id": job_id,
+            "processed_at": datetime.now(timezone.utc).isoformat(),
+            "content_sha256": digest,
+        }
+        await _rest(
+            client, "POST", "earth_intelligence_evidence",
+            payload=evidence_row,
+            prefer="return=minimal",
+        )
 
     updated = await _rest(
         client, "PATCH", "earth_intelligence_jobs",
