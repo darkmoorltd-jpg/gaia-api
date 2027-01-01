@@ -73,6 +73,14 @@ async def _db(method: str, table: str, params: Dict[str, str] = None,
             params=params or {}, headers=_headers(prefer), json=payload,
         )
     if response.status_code >= 400:
+        # Postgres unique_violation is the atomic backstop for concurrent retries.
+        # Translate it to a stable client conflict instead of a generic storage error.
+        try:
+            error_body = response.json()
+        except ValueError:
+            error_body = {}
+        if response.status_code == 409 or error_body.get("code") == "23505":
+            raise HTTPException(409, "This message has already been submitted")
         # Do not expose PostgREST internals or database details to clients.
         raise HTTPException(503, "Conversation storage request failed")
     if not response.content:
