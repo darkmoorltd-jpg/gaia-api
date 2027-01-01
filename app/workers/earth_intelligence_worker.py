@@ -11,6 +11,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import signal
 import socket
 import time
@@ -340,7 +341,7 @@ async def _run_satellite(
 
 
 GLOBAL_FOREST_WATCH_API_KEY = os.getenv("GLOBAL_FOREST_WATCH_API_KEY", "")
-GFW_DIST_ALERTS_URL = "https://data-api.globalforestwatch.org/dataset/umd_glad_dist_alerts/latest/query/json"
+GFW_DIST_DATASET_URL = "https://data-api.globalforestwatch.org/dataset/umd_glad_dist_alerts"
 
 
 def _date_parameter(value: Any, name: str) -> datetime:
@@ -434,6 +435,21 @@ async def _run_glad_disturbance(
             "global_forest_watch_credentials_missing",
             "GLOBAL_FOREST_WATCH_API_KEY must be configured to query GLAD disturbance data",
         )
+    headers = {"x-api-key": GLOBAL_FOREST_WATCH_API_KEY, "Accept": "application/json"}
+    try:
+        version_response = await client.get(GFW_DIST_DATASET_URL, headers=headers, timeout=30)
+    except (httpx.TimeoutException, httpx.NetworkError) as exc:
+        raise RetryableJobError("glad_metadata_unavailable", type(exc).__name__) from exc
+    if version_response.status_code in (408, 429, 500, 502, 503, 504):
+        raise RetryableJobError("glad_metadata_upstream_error", f"Global Forest Watch metadata HTTP {version_response.status_code}")
+    if version_response.status_code != 200:
+        raise PermanentJobError("glad_metadata_rejected", f"Global Forest Watch metadata rejected ({version_response.status_code})")
+    metadata = version_response.json()
+    versions = ((metadata.get("data") or {}).get("versions") or []) if isinstance(metadata, dict) else []
+    dataset_version = versions[-1] if isinstance(versions, list) and versions else None
+    if not isinstance(dataset_version, str) or not re.fullmatch(r"v[0-9]{8}", dataset_version):
+        raise RetryableJobError("glad_metadata_invalid", "Global Forest Watch did not provide a recognized immutable dataset version")
+
     # Date is generated from a validated datetime, not accepted as arbitrary SQL.
     date_literal = date_from.date().isoformat()
     sql = (
@@ -443,8 +459,8 @@ async def _run_glad_disturbance(
     )
     try:
         response = await client.post(
-            GFW_DIST_ALERTS_URL,
-            headers={"x-api-key": GLOBAL_FOREST_WATCH_API_KEY, "Content-Type": "application/json", "Accept": "application/json"},
+            f"{GFW_DIST_DATASET_URL}/{dataset_version}/query/json",
+            headers={**headers, "Content-Type": "application/json"},
             json={"sql": sql, "geometry": geometry},
             timeout=90,
         )
@@ -467,7 +483,7 @@ async def _run_glad_disturbance(
         confidence_counts[confidence if confidence in ("high", "nominal", "low") else "unknown"] += 1
     return {
         "dataset": "umd_glad_dist_alerts",
-        "dataset_version": "latest",
+        "dataset_version": dataset_version,
         "alert_count_returned": len(alerts),
         "alert_area_ha_returned": round(sum(area_values), 4) if area_values else None,
         "confidence_counts": confidence_counts,
