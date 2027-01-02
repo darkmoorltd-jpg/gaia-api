@@ -515,7 +515,7 @@ async def verify_crop(
         "verification_metadata": {
             "plantnet_raw": plantnet_raw,
             "deepseek_vision": decision.get("vision_analysis"),
-            "chemical_status": decision.get("chemical_status"),
+            "chemical_status": decision.get("chemical_status"),\n            "leaf_morphology": decision.get("leaf_morphology"),\n            "growth_stage_assessment": decision.get("growth_stage_assessment"),\n            "chemical_recommendations": decision.get("chemical_recommendations"),\n            "prevention": decision.get("prevention"),
             "plantnet_candidates": pn_species,
             "plantnet_matches": pn_matches[:3],
             "manual_species": manual_species,
@@ -809,6 +809,17 @@ async def weed_diagnose(
                 }
                 if supa_post("weedid_recommendations", row):
                     rec_count += 1
+
+    if assessment_id:
+        for product in decision.get("chemical_recommendations") or []:
+            if not isinstance(product, dict):
+                continue
+            supa_post("weedid_recommendations", {
+                "assessment_id": assessment_id,
+                "management_category": "chemical",
+                "title": str(product.get("product_name") or "Registered herbicide")[:120],
+                "description": json.dumps(product, ensure_ascii=False),
+            })
 
     # ── Save occurrence (spatial evidence) ──
     if latitude is not None and longitude is not None and top_species_id:
