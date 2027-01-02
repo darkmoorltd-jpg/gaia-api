@@ -14,9 +14,9 @@
 
 - Source: Copernicus Global Land Service CGLS-LC100 Collection 3, mirrored publicly by Digital Earth Africa in s3://deafrica-input-datasets/cgls_landcover/<year>/.
 - Comparison: 2015 base versus 2019 near-real-time, same collection and FAO LCCS class schema.
-- Resolution: 100 m; 20° x 20° source tiles.
-- The worker discovers and downloads the matching discrete classification GeoTIFFs, verifies each downloaded file with SHA-256, then performs parcel-masked class counts and transition counts.
-- Parcels crossing a source tile boundary are rejected; multi-tile mosaicking is not yet implemented.
+- Resolution: 100 m; Digital Earth Africa publishes one Africa-wide classification GeoTIFF for each supported year in its public S3 mirror.
+- The worker discovers and downloads the 2015 and 2019 annual classification rasters, verifies each downloaded file with SHA-256, then performs parcel-masked class counts and transition counts.
+- The processor rejects parcels not fully covered by both annual rasters; it never extrapolates across missing coverage.
 - The 2019 map is NRT. The 2019 change-confidence layer is not currently applied to the 2015–2019 transition calculation.
 - CGLS documentation warns that small, fragmented fields (particularly below about 0.5 ha) can be difficult to classify and that cropland commission/omission errors are possible in Nigeria and Ghana. The 100 m output is not a farm-boundary or field-level crop verification product. Published level-1 accuracy is approximately 80% over Africa; results should be treated as screening, not ground truth.
 - Class transitions are screening evidence only. They do not establish legality, ownership, deforestation date or EUDR compliance.
