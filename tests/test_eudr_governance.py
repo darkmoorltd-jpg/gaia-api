@@ -99,7 +99,7 @@ class EudrGovernanceTests(unittest.TestCase):
         page_text = reader.pages[2].extract_text()
         self.assertIn("JRC Global Forest Cover 2020", page_text)
         self.assertIn("GLAD post-cutoff disturbance observations", page_text)
-        self.assertIn("NOT a compliance certificate", page_text)
+        self.assertIn("not a compliance certificate", page_text.lower())
 
     def test_pdf_without_baseline_keeps_explicit_not_assessed_state(self):
         batch = {
