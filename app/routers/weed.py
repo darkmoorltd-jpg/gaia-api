@@ -1,4 +1,5 @@
-from fastapi import APIRouter, File, UploadFile, Form, Header, HTTPException
+from fastapi import APIRouter
+from starlette.concurrency import run_in_threadpool, File, UploadFile, Form, Header, HTTPException
 from pydantic import BaseModel
 from typing import Optional, List
 import os, io, time, json, uuid, hashlib
@@ -732,7 +733,8 @@ async def weed_diagnose(
                 "limit": "200",
             })
 
-    decision_result = analyze_weed_image(
+    decision_result = await run_in_threadpool(
+        analyze_weed_image,
         image_bytes=image_bytes,
         plantnet_raw=plantnet_raw or {},
         rag_bundle=rag_bundle,
