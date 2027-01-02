@@ -19,8 +19,8 @@ def parcel_centroid(g:dict[str,Any])->tuple[float,float]:
         pts.append((lon,lat))
     return sum(p[0] for p in pts)/len(pts),sum(p[1] for p in pts)/len(pts)
 async def analyse_parcel_climate(client:httpx.AsyncClient,geometry:dict[str,Any],*,start_year:int=2015,end_year:int|None=None)->dict[str,Any]:
-    today=date.today(); end_year=end_year or today.year-1
-    if start_year<1984 or end_year>today.year-1 or start_year>end_year or end_year-start_year>30: raise ClimateDataError("Use completed years between 1984 and last year; maximum 30 years.")
+    today=date.today(); latest_complete_year=today.year-1 if today.month>=4 else today.year-2; end_year=end_year or latest_complete_year
+    if start_year<1984 or end_year>latest_complete_year or start_year>end_year or end_year-start_year>30: raise ClimateDataError("Use completed years between 1984 and last year; maximum 30 years.")
     lon,lat=parcel_centroid(geometry)
     params={"parameters":PARAMETERS,"community":"AG","longitude":f"{lon:.6f}","latitude":f"{lat:.6f}","start":str(start_year),"end":str(end_year),"format":"JSON"}
     try: response=await client.get(NASA_POWER_MONTHLY_URL,params=params,timeout=90)
@@ -44,6 +44,12 @@ async def analyse_parcel_climate(client:httpx.AsyncClient,geometry:dict[str,Any]
         if row["PRECTOTCORR"] is not None:
             row["PRECTOTCORR_monthly_total_mm"]=round(row["PRECTOTCORR"]*calendar.monthrange(int(row["month"][:4]),int(row["month"][4:6]))[1],2)
     annual={}
+    month_climatology={}
+    for month in range(1,13):
+        mrows=[r for r in rows if int(r["month"][4:6])==month]
+        rain_m=[r["PRECTOTCORR_monthly_total_mm"] for r in mrows if r.get("PRECTOTCORR_monthly_total_mm") is not None]
+        temp_m=[r["T2M"] for r in mrows if r["T2M"] is not None]
+        month_climatology[f"{month:02d}"]={"mean_precipitation_total_mm":round(sum(rain_m)/len(rain_m),2) if rain_m else None,"mean_temperature_c":round(sum(temp_m)/len(temp_m),2) if temp_m else None,"years_with_rainfall_data":len(rain_m),"years_with_temperature_data":len(temp_m)}
     for y in sorted({k[:4] for k in keys}):
         yr=[r for r in rows if r["month"].startswith(y)]
         rain=[r["PRECTOTCORR_monthly_total_mm"] for r in yr if r.get("PRECTOTCORR_monthly_total_mm") is not None]
@@ -53,4 +59,4 @@ async def analyse_parcel_climate(client:httpx.AsyncClient,geometry:dict[str,Any]
     solar=[r["ALLSKY_SFC_SW_DWN"] for r in rows if r["ALLSKY_SFC_SW_DWN"] is not None]
     digest=hashlib.sha256(json.dumps(raw,sort_keys=True,separators=(",",":"),allow_nan=False).encode()).hexdigest()
     full=sum(1 for v in annual.values() if v["months_with_rainfall_data"]>=10 and v["months_with_temperature_data"]>=10)
-    return {"engine":"climate","source":"NASA POWER Monthly Point API","source_url":NASA_POWER_MONTHLY_URL,"community":"AG","parameters":list(parsed),"period":{"start_year":start_year,"end_year":end_year},"parcel_location":{"longitude":round(lon,6),"latitude":round(lat,6)},"spatial_method":"polygon_vertex_mean_location_to_nearest_POWER_grid_cell","nominal_grid_resolution":"approximately_0.5_degree_for_meteorological_parameters","spatial_limitation":"Representative grid-cell time series, not parcel-wide zonal statistics; small parcels can share a grid cell.","monthly_records":rows,"annual_summaries":annual,"summary":{"mean_daily_precipitation_rate_mm_day":round(sum(rain)/len(rain),3) if rain else None,"mean_temperature_c":round(sum(temp)/len(temp),2) if temp else None,"mean_all_sky_solar_radiation":round(sum(solar)/len(solar),2) if solar else None,"valid_month_count":len(keys),"complete_year_count":full},"quality_status":"valid" if full>=max(1,(end_year-start_year+1)*.8) else "partial","source_response_sha256":digest,"interpretation_warning":"Gridded meteorological estimate, not a farm weather-station measurement or crop-specific forecast."}
+    return {"engine":"climate","source":"NASA POWER Monthly Point API","source_url":NASA_POWER_MONTHLY_URL,"community":"AG","parameters":list(parsed),"period":{"start_year":start_year,"end_year":end_year},"parcel_location":{"longitude":round(lon,6),"latitude":round(lat,6)},"spatial_method":"polygon_vertex_mean_location_to_nearest_POWER_grid_cell","nominal_grid_resolution":"approximately_0.5_degree_for_meteorological_parameters","spatial_limitation":"Representative grid-cell time series, not parcel-wide zonal statistics; small parcels can share a grid cell.","monthly_records":rows,"annual_summaries":annual,"monthly_climatology":month_climatology,"summary":{"mean_daily_precipitation_rate_mm_day":round(sum(rain)/len(rain),3) if rain else None,"mean_temperature_c":round(sum(temp)/len(temp),2) if temp else None,"mean_all_sky_solar_radiation":round(sum(solar)/len(solar),2) if solar else None,"valid_month_count":len(keys),"complete_year_count":full},"quality_status":"valid" if full>=max(1,(end_year-start_year+1)*.8) else "partial","source_response_sha256":digest,"interpretation_warning":"Gridded meteorological estimate, not a farm weather-station measurement or crop-specific forecast."}
