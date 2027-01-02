@@ -200,7 +200,7 @@ async def _deepseek_delete_file(file_id: Optional[str]):
     async with httpx.AsyncClient(timeout=20) as client:
         response = await client.delete(DEEPSEEK_FILES_URL + "/" + file_id,
             headers={"Authorization": "Bearer " + key})
-    if response.status_code >= 400:
+    if response.status_code >= 400 and response.status_code != 404:
         raise HTTPException(503, "Parsed document could not be deleted from the AI provider")
 
 
