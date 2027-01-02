@@ -4,7 +4,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.routers.assistant_chat import (
-    AssistantChatRequest, ConversationCreate, DEEPSEEK_MODEL, _load_image_data_url, _system_prompt, _user, _uuid, _compose_user_content,
+    AssistantChatRequest, ConversationCreate, DEEPSEEK_MODEL, _load_image_data_url, _system_prompt, _user, _uuid, _compose_user_content, _latest_attachment_ids,
 )
 
 
@@ -109,3 +109,22 @@ def test_compose_user_content_keeps_image_blocks():
     image_block = {"type": "image_url", "image_url": {"url": "data:image/png;base64,AA=="}}
     result = _compose_user_content("Describe this image", [image_block])
     assert image_block in result
+
+
+
+def test_latest_attachment_ids_reuses_most_recent_user_file_set():
+    older = str(uuid.uuid4())
+    newest = str(uuid.uuid4())
+    history = [
+        {"role": "assistant", "metadata": {}},
+        {"role": "user", "metadata": {"attachments": [{"id": newest, "file_name": "latest.pdf"}]}},
+        {"role": "user", "metadata": {"attachments": [{"id": older, "file_name": "older.pdf"}]}},
+    ]
+    assert _latest_attachment_ids(history) == [newest]
+
+
+def test_latest_attachment_ids_ignores_malformed_metadata():
+    assert _latest_attachment_ids([
+        {"role": "user", "metadata": {"attachments": [{"id": "not-a-uuid"}]}},
+        {"role": "assistant", "metadata": {}},
+    ]) == []
