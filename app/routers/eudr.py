@@ -570,13 +570,12 @@ async def process_eudr_forest_baseline(
 
     raster_path = os.getenv("JRC_GFC2020_V4_RASTER_PATH", "").strip()
     source_uri = os.getenv("JRC_GFC2020_V4_SOURCE_URI", "").strip()
-    non_forest_raw = os.getenv("JRC_GFC2020_V4_NON_FOREST_VALUES", "").strip()
+    # JRC's GFC2020 binary raster uses 1 for forest and 0 for non-forest/absence.
+    # Keep the values configurable so a future source encoding change fails visibly.
+    non_forest_raw = os.getenv("JRC_GFC2020_V4_NON_FOREST_VALUES", "0").strip()
     forest_raw = os.getenv("JRC_GFC2020_V4_FOREST_VALUES", "1").strip()
     if not raster_path or not source_uri or not source_uri.startswith("https://"):
         raise HTTPException(503, "JRC GFC2020 V4 raster path and official HTTPS source URI are not configured.")
-    if not non_forest_raw:
-        raise HTTPException(503, "Documented JRC non-forest class codes are not configured; no class will be guessed.")
-
     try:
         forest_values = {int(value.strip()) for value in forest_raw.split(",") if value.strip()}
         non_forest_values = {int(value.strip()) for value in non_forest_raw.split(",") if value.strip()}
