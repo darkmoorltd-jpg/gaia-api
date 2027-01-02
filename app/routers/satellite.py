@@ -453,7 +453,11 @@ async def satellite_wmts(
         to_dt = time.strftime("%Y-%m-%d", time.gmtime())
         time_param = f"{from_dt}/{to_dt}"
     else:
-        time_param = "2023-01-01/2026-12-31"
+        # "latest" must advance with the current date; a fixed 2026 end date
+        # silently makes this layer stale after the configured period.
+        from_dt = time.strftime("%Y-%m-%d", time.gmtime(time.time() - 365 * 86400))
+        to_dt = time.strftime("%Y-%m-%d", time.gmtime())
+        time_param = f"{from_dt}/{to_dt}"
 
     token = await _get_token()
     url = (
