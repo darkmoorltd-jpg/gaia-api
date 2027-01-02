@@ -21,14 +21,15 @@ SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
 SUPABASE_API_KEY = os.environ.get("SUPABASE_ANON_KEY", "") or os.environ.get("SUPABASE_SERVICE_KEY", "")
 SUPABASE_SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
 FOREST_WORKER_ENABLED = os.environ.get("EARTH_INTELLIGENCE_WORKER_ENABLED", "false").lower() == "true"
-LAND_CLIMATE_WORKER_ENABLED = os.environ.get("LAND_CLIMATE_WORKER_ENABLED", "false").lower() == "true"
+CLIMATE_WORKER_ENABLED = os.environ.get("CLIMATE_WORKER_ENABLED", "false").lower() == "true"
+LAND_USE_WORKER_ENABLED = os.environ.get("LAND_USE_WORKER_ENABLED", "false").lower() == "true"
 
 ENGINES = [
     {"id": "satellite", "name": "Satellite Intelligence", "status": "existing_pipeline_not_queued"},
     {"id": "forest", "name": "Forest Intelligence", "status": "ready" if FOREST_WORKER_ENABLED else "worker_adapter_implemented_not_deployed"},
     {"id": "eudr", "name": "EUDR Evidence", "status": "partial"},
-    {"id": "land_use", "name": "Land-Use Intelligence", "status": "worker_ready" if LAND_CLIMATE_WORKER_ENABLED else "awaiting_worker_enablement_and_raster_assets"},
-    {"id": "climate", "name": "Climate Intelligence", "status": "worker_ready" if LAND_CLIMATE_WORKER_ENABLED else "awaiting_worker_enablement"},
+    {"id": "land_use", "name": "Land-Use Intelligence", "status": "worker_ready" if LAND_USE_WORKER_ENABLED else "awaiting_CGLS_asset_staging"},
+    {"id": "climate", "name": "Climate Intelligence", "status": "worker_ready" if CLIMATE_WORKER_ENABLED else "awaiting_worker_enablement"},
     {"id": "agriculture", "name": "Agricultural Monitoring", "status": "partial"},
 ]
 
@@ -84,11 +85,11 @@ async def earth_intelligence_capabilities(authorization: Optional[str] = Header(
         "shared_foundation": ["authenticated_farm_context", "geojson_structural_validation", "provenance_contract"],
         "engines": ENGINES,
         "processing_jobs": {
-            "submission_available": FOREST_WORKER_ENABLED or LAND_CLIMATE_WORKER_ENABLED,
+            "submission_available": FOREST_WORKER_ENABLED or CLIMATE_WORKER_ENABLED or LAND_USE_WORKER_ENABLED,
             "durable_persistence": True,
-            "worker_execution_configured": FOREST_WORKER_ENABLED or LAND_CLIMATE_WORKER_ENABLED,
-            "worker_engines": (["forest"] if FOREST_WORKER_ENABLED else []) + (["climate", "land_use"] if LAND_CLIMATE_WORKER_ENABLED else []),
-            "reason": None if (FOREST_WORKER_ENABLED or LAND_CLIMATE_WORKER_ENABLED) else "Background workers are not enabled; no job will be accepted.",
+            "worker_execution_configured": FOREST_WORKER_ENABLED or CLIMATE_WORKER_ENABLED or LAND_USE_WORKER_ENABLED,
+            "worker_engines": (["forest"] if FOREST_WORKER_ENABLED else []) + (["climate"] if CLIMATE_WORKER_ENABLED else []) + (["land_use"] if LAND_USE_WORKER_ENABLED else []),
+            "reason": None if (FOREST_WORKER_ENABLED or CLIMATE_WORKER_ENABLED or LAND_USE_WORKER_ENABLED) else "Background workers are not enabled; no job will be accepted.",
         },
     }
 
@@ -197,8 +198,10 @@ async def create_earth_intelligence_job(
             503,
             "Forest processing is unavailable until the GLAD worker is deployed and configured. No job was queued.",
         )
-    if payload.engine in ("climate", "land_use") and not LAND_CLIMATE_WORKER_ENABLED:
-        raise HTTPException(503, "Climate and Land-Use processing is not enabled on the production worker. No job was queued.")
+    if payload.engine == "climate" and not CLIMATE_WORKER_ENABLED:
+        raise HTTPException(503, "Climate processing is not enabled on the production worker. No job was queued.")
+    if payload.engine == "land_use" and not LAND_USE_WORKER_ENABLED:
+        raise HTTPException(503, "Land-Use processing is disabled until consistent CGLS raster assets are staged. No job was queued.")
     if payload.engine not in ("forest", "climate", "land_use"):
         raise HTTPException(501, f"The {payload.engine} engine is not yet executable. No job was queued.")
     farm_id = str(payload.farm_id)
