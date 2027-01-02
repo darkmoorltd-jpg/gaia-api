@@ -1,12 +1,6 @@
 name: GAIA scheduled forest alert processing
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "app/workers/forest_alert_worker.py"
-      - "app/workers/run_forest_alert_batch.py"
-      - ".github/workflows/forest-alert-worker-scheduled.yml"
   schedule:
     # A bounded batch every 15 minutes; no always-on paid worker is required.
     - cron: "*/15 * * * *"
