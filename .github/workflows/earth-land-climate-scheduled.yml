@@ -1,6 +1,15 @@
 name: GAIA Climate and Land-Use Intelligence
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "app/services/nasa_power.py"
+      - "app/services/land_use_change.py"
+      - "app/workers/land_climate_worker.py"
+      - "tests/test_land_climate_engines.py"
+      - "requirements-worker.txt"
+      - ".github/workflows/earth-land-climate-scheduled.yml"
   schedule:
     - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
@@ -35,15 +44,11 @@ jobs:
           cache-dependency-path: requirements-worker.txt
       - name: Install worker and raster dependencies
         run: python -m pip install --disable-pip-version-check -r requirements-worker.txt
-      - name: Validate queue credentials
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ -z "${SUPABASE_SERVICE_KEY:-}" ]; then
-            echo "::error::Missing repository secret SUPABASE_SERVICE_KEY"
-            exit 1
-          fi
       - name: Test climate and land-use engines
         run: PYTHONPATH=. python -m unittest discover -s tests -p "test_land_climate_engines.py" -v
       - name: Process one bounded climate and land-use batch
+        if: env.SUPABASE_SERVICE_KEY != ''
         run: PYTHONPATH=. python -m app.workers.land_climate_worker
+      - name: Report worker skipped because credentials are missing
+        if: env.SUPABASE_SERVICE_KEY == ''
+        run: echo "::warning::Engine tests passed, but production processing was skipped because SUPABASE_SERVICE_KEY is not configured."
