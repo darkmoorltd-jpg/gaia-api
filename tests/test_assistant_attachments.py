@@ -1,6 +1,7 @@
 import asyncio
 import io
 import uuid
+import zipfile
 
 import pytest
 from fastapi import HTTPException
@@ -245,15 +246,43 @@ def test_invalid_provider_file_reference_is_rejected():
     assert attachments._provider_file_id(stored) is None
 
 
+
 @pytest.mark.parametrize(
-    "extension,mime,signature",
+    "extension,valid,invalid",
     [
-        (".pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation", b"PK\\x03\\x04"),
-        (".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", b"PK\\x03\\x04"),
-        (".ppt", "application/vnd.ms-powerpoint", b"\\xd0\\xcf\\x11\\xe0\\xa1\\xb1\\x1a\\xe1"),
-        (".xls", "application/vnd.ms-excel", b"\\xd0\\xcf\\x11\\xe0\\xa1\\xb1\\x1a\\xe1"),
+        (".pptx", b"PK\x03\x04valid", b"not-a-zip"),
+        (".xlsx", b"PK\x03\x04valid", b"not-a-zip"),
+        (".ppt", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1legacy", b"bad"),
+        (".xls", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1legacy", b"bad"),
+        (".pdf", b"%PDF-1.7", b"not-a-pdf"),
     ],
 )
-def test_office_formats_are_allowlisted_and_have_signature_checks(extension, mime, signature):
-    assert attachments.ALLOWED[extension] == mime
-    assert signature
+def test_office_and_pdf_signatures_are_checked(extension, valid, invalid):
+    assert attachments._has_valid_signature(extension, valid)
+    assert not attachments._has_valid_signature(extension, invalid)
+
+
+def test_pptx_archive_must_contain_presentation_manifest():
+    raw = io.BytesIO()
+    with zipfile.ZipFile(raw, "w") as archive:
+        archive.writestr("[Content_Types].xml", "<Types/>")
+        archive.writestr("ppt/presentation.xml", "<presentation/>")
+    attachments._validate_office_zip(".pptx", raw.getvalue())
+
+
+def test_xlsx_archive_must_contain_workbook_manifest():
+    raw = io.BytesIO()
+    with zipfile.ZipFile(raw, "w") as archive:
+        archive.writestr("[Content_Types].xml", "<Types/>")
+        archive.writestr("xl/workbook.xml", "<workbook/>")
+    attachments._validate_office_zip(".xlsx", raw.getvalue())
+
+
+def test_invalid_pptx_archive_is_rejected():
+    raw = io.BytesIO()
+    with zipfile.ZipFile(raw, "w") as archive:
+        archive.writestr("[Content_Types].xml", "<Types/>")
+        archive.writestr("xl/workbook.xml", "<workbook/>")
+    with pytest.raises(HTTPException) as error:
+        attachments._validate_office_zip(".pptx", raw.getvalue())
+    assert error.value.status_code == 415
