@@ -93,7 +93,41 @@ def _sentinel_token():
     return None
 
 
-def _sentinel_image(bbox, date_from, date_to, size=600):
+def _sentinel_bounds(bbox, polygon=None):
+    """Build Sentinel Hub bounds that preserve the saved farm polygon.
+
+    A bounding box is retained for request tiling, while the GeoJSON geometry
+    masks pixels outside the actual parcel. GPS-only batches intentionally use
+    the bbox because they have no surveyed polygon.
+    """
+    bounds = {
+        "bbox": bbox,
+        "properties": {"crs": "http://www.opengis.net/def/crs/EPSG/0/4326"},
+    }
+    if polygon is None:
+        return bounds
+    if not isinstance(polygon, list) or len(polygon) < 3:
+        raise ValueError("Farm polygon must contain at least three vertices.")
+    ring = []
+    for point in polygon:
+        if not isinstance(point, dict):
+            raise ValueError("Farm polygon vertices must be latitude/longitude objects.")
+        try:
+            lat, lon = float(point["lat"]), float(point["lon"])
+        except (KeyError, TypeError, ValueError):
+            raise ValueError("Farm polygon contains an invalid coordinate.")
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            raise ValueError("Farm polygon coordinate is outside WGS84 bounds.")
+        ring.append([lon, lat])
+    if len({(p[0], p[1]) for p in ring}) < 3:
+        raise ValueError("Farm polygon must contain at least three distinct vertices.")
+    if ring[0] != ring[-1]:
+        ring.append(ring[0])
+    bounds["geometry"] = {"type": "Polygon", "coordinates": [ring]}
+    return bounds
+
+
+def _sentinel_image(bbox, date_from, date_to, size=600, polygon=None):
     token = _sentinel_token()
     if not token:
         return None
@@ -106,7 +140,7 @@ def _sentinel_image(bbox, date_from, date_to, size=600):
     """
     payload = {
         "input": {
-            "bounds": {"bbox": bbox, "properties": {"crs": "http://www.opengis.net/def/crs/EPSG/0/4326"}},
+            "bounds": _sentinel_bounds(bbox, polygon),
             "data": [{"type": "sentinel-2-l2a", "dataFilter": {"timeRange": {"from": f"{date_from}T00:00:00Z", "to": f"{date_to}T23:59:59Z"}, "maxCloudCoverage": 30, "mosaickingOrder": "leastCC"}}],
         },
         "output": {"width": size, "height": size, "responses": [{"identifier": "default", "format": {"type": "image/png"}}]},
@@ -126,14 +160,14 @@ def _sentinel_image(bbox, date_from, date_to, size=600):
     return None
 
 
-def _sentinel_ndvi(bbox, date_from, date_to):
+def _sentinel_ndvi(bbox, date_from, date_to, polygon=None):
     """Fetch average NDVI using Sentinel Statistical API."""
     token = _sentinel_token()
     if not token:
         return None
     payload = {
         "input": {
-            "bounds": {"bbox": bbox, "properties": {"crs": "http://www.opengis.net/def/crs/EPSG/0/4326"}},
+            "bounds": _sentinel_bounds(bbox, polygon),
             "data": [{"type": "sentinel-2-l2a", "dataFilter": {"timeRange": {"from": f"{date_from}T00:00:00Z", "to": f"{date_to}T23:59:59Z"}, "maxCloudCoverage": 30}}],
         },
         "aggregation": {
@@ -266,7 +300,7 @@ def _generate_pdf(batch, farmer, events) -> bytes:
     source = "Google Maps · Maxar"
     if img_cur is None:
         today = datetime.now()
-        img_cur = _sentinel_image(bbox, (today - timedelta(days=60)).strftime("%Y-%m-%d"), today.strftime("%Y-%m-%d"), size=600)
+        img_cur = _sentinel_image(bbox, (today - timedelta(days=60)).strftime("%Y-%m-%d"), today.strftime("%Y-%m-%d"), size=600, polygon=polygon)
         source = "Sentinel-2 L2A · ESA Copernicus"
 
     if img_cur:
@@ -303,11 +337,11 @@ def _generate_pdf(batch, farmer, events) -> bytes:
 
     # Fetch 2015 baseline + current
     today = datetime.now()
-    img_2015 = _sentinel_image(bbox, "2015-01-01", "2015-12-31", size=600)
-    ndvi_2015 = _sentinel_ndvi(bbox, "2015-01-01", "2015-12-31")
+    img_2015 = _sentinel_image(bbox, "2015-01-01", "2015-12-31", size=600, polygon=polygon)
+    ndvi_2015 = _sentinel_ndvi(bbox, "2015-01-01", "2015-12-31", polygon=polygon)
 
-    img_now = _sentinel_image(bbox, (today - timedelta(days=90)).strftime("%Y-%m-%d"), today.strftime("%Y-%m-%d"), size=600)
-    ndvi_now = _sentinel_ndvi(bbox, (today - timedelta(days=90)).strftime("%Y-%m-%d"), today.strftime("%Y-%m-%d"))
+    img_now = _sentinel_image(bbox, (today - timedelta(days=90)).strftime("%Y-%m-%d"), today.strftime("%Y-%m-%d"), size=600, polygon=polygon)
+    ndvi_now = _sentinel_ndvi(bbox, (today - timedelta(days=90)).strftime("%Y-%m-%d"), today.strftime("%Y-%m-%d"), polygon=polygon)
 
     cw = (W - 100) / 2
     ch = cw
