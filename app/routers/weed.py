@@ -211,6 +211,8 @@ async def admin_record_pesticide_availability(
     status = payload.availability_status.strip().lower()
     if status not in {"in_stock", "out_of_stock", "unknown"}:
         raise HTTPException(422, "availability_status must be in_stock, out_of_stock or unknown.")
+    if status == "in_stock" and (not payload.source_url or not payload.supplier_contact):
+        raise HTTPException(422, "In-stock claims require a verifiable source URL and supplier contact.")
     if payload.source_url and not payload.source_url.startswith("https://"):
         raise HTTPException(422, "Supplier verification source must use HTTPS.")
     from datetime import datetime, timezone
