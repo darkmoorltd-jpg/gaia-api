@@ -65,14 +65,21 @@ jobs:
           PYTHONPATH=. python - <<'PY'
           import asyncio
           import httpx
-          from app.services.cgls_catalog import _keys, classification_key
+          from app.services.cgls_catalog import _keys, classification_key, BUCKET_URL
+          from urllib.parse import quote
           async def main():
               async with httpx.AsyncClient(timeout=60) as client:
                   for year in (2015, 2019):
                       keys = await _keys(client, year)
                       expected = f"cgls_landcover/{year}/cgls_landcover_{year}_classification.tif"
                       print("CATALOGUE", year, "KEY_COUNT", len(keys), "SAMPLE_KEYS", keys[:30])
-                      assert classification_key(keys, year) == expected
+                      key = classification_key(keys, year)
+                      assert key == expected
+                      head = await client.head(BUCKET_URL + quote(key, safe="/"), timeout=60)
+                      assert head.status_code == 200, f"CGLS object HEAD failed: HTTP {head.status_code}"
+                      size = int(head.headers.get("content-length", "0"))
+                      print("CGLS_ASSET", year, "bytes", size, "uri", key)
+                      assert 0 < size <= 1500 * 1024 * 1024, f"Unexpected CGLS raster size: {size}"
           asyncio.run(main())
           PY
       - name: Process one bounded climate and land-use batch
