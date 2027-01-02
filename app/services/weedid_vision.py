@@ -12,6 +12,7 @@ import base64
 import json
 import os
 import re
+from datetime import date
 from typing import Any
 
 import requests
@@ -72,6 +73,50 @@ def _registered_products(bundle: list[dict[str, Any]], country_code: str | None)
 
     walk(bundle)
     return found[:100]
+
+
+def _as_values(value: Any) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, list):
+        return [str(item).strip().lower() for item in value if item is not None and str(item).strip()]
+    return [part.strip().lower() for part in re.split(r"[,;|]", str(value)) if part.strip()]
+
+
+def _product_scope_matches(
+    product: dict[str, Any],
+    crop_species: dict[str, Any],
+    weed_label: str | None,
+) -> bool:
+    """Require explicit crop and weed scope on the pesticide label record."""
+    crop_terms = _as_values(crop_species.get("common_names"))
+    crop_terms.extend(_as_values(crop_species.get("scientific_name")))
+    crop_terms.extend(_as_values(crop_species.get("crop_key")))
+    label_crops = _as_values(product.get("label_crops"))
+    target_weeds = _as_values(product.get("target_weeds"))
+    weed_terms = _as_values(weed_label)
+    if not label_crops or not target_weeds or not weed_terms:
+        return False
+    crop_match = any(
+        term == label or term in label or label in term
+        for term in crop_terms for label in label_crops
+    )
+    weed_match = any(
+        term == label or term in label or label in term
+        for term in weed_terms for label in target_weeds
+    )
+    if not crop_match or not weed_match:
+        return False
+    verified_at = product.get("verified_at")
+    if not verified_at:
+        return False
+    try:
+        verified_date = date.fromisoformat(str(verified_at)[:10])
+        if verified_date > date.today():
+            return False
+    except (TypeError, ValueError):
+        return False
+    return True
 
 
 def _extract_json(content: Any) -> dict[str, Any] | None:
@@ -243,7 +288,9 @@ def analyze_weed_image(
         record = allowed.get(key)
         if not record:
             continue
-        if record.get("registered_status") and str(record["registered_status"]).lower() not in {"registered", "active", "approved"}:
+        if str(record.get("registered_status") or "").lower() not in {"registered", "active", "approved"}:
+            continue
+        if not _product_scope_matches(record, crop_species, decision.get("top_species_label")):
             continue
         accepted.append({
             "product_name": record["product_name"],
