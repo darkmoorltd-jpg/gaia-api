@@ -120,6 +120,20 @@ class JrcGfc2020Tests(unittest.TestCase):
                 source_name="JRC", source_version="V4", source_checksum="sha256:" + "a" * 64,
             )
 
+    def test_single_tile_must_cover_the_entire_parcel(self):
+        temp = tempfile.NamedTemporaryFile(suffix=".tif", delete=False)
+        temp.close()
+        path = Path(temp.name)
+        with rasterio.open(
+            path, "w", driver="GTiff", height=3, width=3, count=1,
+            dtype="uint8", crs="EPSG:4326",
+            transform=from_origin(3.001, 6.003, 0.001, 0.001), nodata=255,
+        ) as dst:
+            dst.write(np.ones((3, 3), dtype="uint8"), 1)
+        self.addCleanup(path.unlink, missing_ok=True)
+        with self.assertRaisesRegex(ForestBaselineError, "does not fully cover"):
+            self.analyse(path)
+
     def test_missing_raster_is_rejected(self):
         with self.assertRaises(ForestBaselineError):
             analyse_forest_baseline(
