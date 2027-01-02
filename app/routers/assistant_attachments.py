@@ -1,4 +1,5 @@
 import hashlib
+import json
 import io
 import os
 import uuid
@@ -20,6 +21,8 @@ from app.routers.assistant_chat import (
 router = APIRouter(prefix="/assistant", tags=["assistant-attachments"])
 BUCKET = "gaia-assistant-private"
 MAX_BYTES = 10 * 1024 * 1024
+DEEPSEEK_FILES_URL = "https://api.deepseek.com/files"
+PROVIDER_FILE_PREFIX = "GAIA_DEEPSEEK_FILE:"
 MAX_EXTRACTED_CHARS = 100_000
 MAX_DOCX_UNCOMPRESSED = 50 * 1024 * 1024
 MAX_DOCX_ENTRIES = 2000
@@ -28,6 +31,10 @@ ALLOWED = {
     ".pdf": "application/pdf",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     ".txt": "text/plain",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ".ppt": "application/vnd.ms-powerpoint",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".xls": "application/vnd.ms-excel",
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
     ".png": "image/png",
@@ -107,6 +114,57 @@ def _extract(filename: str, mime: str, raw: bytes) -> tuple[str, str]:
     return "", "ready"
 
 
+async def _deepseek_parse_upload(filename: str, raw: bytes, mime: str) -> Optional[str]:
+    """Upload a document to DeepSeek for OCR/layout parsing and return its durable file ID."""
+    key = os.environ.get("DEEPSEEK_API_KEY", "")
+    if not key:
+        raise HTTPException(503, "DeepSeek document parsing is not configured")
+    ext = PurePosixPath(filename).suffix.lower()
+    purpose = "user_data" if ext in (".xlsx", ".xls") else "rich_layout_recognition"
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=20.0)) as client:
+            response = await client.post(
+                DEEPSEEK_FILES_URL,
+                headers={"Authorization": "Bearer " + key},
+                files=[("purpose", (None, purpose)), ("file", (filename, raw, mime))],
+            )
+        if response.status_code >= 400:
+            raise HTTPException(502, "DeepSeek could not parse this document; check that it is valid and supported")
+        payload = response.json()
+        file_id = payload.get("id")
+        if not isinstance(file_id, str) or not file_id.startswith("file-api-"):
+            raise HTTPException(502, "DeepSeek returned an invalid document reference")
+        return file_id
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(502, "Document parsing service is temporarily unavailable")
+
+
+async def _deepseek_delete_file(file_id: Optional[str]):
+    if not file_id:
+        return
+    key = os.environ.get("DEEPSEEK_API_KEY", "")
+    if not key:
+        raise HTTPException(503, "Document cleanup is not configured")
+    async with httpx.AsyncClient(timeout=20) as client:
+        response = await client.delete(DEEPSEEK_FILES_URL + "/" + file_id,
+            headers={"Authorization": "Bearer " + key})
+    if response.status_code >= 400:
+        raise HTTPException(503, "Parsed document could not be deleted from the AI provider")
+
+
+def _provider_file_id(extracted_text: Optional[str]) -> Optional[str]:
+    if not extracted_text or not extracted_text.startswith(PROVIDER_FILE_PREFIX):
+        return None
+    try:
+        value = json.loads(extracted_text[len(PROVIDER_FILE_PREFIX):])
+        file_id = value.get("file_id")
+        return file_id if isinstance(file_id, str) and file_id.startswith("file-api-") else None
+    except (ValueError, AttributeError):
+        return None
+
+
 async def _storage_upload(path: str, raw: bytes, mime: str):
     if not SUPABASE_SERVICE_KEY:
         raise HTTPException(503, "Attachment storage is not configured")
@@ -152,10 +210,19 @@ async def upload_attachment(
     if not signatures[ext]:
         raise HTTPException(415, "File signature does not match its declared type")
     extracted, status = _extract(filename, expected, raw)
+    provider_file_id = None
+    if ext in (".pdf", ".docx", ".pptx", ".ppt", ".xlsx", ".xls"):
+        provider_file_id = await _deepseek_parse_upload(filename, raw, expected)
+        purpose = "user_data" if ext in (".xlsx", ".xls") else "rich_layout_recognition"
+        extracted = PROVIDER_FILE_PREFIX + json.dumps({"file_id": provider_file_id, "purpose": purpose})
     attachment_id = str(uuid.uuid4())
     safe_name = "".join(c if c.isalnum() or c in "._-" else "_" for c in filename)[:120]
     path = f"{user['id']}/{cid}/{attachment_id}/{safe_name}"
-    await _storage_upload(path, raw, expected)
+    try:
+        await _storage_upload(path, raw, expected)
+    except Exception:
+        await _deepseek_delete_file(provider_file_id)
+        raise
     record = {
         "id": attachment_id, "user_id": user["id"], "conversation_id": cid,
         "storage_path": path, "file_name": filename, "mime_type": expected,
@@ -174,6 +241,7 @@ async def upload_attachment(
                          "Content-Type": "application/json"},
                 json={"prefixes": [path]},
             )
+        await _deepseek_delete_file(provider_file_id)
         raise HTTPException(503, "Attachment metadata could not be saved; upload rolled back")
     return {
         "attachment": {
@@ -204,12 +272,13 @@ async def delete_attachment(conversation_id: str, attachment_id: str, authorizat
     aid = _uuid(attachment_id)
     await _owned_conversation(cid, user["id"])
     rows = await _db("GET", "gaia_assistant_attachments", {
-        "select": "id,storage_path", "id": "eq." + aid,
+        "select": "id,storage_path,extracted_text", "id": "eq." + aid,
         "conversation_id": "eq." + cid, "user_id": "eq." + user["id"], "limit": "1",
     })
     if not rows:
         raise HTTPException(404, "Attachment not found")
     path = rows[0]["storage_path"]
+    await _deepseek_delete_file(_provider_file_id(rows[0].get("extracted_text")))
     async with httpx.AsyncClient(timeout=20) as client:
         response = await client.request(
             "DELETE", f"{SUPABASE_URL}/storage/v1/object/{BUCKET}",
