@@ -310,9 +310,7 @@ def analyze_weed_image(
         }
     }
     image_mime = (
-        "image/png" if image_bytes.startswith(b"\x89PNG\r
-\x1a
-")
+        "image/png" if image_bytes[:8] == bytes([137, 80, 78, 71, 13, 10, 26, 10])
         else "image/webp" if image_bytes.startswith(b"RIFF") and image_bytes[8:12] == b"WEBP"
         else "image/jpeg"
     )
