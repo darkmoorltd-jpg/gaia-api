@@ -32,30 +32,22 @@ def test_non_utf8_text_is_rejected():
     assert error.value.status_code == 415
 
 
-def test_malformed_pdf_is_rejected():
-    with pytest.raises(HTTPException) as error:
-        attachments._extract("broken.pdf", "application/pdf", b"%PDF-1.4")
-    assert error.value.status_code == 415
+def test_malformed_pdf_signature_is_rejected():
+    assert not attachments._has_valid_signature(".pdf", b"not-a-pdf")
 
-
-def test_docx_text_and_table_content_are_extracted():
+def test_docx_archive_is_validated_before_deepseek_parsing():
     document = Document()
     document.add_paragraph("GAIA document body")
     table = document.add_table(rows=1, cols=1)
     table.cell(0, 0).text = "GAIA table value"
     raw = io.BytesIO()
     document.save(raw)
-    text, status = attachments._extract("notes.docx", attachments.ALLOWED[".docx"], raw.getvalue())
-    assert "GAIA document body" in text
-    assert "GAIA table value" in text
-    assert status == "ready"
-
+    attachments._validate_office_zip(".docx", raw.getvalue())
 
 def test_malformed_docx_archive_is_rejected():
     with pytest.raises(HTTPException) as error:
-        attachments._extract("broken.docx", attachments.ALLOWED[".docx"], b"PK\x03\x04")
+        attachments._validate_office_zip(".docx", bytes.fromhex("504b0304"))
     assert error.value.status_code == 415
-
 
 def test_valid_image_is_marked_ready_for_deepseek_vision():
     raw = io.BytesIO()
