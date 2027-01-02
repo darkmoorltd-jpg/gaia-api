@@ -435,6 +435,8 @@ async def weed_diagnose(
     crop_key: Optional[str] = Form(None),
     region_code: Optional[str] = Form(None),
     country_code: Optional[str] = Form(None),
+    state_name: Optional[str] = Form(None),
+    lga_name: Optional[str] = Form(None),
     growth_stage: Optional[str] = Form(None),
     latitude: Optional[float] = Form(None),
     longitude: Optional[float] = Form(None),
@@ -585,6 +587,29 @@ async def weed_diagnose(
     if not resolved_country_code and region_code and region_code.upper().startswith("NG-"):
         resolved_country_code = "NG"
 
+    pesticide_registration_records = []
+    pesticide_availability_records = []
+    pesticide_restrictions = []
+    if resolved_country_code:
+        pesticide_registration_records = supa_get("weedid_pesticide_registrations", {
+            "country_code": f"eq.{resolved_country_code}",
+            "registration_status": "eq.active",
+            "select": "id,country_code,authority_name,registration_number,product_name,active_ingredient,formulation,registration_status,approved_crops,target_weeds,approved_growth_stages,label_source_url,source_record_url,approval_date,expiry_date,verified_at",
+            "limit": "100",
+        })
+        pesticide_restrictions = supa_get("weedid_pesticide_restrictions", {
+            "country_code": f"eq.{resolved_country_code}",
+            "select": "active_ingredient,restriction_status,effective_date,authority_name,source_url,verified_at,notes",
+            "limit": "100",
+        })
+        if state_name:
+            pesticide_availability_records = supa_get("weedid_pesticide_availability", {
+                "state_name": f"ilike.{state_name}",
+                "select": "registration_id,state_name,lga_name,supplier_name,supplier_contact,availability_status,checked_at,source_url",
+                "order": "checked_at.desc",
+                "limit": "200",
+            })
+
     decision_result = analyze_weed_image(
         image_bytes=image_bytes,
         plantnet_raw=plantnet_raw or {},
@@ -593,6 +618,12 @@ async def weed_diagnose(
         region_code=region_context,
         country_code=resolved_country_code,
         growth_stage=growth_stage,
+        pesticide_registration_records=pesticide_registration_records,
+        pesticide_availability_records=pesticide_availability_records,
+        pesticide_restrictions=pesticide_restrictions,
+        weed_candidates=matched_weeds,
+        state_name=state_name,
+        lga_name=lga_name,
     )
     decision = decision_result or {}
 
@@ -621,7 +652,7 @@ async def weed_diagnose(
             "chemical_status": decision.get("chemical_status"),
             "leaf_morphology": decision.get("leaf_morphology"),
             "growth_stage_assessment": decision.get("growth_stage_assessment"),
-            "chemical_recommendations": decision.get("chemical_recommendations"),
+            "chemical_recommendations": decision.get("chemical_recommendations"),\n            "registered_product_options": decision.get("registered_product_options"),
             "prevention": decision.get("prevention"),
             "rag_species_count": len(rag_bundle) if isinstance(rag_bundle, list) else 0,
             "knowledge_provenance": knowledge_provenance,
@@ -765,7 +796,7 @@ async def weed_diagnose(
         "management": decision.get("management", {}) if top_species_id else {},
         "leaf_morphology": decision.get("leaf_morphology", {}),
         "growth_stage_assessment": decision.get("growth_stage_assessment", {}),
-        "chemical_recommendations": decision.get("chemical_recommendations", []),
+        "chemical_recommendations": decision.get("chemical_recommendations", []),\n        "registered_product_options": decision.get("registered_product_options", []),
         "chemical_status": decision.get("chemical_status", "not_assessed"),
         "prevention": decision.get("prevention", []),
         "vision_analysis": decision.get("vision_analysis", {}),
