@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      GAIA_TEST_API_URL: ${{ vars.GAIA_TEST_API_URL }}
+      GAIA_TEST_API_URL: ${{ vars.GAIA_TEST_API_URL || 'https://gaia-api-xuly.onrender.com' }}
       GAIA_TEST_USER_A_TOKEN: ${{ secrets.GAIA_TEST_USER_A_TOKEN }}
       GAIA_TEST_USER_B_TOKEN: ${{ secrets.GAIA_TEST_USER_B_TOKEN }}
     steps:
