@@ -57,22 +57,21 @@ def build_gfw_sql(start_date: str, end_date: str, limit: int = QUERY_LIMIT) -> s
     )
 
 
-def normalize_gfw_alert(row: dict[str, Any]) -> dict[str, Any] | None:
+def normalize_gfw_alert(row: dict[str, Any]) -> dict[str, Any]:
+    """Normalize one source row without silently dropping malformed evidence."""
     try:
         latitude = float(row["latitude"])
         longitude = float(row["longitude"])
+        if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+            latitude = longitude = None
     except (KeyError, TypeError, ValueError):
-        return None
-    if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
-        return None
+        latitude = longitude = None
 
-    alert_date = row.get("umd_glad_landsat_alerts__date")
-    if not alert_date:
-        return None
+    raw_date = row.get("umd_glad_landsat_alerts__date")
     try:
-        alert_date = date.fromisoformat(str(alert_date)[:10]).isoformat()
+        alert_date = date.fromisoformat(str(raw_date)[:10]).isoformat() if raw_date else None
     except ValueError:
-        return None
+        alert_date = None
 
     raw_confidence = str(row.get("umd_glad_landsat_alerts__confidence") or "unknown").lower()
     confidence = raw_confidence if raw_confidence in {"high", "nominal", "low"} else "unknown"
@@ -86,10 +85,11 @@ def normalize_gfw_alert(row: dict[str, Any]) -> dict[str, Any] | None:
 
     intensity = row.get("umd_glad_dist_alerts__intensity")
     fingerprint_input = {
-        "latitude": round(latitude, 5),
-        "longitude": round(longitude, 5),
+        "latitude": round(latitude, 5) if latitude is not None else None,
+        "longitude": round(longitude, 5) if longitude is not None else None,
         "alert_date": alert_date,
         "intensity": intensity,
+        "source_row": row,
     }
     return {
         "fingerprint": canonical_sha256(fingerprint_input),
@@ -302,10 +302,11 @@ class ForestAlertWorker:
 
     async def write_snapshot(self, job: dict[str, Any], geometry: dict[str, Any],
                              version: str, start: str, end: str,
-                             alerts: list[dict[str, Any]], truncated: bool) -> dict[str, Any]:
+                             alerts: list[dict[str, Any]], truncated: bool) -> tuple[dict[str, Any], list[dict[str, Any]]]:
         existing = await self.existing_snapshot(str(job["id"]))
         if existing:
-            return existing
+            persisted_alerts = await self.alerts_from_snapshot(existing["id"])
+            return existing, persisted_alerts
 
         payload = {
             "p_job_id": str(job["id"]),
@@ -319,9 +320,10 @@ class ForestAlertWorker:
         result = await self.db("POST", "rpc/record_forest_observation_snapshot", body=payload)
         if not isinstance(result, dict) or not result.get("snapshot_id"):
             raise RuntimeError("Forest snapshot RPC did not return a snapshot identifier.")
-        return {"id": result["snapshot_id"], "dataset_version": version,
-                "query_start_date": start, "query_end_date": end,
-                "truncated_at_limit": truncated}
+        snapshot = {"id": result["snapshot_id"], "dataset_version": version,
+                    "query_start_date": start, "query_end_date": end,
+                    "truncated_at_limit": truncated}
+        return snapshot, alerts
 
     async def save_result_and_evidence(self, job: dict[str, Any], version: str,
                                        start: str, end: str, alerts: list[dict[str, Any]],
@@ -341,8 +343,9 @@ class ForestAlertWorker:
                 "umd_glad_landsat_alerts__confidence",
                 "umd_glad_dist_alerts__intensity",
             )}
-            for alert in alerts[:SAMPLE_LIMIT]
-        ]
+            for alert in alerts
+            if alert.get("latitude") is not None and alert.get("longitude") is not None
+        ][:SAMPLE_LIMIT]
         glad = {
             "dataset": DATASET,
             "dataset_version": version,
@@ -428,18 +431,15 @@ class ForestAlertWorker:
         start, end = start_date.isoformat(), end_date.isoformat()
 
         rows, version = await self.query_gfw(geometry, start, end)
-        alerts = []
-        invalid_rows = 0
-        for row in rows:
-            normalized = normalize_gfw_alert(row)
-            if normalized is None:
-                invalid_rows += 1
-            else:
-                alerts.append(normalized)
-        truncated = len(rows) >= QUERY_LIMIT or invalid_rows > 0
-        snapshot = await self.write_snapshot(job, geometry, version, start, end, alerts, truncated)
-        if snapshot.get("truncated_at_limit"):
-            truncated = True
+        alerts = [normalize_gfw_alert(row) for row in rows]
+        invalid_rows = sum(1 for alert in alerts if alert.get("latitude") is None or alert.get("longitude") is None or alert.get("alert_date") is None)
+        truncated = len(rows) >= QUERY_LIMIT
+        snapshot, persisted_alerts = await self.write_snapshot(job, geometry, version, start, end, alerts, truncated)
+        alerts = persisted_alerts
+        version = snapshot.get("dataset_version") or version
+        start = str(snapshot.get("query_start_date") or start)
+        end = str(snapshot.get("query_end_date") or end)
+        truncated = bool(snapshot.get("truncated_at_limit")) or truncated
         await self.save_result_and_evidence(job, version, start, end, alerts, truncated, invalid_rows, snapshot)
         await self.succeed(job)
         log.info(
