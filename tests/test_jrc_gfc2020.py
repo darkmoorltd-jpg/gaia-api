@@ -23,7 +23,7 @@ class JrcGfc2020Tests(unittest.TestCase):
         with rasterio.open(
             path, "w", driver="GTiff", height=array.shape[0], width=array.shape[1],
             count=1, dtype=array.dtype, crs="EPSG:4326",
-            transform=from_origin(2.999, 6.003, 0.0001, 0.0001), nodata=nodata,
+            transform=from_origin(2.999, 6.003, 0.001, 0.001), nodata=nodata,
         ) as dst:
             dst.write(array, 1)
         self.addCleanup(path.unlink, missing_ok=True)
@@ -48,6 +48,8 @@ class JrcGfc2020Tests(unittest.TestCase):
         result = self.analyse(path)
         self.assertGreater(result["nodata_pixel_count"], 0)
         self.assertEqual(result["forest_pixel_count"] + result["non_forest_pixel_count"], result["valid_pixel_count"])
+        self.assertIsNone(result["forest_area_ha_estimate"])
+        self.assertEqual(result["status"], "INCOMPLETE_COVERAGE")
 
     def test_requires_explicit_forest_class_codes(self):
         path = self.make_raster(np.ones((3, 3), dtype="uint8"))
