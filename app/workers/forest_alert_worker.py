@@ -226,6 +226,13 @@ class ForestAlertWorker:
         if not farms:
             raise PermanentJobError("Farm does not exist.")
         farm = farms[0]
+        # A queued job is trusted only when its owner still matches the
+        # canonical farm owner. This prevents a malformed/stale queue row
+        # from reading another farmer's boundary through the service role.
+        job_owner = str(job.get("owner_id") or "")
+        farm_owner = str(farm.get("user_id") or "")
+        if not job_owner or not farm_owner or job_owner != farm_owner:
+            raise PermanentJobError("Job owner does not match the canonical farm owner.")
         geometry = farm.get("boundary")
         if job.get("plot_id"):
             plots = await self.db(
@@ -241,7 +248,8 @@ class ForestAlertWorker:
             if not plots:
                 raise PermanentJobError("Plot does not belong to the requested farm.")
             plot = plots[0]
-            if plot.get("farmer_id") and plot["farmer_id"] != farm.get("user_id"):
+            plot_owner = str(plot.get("farmer_id") or "")
+            if plot_owner and plot_owner != farm_owner:
                 raise PermanentJobError("Plot owner does not match farm owner.")
             geometry = plot.get("polygon")
         if not isinstance(geometry, dict):
