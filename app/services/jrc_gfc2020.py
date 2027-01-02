@@ -34,6 +34,7 @@ def analyse_forest_baseline(
     geometry: dict[str, Any],
     *,
     forest_values: Iterable[int],
+    non_forest_values: Iterable[int],
     source_name: str,
     source_version: str,
     source_checksum: str,
@@ -45,15 +46,23 @@ def analyse_forest_baseline(
     independently validated area workflow for legally material measurements.
     """
     validation = validate_polygon_geometry(geometry)
-    raw_values = list(forest_values)
-    if not raw_values or any(isinstance(value, bool) for value in raw_values):
-        raise ForestBaselineError("At least one documented integer forest class value is required.")
+    raw_forest_values = list(forest_values)
+    raw_non_forest_values = list(non_forest_values)
+    raw_values = raw_forest_values + raw_non_forest_values
+    if (not raw_forest_values or not raw_non_forest_values
+            or any(isinstance(value, bool) for value in raw_values)):
+        raise ForestBaselineError(
+            "Documented integer forest and non-forest class values are both required."
+        )
     try:
-        values = {int(value) for value in raw_values}
+        values = {int(value) for value in raw_forest_values}
+        non_forest = {int(value) for value in raw_non_forest_values}
     except (TypeError, ValueError, OverflowError) as exc:
-        raise ForestBaselineError("Forest class values must be integers.") from exc
+        raise ForestBaselineError("Raster class values must be integers.") from exc
     if any(float(value) != int(value) for value in raw_values):
-        raise ForestBaselineError("Forest class values must be integers.")
+        raise ForestBaselineError("Raster class values must be integers.")
+    if values.intersection(non_forest):
+        raise ForestBaselineError("Forest and non-forest class values must be disjoint.")
     if not isinstance(source_name, str) or not source_name.strip():
         raise ForestBaselineError("A source name is required for provenance.")
     if not isinstance(source_version, str) or not source_version.strip():
@@ -64,6 +73,17 @@ def analyse_forest_baseline(
     path = Path(raster_path)
     if not path.is_file():
         raise ForestBaselineError("Baseline raster file is not available locally.")
+
+    digest = hashlib.sha256()
+    try:
+        with path.open("rb") as source_file:
+            for chunk in iter(lambda: source_file.read(1024 * 1024), b""):
+                digest.update(chunk)
+    except OSError as exc:
+        raise ForestBaselineError(f"Unable to checksum baseline raster: {exc}") from exc
+    actual_checksum = digest.hexdigest()
+    if source_checksum.removeprefix("sha256:").lower() != actual_checksum:
+        raise ForestBaselineError("Provided source checksum does not match the raster file.")
 
     try:
         with rasterio.open(path) as dataset:
@@ -102,6 +122,7 @@ def analyse_forest_baseline(
                     "nodata_pixel_count": nodata_count,
                     "forest_pixel_count": 0,
                     "non_forest_pixel_count": 0,
+                    "unclassified_pixel_count": 0,
                     "valid_pixel_coverage_pct": 0.0,
                     "forest_area_ha_estimate": None,
                     "parcel_area_ha_estimate": round(validation["approximate_area_m2"] / 10000, 4),
@@ -110,18 +131,24 @@ def analyse_forest_baseline(
                 }
 
             forest_count = int(np.isin(inside, list(values)).sum())
-            non_forest_count = valid_count - forest_count
+            non_forest_count = int(np.isin(inside, list(non_forest)).sum())
+            unclassified_count = valid_count - forest_count - non_forest_count
             parcel_area_m2 = float(validation["approximate_area_m2"])
             coverage = valid_count / inside_count * 100 if inside_count else 0.0
-            # Never extrapolate a forest-area estimate across nodata pixels.
-            # A complete raster observation is required for an area estimate.
+            # Do not extrapolate through NoData or undocumented classes.
+            complete_classification = coverage >= 99.999 and unclassified_count == 0
             forest_area_m2 = (
                 parcel_area_m2 * forest_count / valid_count
-                if coverage >= 99.999 else None
+                if complete_classification and valid_count else None
+            )
+            status = (
+                "INCOMPLETE_COVERAGE" if coverage < 99.999
+                else "UNCLASSIFIED_VALUES" if unclassified_count
+                else "SCREENED"
             )
 
             return {
-                "status": "SCREENED" if coverage >= 95 else "INCOMPLETE_COVERAGE",
+                "status": status,
                 "source": {"name": source_name, "version": source_version, "checksum": source_checksum},
                 "polygon_sha256": _canonical_geometry_hash(geometry),
                 "inside_pixel_count": inside_count,
@@ -129,6 +156,9 @@ def analyse_forest_baseline(
                 "nodata_pixel_count": nodata_count,
                 "forest_pixel_count": forest_count,
                 "non_forest_pixel_count": non_forest_count,
+                "unclassified_pixel_count": unclassified_count,
+                "documented_forest_values": sorted(values),
+                "documented_non_forest_values": sorted(non_forest),
                 "valid_pixel_coverage_pct": round(coverage, 3),
                 "forest_pixel_share_pct": round(forest_count / valid_count * 100, 3),
                 "forest_area_ha_estimate": (
