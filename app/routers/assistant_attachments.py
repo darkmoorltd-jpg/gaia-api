@@ -47,18 +47,20 @@ ALLOWED = {
 
 
 def _has_valid_signature(ext: str, raw: bytes) -> bool:
+    zip_signature = bytes.fromhex("504b0304")
+    ole_signature = bytes.fromhex("d0cf11e0a1b11ae1")
     signatures = {
         ".pdf": raw.startswith(b"%PDF-"),
-        ".png": raw.startswith(b"\\x89PNG\\r\\n\\x1a\\n"),
-        ".jpg": raw.startswith(b"\\xff\\xd8\\xff"),
-        ".jpeg": raw.startswith(b"\\xff\\xd8\\xff"),
+        ".png": raw.startswith(bytes.fromhex("89504e470d0a1a0a")),
+        ".jpg": raw.startswith(bytes.fromhex("ffd8ff")),
+        ".jpeg": raw.startswith(bytes.fromhex("ffd8ff")),
         ".webp": len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP",
-        ".doc": raw.startswith(b"\\xd0\\xcf\\x11\\xe0\\xa1\\xb1\\x1a\\xe1"),
-        ".ppt": raw.startswith(b"\\xd0\\xcf\\x11\\xe0\\xa1\\xb1\\x1a\\xe1"),
-        ".xls": raw.startswith(b"\\xd0\\xcf\\x11\\xe0\\xa1\\xb1\\x1a\\xe1"),
-        ".docx": raw.startswith(b"PK\\x03\\x04"),
-        ".pptx": raw.startswith(b"PK\\x03\\x04"),
-        ".xlsx": raw.startswith(b"PK\\x03\\x04"),
+        ".doc": raw.startswith(ole_signature),
+        ".ppt": raw.startswith(ole_signature),
+        ".xls": raw.startswith(ole_signature),
+        ".docx": raw.startswith(zip_signature),
+        ".pptx": raw.startswith(zip_signature),
+        ".xlsx": raw.startswith(zip_signature),
         ".txt": True,
         ".md": True,
         ".csv": True,
