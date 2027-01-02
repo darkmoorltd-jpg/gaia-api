@@ -313,10 +313,10 @@ async def satellite_imagery_metadata(
 
 @router.get("/satellite/ndvi")
 async def satellite_ndvi(
-    lat: float = Query(...),
-    lon: float = Query(...),
-    days: int = Query(30),
-    time_mode: str = Query("latest"),
+    lat: float = Query(..., ge=-85, le=85),
+    lon: float = Query(..., ge=-180, le=180),
+    days: int = Query(30, ge=1, le=365),
+    time_mode: str = Query("latest", pattern="^(latest|30d|peak)$"),
 ):
     """Compute NDVI from Copernicus WMTS tile via pixel counting.
     Uses the same algorithm as the mobile app for consistency."""
@@ -349,11 +349,11 @@ async def satellite_ndvi(
             WMTS_BASE + "?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0"
             "&LAYER=NDVI&STYLE=default&TILEMATRIXSET=PopularWebMercator256"
             "&TILEMATRIX=" + str(zoom) + "&TILEROW=" + str(ytile) + "&TILECOL=" + str(xtile) +
-            "&FORMAT=image/png&TIME=" + time_param + "&access_token=" + token
+            "&FORMAT=image/png&TIME=" + time_param
         )
 
         async with httpx.AsyncClient(timeout=30) as client:
-            r = await client.get(url)
+            r = await client.get(url, headers={"Authorization": f"Bearer {token}"})
 
         if r.status_code != 200:
             raise HTTPException(502, "WMTS tile fetch failed: " + r.text[:200])
@@ -428,15 +428,18 @@ WMTS_BASE = f"https://sh.dataspace.copernicus.eu/ogc/wmts/{INSTANCE_ID}"
 
 @router.get("/satellite/wmts")
 async def satellite_wmts(
-    lat: float = Query(...),
-    lon: float = Query(...),
+    lat: float = Query(..., ge=-85, le=85),
+    lon: float = Query(..., ge=-180, le=180),
     layer: str = Query("NDVI"),
-    z: int = Query(14),
-    time_mode: str = Query("latest"),
+    z: int = Query(14, ge=0, le=18),
+    time_mode: str = Query("latest", pattern="^(latest|30d|peak)$"),
 ):
     """Direct WMTS proxy - much faster than Process API."""
     if not INSTANCE_ID:
         raise HTTPException(503, "Sentinel Hub instance is not configured.")
+    layer = layer.upper()
+    if layer not in {"NDVI", "TRUE_COLOR"}:
+        raise HTTPException(400, "Unsupported WMTS layer.")
     import math
     lat_rad = math.radians(lat)
     n = 2.0 ** z
@@ -457,11 +460,11 @@ async def satellite_wmts(
         f"{WMTS_BASE}?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0"
         f"&LAYER={layer}&STYLE=default&TILEMATRIXSET=PopularWebMercator256"
         f"&TILEMATRIX={z}&TILEROW={ytile}&TILECOL={xtile}"
-        f"&FORMAT=image/png&TIME={time_param}&access_token={token}"
+        f"&FORMAT=image/png&TIME={time_param}"
     )
 
     async with httpx.AsyncClient(timeout=30) as client:
-        r = await client.get(url)
+        r = await client.get(url, headers={"Authorization": f"Bearer {token}"})
 
     if r.status_code != 200:
         raise HTTPException(502, "WMTS tile failed: " + r.text[:200])
