@@ -234,17 +234,27 @@ async def _generate_and_gate(req: AssistantChatRequest, user: Dict[str, Any]) ->
         attachment_rows = rows or []
         if len(attachment_rows) != len(attachment_ids):
             raise HTTPException(404, "One or more attachments were not found")
-        if any(row.get("processing_status") != "ready" or not row.get("extracted_text") for row in attachment_rows):
-            raise HTTPException(415, "One or more attachments do not yet have supported extracted text; image analysis is not enabled")
         sections = []
         for row in attachment_rows:
-            sections.append(
-                "ATTACHED DOCUMENT: " + str(row.get("file_name") or "document") +
-                "\nBEGIN EXTRACTED CONTENT\n" +
-                str(row.get("extracted_text") or "")[:100000] +
-                "\nEND EXTRACTED CONTENT"
-            )
-        attachment_context = "\n\n".join(sections)
+            mime_type = str(row.get("mime_type") or "")
+            if mime_type.startswith("image/"):
+                if mime_type not in ("image/jpeg", "image/png", "image/webp"):
+                    raise HTTPException(415, "This image format is not supported for analysis")
+                if not row.get("storage_path"):
+                    raise HTTPException(415, "An attached image is missing its private storage reference")
+                image_url = await _load_image_data_url(row["storage_path"], mime_type)
+                sections.append({"type": "image_url", "image_url": {"url": image_url, "detail": "auto"}})
+            else:
+                if row.get("processing_status") != "ready" or not row.get("extracted_text"):
+                    raise HTTPException(415, "A document could not be text-extracted; scanned PDFs are not yet supported")
+                sections.append({
+                    "type": "text",
+                    "text": "ATTACHED DOCUMENT: " + str(row.get("file_name") or "document") +
+                    "\nBEGIN EXTRACTED CONTENT\n" +
+                    str(row.get("extracted_text") or "")[:100000] +
+                    "\nEND EXTRACTED CONTENT"
+                })
+        attachment_context = sections
     if req.client_message_id:
         try:
             client_message_id = str(uuid.UUID(req.client_message_id))
