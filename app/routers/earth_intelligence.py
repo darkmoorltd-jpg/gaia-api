@@ -201,7 +201,7 @@ async def create_earth_intelligence_job(
     if payload.engine == "climate" and not CLIMATE_WORKER_ENABLED:
         raise HTTPException(503, "Climate processing is not enabled on the production worker. No job was queued.")
     if payload.engine == "land_use" and not LAND_USE_WORKER_ENABLED:
-        raise HTTPException(503, "Land-Use processing is disabled until consistent CGLS raster assets are staged. No job was queued.")
+        raise HTTPException(503, "Land-Use processing is not enabled on the production worker. No job was queued.")
     if payload.engine not in ("forest", "climate", "land_use"):
         raise HTTPException(501, f"The {payload.engine} engine is not yet executable. No job was queued.")
     farm_id = str(payload.farm_id)
