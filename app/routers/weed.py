@@ -10,7 +10,6 @@ import numpy as np
 from app.services.auth import verify_supabase_token
 from app.services.model_provenance import model_provenance
 from app.services.inference_receipts import issue_receipt, canonical_result_json, canonical_json
-from app.services.knowledge_snapshot import attest_knowledge_snapshot
 from app.services.release_manifest import build_release_manifest
 from app.services.evidence_binding import load_bound_evidence_bytes, EvidenceBindingError, require_case_evidence_pair
 from app.services.weedid_vision import analyze_weed_image
@@ -326,39 +325,6 @@ def match_species_by_scientific_name(table: str, scientific_names: list[str]) ->
     })
 
 
-def get_rag_bundle_with_status(crop_key: Optional[str], region_code: Optional[str],
-                                candidate_ids: list[str], max_species: int = 5) -> tuple[list, bool]:
-    """Return the exact RAG payload plus whether the RPC completed successfully."""
-    try:
-        r = http_requests.post(
-            f"{SUPABASE_URL}/rest/v1/rpc/weedid_rag_context",
-            headers=HEADERS,
-            json={
-                "p_crop_key": crop_key,
-                "p_region_code": region_code,
-                "p_candidate_species_ids": candidate_ids if candidate_ids else None,
-                "p_max_species": max_species,
-            },
-            timeout=15,
-        )
-        if r.status_code == 200:
-            payload = r.json()
-            if isinstance(payload, list):
-                return payload, True
-            print("[weed] rag bundle returned a non-list payload", flush=True)
-            return [], False
-        print(f"[weed] rag bundle HTTP {r.status_code}", flush=True)
-    except Exception as e:
-        print(f"[weed] rag bundle failed: {e}", flush=True)
-    return [], False
-
-
-def get_rag_bundle(crop_key: Optional[str], region_code: Optional[str],
-                    candidate_ids: list[str], max_species: int = 5) -> list:
-    """Compatibility wrapper for callers that do not need retrieval status."""
-    return get_rag_bundle_with_status(crop_key, region_code, candidate_ids, max_species)[0]
-
-
 def get_crop_species_by_id(crop_species_id: str) -> Optional[dict]:
     rows = supa_get("weedid_crop_species", {
         "id": f"eq.{crop_species_id}",
@@ -371,11 +337,6 @@ def get_crop_species_by_id(crop_species_id: str) -> Optional[dict]:
 # ═══════════════════════════════════════════════════════════════
 # DeepSeek
 # ═══════════════════════════════════════════════════════════════
-def serialize_rag_context(rag_bundle: list) -> str:
-    """Return the exact bounded knowledge context embedded in the model prompt."""
-    return json.dumps(rag_bundle, indent=2)[:14000]
-
-
 # ═══════════════════════════════════════════════════════════════
 # ENDPOINT 1: GET /weed/crops
 # Client may use this to display supported crop catalogue names
