@@ -103,8 +103,8 @@ def _extract(filename: str, mime: str, raw: bytes) -> tuple[str, str]:
             raise
         except (UnidentifiedImageError, OSError, Image.DecompressionBombError, Image.DecompressionBombWarning):
             raise HTTPException(415, "Image could not be safely decoded")
-    # Images are validated and stored, but not yet sent to a vision model.
-    return "", "unsupported"
+    # Images are validated here and sent to DeepSeek Vision when referenced in a chat turn.
+    return "", "ready"
 
 
 async def _storage_upload(path: str, raw: bytes, mime: str):
