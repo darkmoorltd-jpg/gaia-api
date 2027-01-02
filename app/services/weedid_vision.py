@@ -452,7 +452,6 @@ def analyze_weed_image(
         "model": model,
         "image_analyzed": True,
         "plantnet_candidate_count": len(candidates),
-        "knowledge_evidence_count": len(rag_bundle),
         "registered_product_records": len(registered_products),
         "local_stock_records": len(pesticide_availability_records or []),
         "country_restriction_records": len(pesticide_restrictions or []),
