@@ -619,9 +619,10 @@ async def weed_diagnose(
     if not pn_species:
         raise HTTPException(502, "DarkmoorAI could not determine a botanical candidate from this image.")
 
-    # ── Match to weedid_species ──
-    matched_weeds = match_species_by_scientific_name("weedid_species", pn_species)
-    candidate_ids = [m["id"] for m in matched_weeds]
+    # Pl@ntNet is the sole weed-identification provider. No taxonomy graph,
+    # knowledge graph, RAG lookup or catalogue match is used in this diagnosis.
+    matched_weeds = []
+    candidate_ids = []
 
     crop_label = crop_species.get("scientific_name") if crop_species else None
 
