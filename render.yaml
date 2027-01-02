@@ -1,22 +1,21 @@
 services:
-  - type: web
-    name: gaia-api
+  - type: worker
+    name: gaia-forest-alert-worker
     runtime: docker
-    dockerfilePath: ./Dockerfile
-    plan: standard
-    region: frankfurt
-    healthCheckPath: /health
+    region: oregon
+    plan: starter
+    dockerfilePath: ./Dockerfile.worker
+    dockerContext: .
     autoDeploy: true
+    startCommand: python -m app.workers.forest_alert_worker
     envVars:
       - key: SUPABASE_URL
         value: https://pxvtvuwlpzwlkdoxjrep.supabase.co
       - key: SUPABASE_SERVICE_KEY
         sync: false
-      - key: GROQ_API_KEY
+      - key: GFW_API_KEY
         sync: false
-      - key: SUPABASE_JWT_SECRET
-        sync: false
-      - key: MODELS_DIR
-        value: /tmp/gaia-models
-      - key: PYTHON_VERSION
-        value: 3.11.9
+      - key: EARTH_INTELLIGENCE_POLL_SECONDS
+        value: "5"
+      - key: EARTH_INTELLIGENCE_BATCH_SIZE
+        value: "3"
