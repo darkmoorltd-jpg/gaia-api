@@ -226,7 +226,6 @@ def analyze_weed_image(
     *,
     image_bytes: bytes,
     plantnet_raw: dict[str, Any],
-    rag_bundle: list[dict[str, Any]],
     crop_species: dict[str, Any],
     region_code: str | None,
     country_code: str | None,
@@ -260,7 +259,6 @@ def analyze_weed_image(
         "performed botanical identification and supplied ranked candidates. Do not replace "
         "Pl@ntNet or invent a different botanical identity. Examine the supplied photograph "
         "and assess whether its visible morphology is consistent with those candidates. "
-        "Use the retrieved GAIA evidence bundle as the authority for weed biology and control. "
         "Never invent herbicides, brands, registration numbers, application rates or label claims. "
         "Do not choose or name any chemical product. The application backend independently matches "
         "verified national registrations, approved crop/weed/growth-stage labels, regulatory restrictions "
@@ -279,14 +277,13 @@ def analyze_weed_image(
         "plantnet_top_identification": plantnet_top_identification,
         "plantnet_identification_candidates": candidates,
         "instruction": "Use Pl@ntNet identification as the botanical identity input. Inspect the supplied image for visual consistency and perform the remaining crop-specific agronomic reasoning. Do not invent or substitute a botanical identity.",
-        "gaia_weed_knowledge_evidence": rag_bundle,
         "required_output": {
-            "top_species_id": "UUID from GAIA evidence bundle or null",
+            "top_species_id": "UUID for Pl@ntNet top candidate when available, otherwise null",
             "top_species_label": "scientific name or null",
             "confidence": "0-100; do not equate Pl@ntNet score with weed probability",
             "identification_status": "confident|uncertain|insufficient_data|no_weed_detected",
             "alternatives": [{"species_id": "UUID or null", "label": "name", "confidence": 0}],
-            "reasoning": "brief explanation using visible features and candidate evidence",
+            "reasoning": "brief explanation based on the image, Pl@ntNet name, and crop context",
             "leaf_morphology": {
                 "class": "broadleaf|narrow_leaf|grass|sedge|needle_like|other|uncertain",
                 "description": "visible leaf shape, venation, arrangement and margins",
@@ -366,11 +363,13 @@ def analyze_weed_image(
     valid_candidate_ids = {
         str(row.get("id")) for row in candidate_rows if row.get("id")
     }
-    selected = decision.get("top_species_id")
+    selected = (candidate_rows[0].get("id") if candidate_rows else None)
     selected_candidate = next(
         (row for row in candidate_rows if str(row.get("id")) == str(selected)),
         None,
     )
+    decision["top_species_id"] = selected
+    decision["top_species_label"] = plantnet_identified_weed_name
     status = str(decision.get("identification_status") or "uncertain").strip().lower()
     allowed_statuses = {"confident", "uncertain", "insufficient_data", "no_weed_detected"}
     if status not in allowed_statuses:
@@ -380,14 +379,13 @@ def analyze_weed_image(
         decision["top_species_id"] = None
         decision["top_species_label"] = None
         selected_candidate = None
-    elif selected is None or str(selected) not in valid_candidate_ids:
+    elif not plantnet_identified_weed_name:
         decision["top_species_id"] = None
         decision["top_species_label"] = None
         decision["identification_status"] = "insufficient_data"
         selected_candidate = None
-    if selected_candidate:
-        # Replace model-generated label with the canonical Pl@ntNet-matched GAIA taxonomy.
-        decision["top_species_label"] = selected_candidate.get("scientific_name") or next(iter(_as_values(selected_candidate.get("common_names"))), None)
+    if plantnet_identified_weed_name:
+        decision["top_species_label"] = plantnet_identified_weed_name
 
     leaf = decision.get("leaf_morphology") if isinstance(decision.get("leaf_morphology"), dict) else {}
     leaf_class = str(leaf.get("class") or "uncertain").strip().lower().replace(" ", "_").replace("-", "_")
