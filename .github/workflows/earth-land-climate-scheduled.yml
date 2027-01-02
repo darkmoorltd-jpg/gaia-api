@@ -70,6 +70,7 @@ jobs:
               async with httpx.AsyncClient(timeout=60) as client:
                   for year, mode in ((2015, "2015-base"), (2019, "2019-nrt")):
                       keys = await _keys(client, year)
+                      print("CATALOGUE", year, "KEY_COUNT", len(keys), "SAMPLE_KEYS", keys[:30])
                       matches = [key for key in keys if "E000N20" in key and "Discrete-Classification-map" in key and "v3.0.1" in key and mode in key and key.endswith(".tif")]
                       print(year, matches)
                       assert len(matches) == 1, f"Expected one E000N20 {year} CGLS classification tile; got {len(matches)}"
