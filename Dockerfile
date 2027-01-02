@@ -12,7 +12,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 RUN mkdir -p /opt/darkmoorai/models \
-    && curl -fsSL https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task -o /opt/darkmoorai/models/face_landmarker.task \
+    && curl --fail --show-error --location --silent --connect-timeout 20 --max-time 180 --retry 3 --retry-delay 2 --retry-all-errors https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task -o /opt/darkmoorai/models/face_landmarker.task \
     && echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  /opt/darkmoorai/models/face_landmarker.task' | sha256sum -c -
 
 ENV BIOID_LANDMARK_MODEL_PATH=/opt/darkmoorai/models/face_landmarker.task
