@@ -555,6 +555,7 @@ async def weed_diagnose(
     crop_verification_id: Optional[str] = Form(None),
     crop_key: Optional[str] = Form(None),
     region_code: Optional[str] = Form(None),
+    country_code: Optional[str] = Form(None),
     growth_stage: Optional[str] = Form(None),
     latitude: Optional[float] = Form(None),
     longitude: Optional[float] = Form(None),
@@ -594,11 +595,24 @@ async def weed_diagnose(
             raise HTTPException(422, "The verified crop is missing from GAIA's crop catalogue.")
     elif crop_key:
         # Auto-create a manual verification
-        matches = supa_get("weedid_crop_species", {
-            "scientific_name": f"ilike.%{crop_key}%",
-            "select": "id,scientific_name,common_names,family",
-            "limit": "1",
-        })
+        matches = []
+        for alias_match in resolve_crop_alias(crop_key):
+            canonical_key = alias_match.get("crop_key")
+            if not canonical_key:
+                continue
+            matches = supa_get("weedid_crop_species", {
+                "crop_key": f"eq.{canonical_key}",
+                "select": "id,scientific_name,common_names,family,crop_key",
+                "limit": "1",
+            })
+            if matches:
+                break
+        if not matches:
+            matches = supa_get("weedid_crop_species", {
+                "scientific_name": f"ilike.%{crop_key}%",
+                "select": "id,scientific_name,common_names,family,crop_key",
+                "limit": "1",
+            })
         if matches:
             crop_species = matches[0]
             verification = supa_post("weedid_crop_verifications", {
@@ -687,12 +701,10 @@ async def weed_diagnose(
     )
 
     # ── DeepSeek Vision: Pl@ntNet identifies; Vision performs agronomic analysis ──
-    country_code = None
+    resolved_country_code = (country_code or "").strip().upper() or None
     region_context = region_code
-    if region_code and len(region_code) == 5 and region_code.upper().startswith("NG-"):
-        country_code = "NG"
-    elif region_code and len(region_code) == 2:
-        country_code = region_code.upper()
+    if not resolved_country_code and region_code and region_code.upper().startswith("NG-"):
+        resolved_country_code = "NG"
 
     decision_result = analyze_weed_image(
         image_bytes=image_bytes,
@@ -700,7 +712,7 @@ async def weed_diagnose(
         rag_bundle=rag_bundle,
         crop_species=crop_species,
         region_code=region_context,
-        country_code=country_code,
+        country_code=resolved_country_code,
         growth_stage=growth_stage,
     )
     decision = decision_result or {}
