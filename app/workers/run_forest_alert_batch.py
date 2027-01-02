@@ -19,6 +19,11 @@ log = logging.getLogger("gaia.earth.forest_batch")
 
 async def run_batch(worker: Any) -> dict[str, int]:
     jobs = await worker.claim()
+    log.info(
+        "Claimed %d Earth Intelligence jobs for bounded processing: %s",
+        len(jobs),
+        [{"id": str(job.get("id")), "engine": str(job.get("engine") or "unknown")} for job in jobs],
+    )
     totals = {"claimed": len(jobs), "succeeded": 0, "failed": 0, "deferred": 0}
 
     for job in jobs:
