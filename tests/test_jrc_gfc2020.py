@@ -98,7 +98,7 @@ class JrcGfc2020Tests(unittest.TestCase):
             )
 
     def test_undocumented_raster_values_are_not_assumed_non_forest(self):
-        path = self.make_raster(np.array([[1, 2, 0], [1, 0, 0], [0, 0, 1]], dtype="uint8"))
+        path = self.make_raster(np.array([[1, 0, 0], [0, 2, 0], [0, 0, 1]], dtype="uint8"))
         result = self.analyse(path)
         self.assertEqual(result["status"], "UNCLASSIFIED_VALUES")
         self.assertEqual(result["unclassified_pixel_count"], 1)
