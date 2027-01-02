@@ -1,5 +1,6 @@
 from fastapi import APIRouter, File, UploadFile, Form, Header, HTTPException
-from typing import Optional
+from pydantic import BaseModel
+from typing import Optional, List
 import os, io, time, json, uuid, hashlib
 import requests as http_requests
 from PIL import Image, ImageFilter
@@ -109,6 +110,119 @@ def supa_post(table: str, data: dict, timeout: int = 15) -> Optional[dict]:
     except Exception as e:
         print(f"[weed] supabase POST {table} failed: {e}", flush=True)
     return None
+
+
+class WeedPesticideRegistrationInput(BaseModel):
+    country_code: str
+    authority_name: str
+    registration_number: str
+    product_name: str
+    active_ingredient: str
+    formulation: Optional[str] = None
+    registration_status: str = "active"
+    approved_crops: List[str]
+    target_weeds: List[str]
+    approved_growth_stages: List[str]
+    label_source_url: str
+    source_record_url: str
+    approval_date: Optional[str] = None
+    expiry_date: Optional[str] = None
+    verification_notes: Optional[str] = None
+
+
+class WeedPesticideAvailabilityInput(BaseModel):
+    registration_id: str
+    state_name: str
+    lga_name: Optional[str] = None
+    supplier_name: str
+    supplier_contact: Optional[str] = None
+    availability_status: str
+    source_url: Optional[str] = None
+
+
+def _require_weed_admin(authorization: Optional[str]) -> dict:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Missing Bearer token")
+    try:
+        payload = verify_supabase_token(authorization.split(" ", 1)[1])
+    except Exception as exc:
+        raise HTTPException(401, "Invalid session") from exc
+    if str(payload.get("email") or "").lower() != "darkmoorltd@gmail.com":
+        raise HTTPException(403, "WeedID pesticide registry administration is restricted.")
+    return payload
+
+
+def _admin_registry_upsert(table: str, data: dict, conflict: str) -> dict:
+    headers = {**HEADERS, "Prefer": "resolution=merge-duplicates,return=representation"}
+    try:
+        response = http_requests.post(
+            f"{SUPABASE_URL}/rest/v1/{table}",
+            params={"on_conflict": conflict},
+            headers=headers,
+            json=data,
+            timeout=20,
+        )
+        if response.status_code not in (200, 201):
+            raise HTTPException(502, f"Registry write failed ({response.status_code}).")
+        rows = response.json()
+        return rows[0] if isinstance(rows, list) and rows else rows
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(502, "Registry write failed.") from exc
+
+
+@router.post("/admin/pesticide-registration")
+async def admin_upsert_pesticide_registration(
+    payload: WeedPesticideRegistrationInput,
+    authorization: str = Header(None),
+):
+    admin = _require_weed_admin(authorization)
+    country_code = payload.country_code.strip().upper()
+    status = payload.registration_status.strip().lower()
+    if len(country_code) != 2 or not country_code.isalpha():
+        raise HTTPException(422, "country_code must be a two-letter ISO country code.")
+    if status not in {"active", "suspended", "cancelled", "expired", "pending_verification"}:
+        raise HTTPException(422, "Invalid registration status.")
+    if not payload.approved_crops or not payload.target_weeds or not payload.approved_growth_stages:
+        raise HTTPException(422, "Crop, target weed and growth-stage label scope are all required.")
+    if not payload.label_source_url.startswith("https://") or not payload.source_record_url.startswith("https://"):
+        raise HTTPException(422, "Official label and registration source URLs must use HTTPS.")
+    from datetime import datetime, timezone
+    row = payload.dict()
+    row.update({
+        "country_code": country_code,
+        "registration_status": status,
+        "verified_at": datetime.now(timezone.utc).isoformat(),
+        "verified_by": str(admin.get("email") or ""),
+    })
+    saved = _admin_registry_upsert(
+        "weedid_pesticide_registrations", row, "country_code,registration_number"
+    )
+    return {"ok": True, "registration": saved}
+
+
+@router.post("/admin/pesticide-availability")
+async def admin_record_pesticide_availability(
+    payload: WeedPesticideAvailabilityInput,
+    authorization: str = Header(None),
+):
+    _require_weed_admin(authorization)
+    status = payload.availability_status.strip().lower()
+    if status not in {"in_stock", "out_of_stock", "unknown"}:
+        raise HTTPException(422, "availability_status must be in_stock, out_of_stock or unknown.")
+    if payload.source_url and not payload.source_url.startswith("https://"):
+        raise HTTPException(422, "Supplier verification source must use HTTPS.")
+    from datetime import datetime, timezone
+    row = payload.dict()
+    row.update({
+        "availability_status": status,
+        "checked_at": datetime.now(timezone.utc).isoformat(),
+    })
+    saved = supa_post("weedid_pesticide_availability", row)
+    if not saved:
+        raise HTTPException(502, "Could not save supplier stock verification.")
+    return {"ok": True, "availability": saved}
 
 
 def resolve_crop_alias(name: str) -> list[dict]:
