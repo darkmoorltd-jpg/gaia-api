@@ -47,6 +47,54 @@ def _fetch_events(batch_id: str):
     return r.json() if r.status_code == 200 else []
 
 
+def _fetch_latest_baseline(batch_id: str):
+    """Return the newest immutable JRC baseline assessment for a batch."""
+    if not SUPABASE_URL or not SUPABASE_SERVICE_KEY:
+        return None
+    try:
+        response = requests.get(
+            f"{SUPABASE_URL}/rest/v1/eudr_forest_baseline_assessments",
+            headers=_hg_headers(),
+            params={
+                "batch_id": f"eq.{batch_id}",
+                "select": "*",
+                "order": "assessed_at.desc",
+                "limit": "1",
+            },
+            timeout=15,
+        )
+        if response.status_code >= 400:
+            raise RuntimeError(f"Baseline evidence lookup failed ({response.status_code}).")
+        rows = response.json()
+        return rows[0] if rows else None
+    except (requests.RequestException, ValueError) as exc:
+        raise HTTPException(503, "EUDR baseline evidence is temporarily unavailable.") from exc
+
+
+def _fetch_forest_snapshots(farm_id: str | None):
+    """Load the latest post-cutoff GLAD snapshots for the batch's source farm."""
+    if not farm_id or not SUPABASE_URL or not SUPABASE_SERVICE_KEY:
+        return []
+    try:
+        response = requests.get(
+            f"{SUPABASE_URL}/rest/v1/forest_observation_snapshots",
+            headers=_hg_headers(),
+            params={
+                "farm_id": f"eq.{farm_id}",
+                "query_end_date": "gte.2021-01-01",
+                "select": "id,dataset,dataset_version,query_start_date,query_end_date,is_complete,truncated_at_limit,alert_count,high_count,nominal_count,low_count,unknown_count,observed_at,comparison_status",
+                "order": "observed_at.desc",
+                "limit": "3",
+            },
+            timeout=15,
+        )
+        if response.status_code >= 400:
+            raise RuntimeError(f"Forest timeline lookup failed ({response.status_code}).")
+        return response.json()
+    except (requests.RequestException, ValueError) as exc:
+        raise HTTPException(503, "Post-cutoff forest evidence is temporarily unavailable.") from exc
+
+
 def _centroid(polygon):
     if not polygon:
         return None
@@ -238,7 +286,7 @@ def _eudr_compliance_status(_baseline_ndvi, _current_ndvi):
     return "NOT_ASSESSED"
 
 
-def _generate_pdf(batch, farmer, events) -> bytes:
+def _generate_pdf(batch, farmer, events, baseline=None, forest_snapshots=None) -> bytes:
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=A4)
     W, H = A4
@@ -417,7 +465,89 @@ def _generate_pdf(batch, farmer, events) -> bytes:
     c.setFillColor(HexColor("#ffffff"))
     c.setFont("Helvetica", 7)
     c.drawString(40, 11, "GAIA · Darkmoor Ltd · Preliminary EUDR Screening — Not a Certificate")
-    c.drawRightString(W - 40, 11, f"Page 2/2 · {datetime.now().strftime('%d %b %Y')}")
+    c.drawRightString(W - 40, 11, f"Page 2/3 · {datetime.now().strftime('%d %b %Y')}")
+
+    # ===== PAGE 3: AUTHORITATIVE BASELINE AND POST-CUTOFF EVIDENCE =====
+    c.showPage()
+    c.setFillColor(HexColor("#1b5e20"))
+    c.rect(0, H - 60, W, 60, fill=1, stroke=0)
+    c.setFillColor(HexColor("#ffffff"))
+    c.setFont("Helvetica-Bold", 14)
+    c.drawString(40, H - 35, "Forest Baseline & Post-cutoff Disturbance Evidence")
+    c.setFont("Helvetica", 8)
+    c.drawString(40, H - 50, "Evidence summary only · No automated EUDR compliance determination")
+    y3 = H - 88
+    c.setFillColor(HexColor("#000000"))
+    c.setFont("Helvetica-Bold", 11)
+    c.drawString(40, y3, "JRC Global Forest Cover 2020 — Version 4")
+    y3 -= 20
+    c.setFont("Helvetica", 9)
+    if baseline:
+        payload = baseline.get("result_payload") or {}
+        source = payload.get("source") or {}
+        lines = [
+            f"Assessment status: {baseline.get('status', 'unknown')}",
+            f"Dataset version: {baseline.get('dataset_version', 'not recorded')}",
+            f"Forest pixels: {payload.get('forest_pixel_count', 'not available')}",
+            f"Non-forest pixels: {payload.get('non_forest_pixel_count', 'not available')}",
+            f"NoData pixels: {payload.get('nodata_pixel_count', 'not available')}",
+            f"Valid pixel coverage: {payload.get('valid_pixel_coverage_pct', 'not available')}%",
+            f"Forest area estimate (ha): {payload.get('forest_area_ha_estimate', 'not available')}",
+            f"Source SHA-256: {baseline.get('source_sha256_hex', 'not recorded')}",
+            f"Geometry SHA-256: {baseline.get('geometry_sha256_hex', 'not recorded')}",
+            f"Assessed at: {baseline.get('assessed_at', 'not recorded')}",
+        ]
+        for line in lines:
+            c.drawString(40, y3, line[:120])
+            y3 -= 14
+    else:
+        c.drawString(40, y3, "No JRC GFC2020 V4 parcel assessment is stored for this batch.")
+        y3 -= 14
+        c.drawString(40, y3, "The 2020 forest baseline remains unavailable and NOT_ASSESSED.")
+        y3 -= 14
+    y3 -= 14
+    c.setFont("Helvetica-Bold", 11)
+    c.drawString(40, y3, "GLAD post-cutoff disturbance observations")
+    y3 -= 20
+    c.setFont("Helvetica", 9)
+    snapshots = forest_snapshots or []
+    if snapshots:
+        for snapshot in snapshots:
+            complete = bool(snapshot.get("is_complete")) and not bool(snapshot.get("truncated_at_limit"))
+            lines = [
+                f"Dataset: {snapshot.get('dataset', 'GLAD')} · version: {snapshot.get('dataset_version', 'unknown')}",
+                f"Window: {snapshot.get('query_start_date')} to {snapshot.get('query_end_date')}",
+                f"Alerts returned: {snapshot.get('alert_count', 0)} · high: {snapshot.get('high_count', 0)} · nominal: {snapshot.get('nominal_count', 0)} · low: {snapshot.get('low_count', 0)} · unknown: {snapshot.get('unknown_count', 0)}",
+                f"Snapshot completeness: {'COMPLETE FOR THIS QUERY WINDOW' if complete else 'INCOMPLETE / TRUNCATED'} · observed: {snapshot.get('observed_at', 'unknown')}",
+            ]
+            for line in lines:
+                c.drawString(40, y3, line[:125])
+                y3 -= 14
+            y3 -= 7
+    else:
+        c.drawString(40, y3, "No GLAD disturbance snapshot is stored for this source farm.")
+        y3 -= 14
+    y3 -= 8
+    c.setFont("Helvetica-Bold", 9)
+    c.drawString(40, y3, "Interpretation limits")
+    y3 -= 15
+    c.setFont("Helvetica", 8)
+    cautions = [
+        "GLAD alerts are remote-sensing disturbance signals, not confirmed deforestation events.",
+        "A zero-alert result applies only to its stated query window and does not prove no disturbance.",
+        "A recent query window cannot establish the full post-31-Dec-2020 history.",
+        "JRC GFC2020 V4 is a risk-assessment input, not a legal certificate or binding decision.",
+        "Final EUDR due diligence requires complete geolocation, land-use history and operator assessment.",
+    ]
+    for line in cautions:
+        c.drawString(40, y3, line)
+        y3 -= 13
+    c.setFillColor(HexColor("#1b5e20"))
+    c.rect(0, 0, W, 28, fill=1, stroke=0)
+    c.setFillColor(HexColor("#ffffff"))
+    c.setFont("Helvetica", 7)
+    c.drawString(40, 11, "GAIA · Darkmoor Ltd · Evidence screening — Not a compliance certificate")
+    c.drawRightString(W - 40, 11, f"Page 3/3 · {datetime.now().strftime('%d %b %Y')}")
 
     c.save()
     buf.seek(0)
@@ -429,7 +559,9 @@ async def eudr_pdf(batch_code: str):
     batch = _fetch_batch(batch_code)
     farmer = _fetch_farmer(batch["farmer_id"])
     events = _fetch_events(batch["id"])
-    pdf = _generate_pdf(batch, farmer, events)
+    baseline = _fetch_latest_baseline(batch["id"])
+    forest_snapshots = _fetch_forest_snapshots(batch.get("source_farm_id"))
+    pdf = _generate_pdf(batch, farmer, events, baseline, forest_snapshots)
     return StreamingResponse(
         io.BytesIO(pdf), media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="EUDR_{batch_code}.pdf"'},
