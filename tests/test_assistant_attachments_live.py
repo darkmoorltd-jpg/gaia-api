@@ -101,13 +101,34 @@ class AssistantAttachmentLiveTests(unittest.TestCase):
         import zipfile
 
         self.cid_a = self._create_conversation(self.a, "Disposable DeepSeek file E2E")
+        jpeg = base64.b64decode("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAoHBwgHBgoICAgLCgoLDhgQDg0NDh0VFhEYIx8lJCIfIiEmKzcvJik0KSEiMEExNDk7Pj4+JS5ESUM8SDc9Pjv/2wBDAQoLCw4NDhwQEBw7KCIoOzs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozv/wAARCAACAAIDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5eb6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD2aiiigD//2Q==")
+        def make_scanned_pdf(image_bytes):
+            stream = b"q 300 0 0 300 0 0 cm /Im0 Do Q"
+            objects = [
+                b"<< /Type /Catalog /Pages 2 0 R >>",
+                b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>",
+                b"<< /Length " + str(len(stream)).encode() + b" >>\\nstream\\n" + stream + b"\\nendstream",
+                b"<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + str(len(image_bytes)).encode() + b" >>\\nstream\\n" + image_bytes + b"\\nendstream",
+            ]
+            pdf = bytearray(b"%PDF-1.4\\n")
+            offsets = [0]
+            for index, obj in enumerate(objects, 1):
+                offsets.append(len(pdf))
+                pdf.extend(f"{index} 0 obj\\n".encode() + obj + b"\\nendobj\\n")
+            xref = len(pdf)
+            pdf.extend(f"xref\\n0 {len(objects)+1}\\n0000000000 65535 f \\n".encode())
+            for offset in offsets[1:]:
+                pdf.extend(f"{offset:010d} 00000 n \\n".encode())
+            pdf.extend(f"trailer << /Size {len(objects)+1} /Root 1 0 R >>\\nstartxref\\n{xref}\\n%%EOF".encode())
+            return bytes(pdf)
+
         fixtures = [
             ("gaia-test.png", "image/png",
              base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p7sAAAAASUVORK5CYII="),
              "Describe the attached image."),
-            ("gaia-scanned-test.pdf", "application/pdf",
-             b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 300]/Resources<<>>/Contents 4 0 R>>endobj\n4 0 obj<</Length 0>>stream\nendstream endobj\ntrailer<</Root 1 0 R>>\n%%EOF",
-             "Read the attached scanned PDF. If it has no readable content, say so."),
+            ("gaia-scanned-test.pdf", "application/pdf", make_scanned_pdf(jpeg),
+             "Read the attached scanned PDF image. If it has no readable content, say so."),
         ]
 
         def make_office(entries):
