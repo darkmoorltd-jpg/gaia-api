@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 import uuid
@@ -15,9 +16,9 @@ router = APIRouter(prefix="/assistant", tags=["assistant-chat"])
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://pxvtvuwlpzwlkdoxjrep.supabase.co").rstrip("/")
 SUPABASE_SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
-GROQ_KEY = os.environ.get("GROQ_API_KEY", "")
-GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
-GROQ_MODEL = os.environ.get("GAIA_CHAT_MODEL", "openai/gpt-oss-120b")
+DEEPSEEK_KEY = os.environ.get("DEEPSEEK_API_KEY", "")
+DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
+DEEPSEEK_MODEL = os.environ.get("GAIA_DEEPSEEK_MODEL", "deepseek-flash")
 GATEWAY_URL = SUPABASE_URL + "/functions/v1/gaia-answer-intelligence-gateway"
 
 
@@ -31,6 +32,7 @@ class AssistantChatRequest(BaseModel):
     language: Optional[str] = "en"
     client_message_id: Optional[str] = None
     attachment_ids: List[str] = Field(default_factory=list, max_length=5)
+    history: List[Dict[str, str]] = Field(default_factory=list, max_length=20)
 
 
 def _user(authorization: Optional[str]) -> Dict[str, Any]:
@@ -91,6 +93,25 @@ async def _db(method: str, table: str, params: Dict[str, str] = None,
     except ValueError:
         return None
 
+
+async def _load_image_data_url(storage_path: str, mime_type: str) -> str:
+    if not SUPABASE_SERVICE_KEY:
+        raise HTTPException(503, "Private attachment storage is not configured")
+    url = SUPABASE_URL + "/storage/v1/object/gaia-assistant-private/" + storage_path
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            response = await client.get(url, headers={
+                "apikey": SUPABASE_SERVICE_KEY,
+                "Authorization": "Bearer " + SUPABASE_SERVICE_KEY,
+            })
+        if response.status_code != 200 or not response.content or len(response.content) > 10 * 1024 * 1024:
+            raise HTTPException(503, "An attached image could not be retrieved securely")
+        encoded = base64.b64encode(response.content).decode("ascii")
+        return "data:" + mime_type + ";base64," + encoded
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(503, "An attached image could not be retrieved securely")
 
 async def _owned_conversation(conversation_id: str, user_id: str) -> Dict[str, Any]:
     rows = await _db("GET", "gaia_conversations", {
@@ -185,8 +206,8 @@ def _system_prompt(language: str) -> str:
 
 
 async def _generate_and_gate(req: AssistantChatRequest, user: Dict[str, Any]) -> Dict[str, Any]:
-    if not GROQ_KEY:
-        raise HTTPException(503, "AI model provider is not configured")
+    if not DEEPSEEK_KEY:
+        raise HTTPException(503, "DeepSeek API is not configured on the GAIA backend")
     if not req.message.strip():
         raise HTTPException(400, "message must not be empty")
     cid = _uuid(req.conversation_id)
@@ -205,7 +226,7 @@ async def _generate_and_gate(req: AssistantChatRequest, user: Dict[str, Any]) ->
             raise HTTPException(400, "Duplicate attachment identifiers are not allowed")
         attachment_ids = [_uuid(value) for value in req.attachment_ids]
         rows = await _db("GET", "gaia_assistant_attachments", {
-            "select": "id,file_name,mime_type,processing_status,extracted_text",
+            "select": "id,file_name,mime_type,storage_path,processing_status,extracted_text",
             "id": "in.(" + ",".join(attachment_ids) + ")",
             "conversation_id": "eq." + cid, "user_id": "eq." + user["id"],
             "limit": "5",
