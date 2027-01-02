@@ -114,6 +114,8 @@ def _sentinel_bounds(bbox, polygon=None):
     for point in polygon:
         if not isinstance(point, dict):
             raise ValueError("Farm polygon vertices must be latitude/longitude objects.")
+        if isinstance(point.get("lat"), bool) or isinstance(point.get("lon"), bool):
+            raise ValueError("Farm polygon coordinates cannot be boolean values.")
         try:
             lat, lon = float(point["lat"]), float(point["lon"])
         except (KeyError, TypeError, ValueError):
