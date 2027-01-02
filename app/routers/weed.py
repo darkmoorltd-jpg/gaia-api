@@ -733,7 +733,7 @@ async def weed_diagnose(
         "image_quality": quality,
         "latitude": latitude,
         "longitude": longitude,
-        "location_metadata": {"region_code": region_code, "growth_stage": growth_stage},
+        "location_metadata": {"region_code": region_code, "country_code": resolved_country_code, "growth_stage": growth_stage},
         "ai_provider": "plantnet+deepseek",
         "ai_model": "plantnet-v2+deepseek-vision",
         "analysis_metadata": {
@@ -864,10 +864,7 @@ async def weed_diagnose(
         "weed_name": selected_common[0] if selected_common else plantnet_top["common_name"],
         "common_name": selected_common[0] if selected_common else plantnet_top["common_name"],
         "scientific_name": selected_scientific or plantnet_top["scientific_name"],
-        "confidence": decision.get("confidence") if top_species_id else (
-            round(float(plantnet_top["confidence"] or 0) * 100, 1)
-            if plantnet_top["confidence"] is not None else None
-        ),
+        "confidence": decision.get("confidence") if top_species_id else None,\n        "plantnet_botanical_score": plantnet_top.get("confidence"),
         "alternatives": decision.get("alternatives", []),
         "reasoning": decision.get("reasoning"),
         "threat": threat if top_species_id else {},
