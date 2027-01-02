@@ -13,7 +13,7 @@ import hashlib
 import json
 import os
 import re
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 import requests
@@ -37,45 +37,6 @@ def _plantnet_candidates(raw: dict[str, Any]) -> list[dict[str, Any]]:
     return output
 
 
-def _registered_products(bundle: list[dict[str, Any]], country_code: str | None) -> list[dict[str, Any]]:
-    """Extract only explicit, jurisdiction-tagged registration records from evidence."""
-    found: list[dict[str, Any]] = []
-    seen: set[tuple[str, str]] = set()
-
-    def walk(value: Any) -> None:
-        if isinstance(value, dict):
-            keys = {str(k).lower() for k in value}
-            product_name = value.get("product_name") or value.get("commercial_name")
-            registration = value.get("registration_number") or value.get("registration_no")
-            jurisdiction = (value.get("country_code") or value.get("jurisdiction_code") or "").upper()
-            if product_name and registration and jurisdiction and jurisdiction == (country_code or "").upper():
-                key = (str(product_name).strip().lower(), str(registration).strip().lower())
-                if key not in seen:
-                    found.append({
-                        "product_name": str(product_name),
-                        "active_ingredient": value.get("active_ingredient"),
-                        "registration_number": str(registration),
-                        "country_code": jurisdiction,
-                        "registered_status": value.get("registration_status") or value.get("status"),
-                        "label_crops": value.get("label_crops") or value.get("approved_crops"),
-                        "target_weeds": value.get("target_weeds") or value.get("approved_targets"),
-                        "label_source": value.get("label_source") or value.get("source"),
-                        "label_url": value.get("label_url"),
-                        "verified_at": value.get("verified_at") or value.get("last_verified_at"),
-                        "stock_status": value.get("stock_status"),
-                        "supplier": value.get("supplier"),
-                    })
-                    seen.add(key)
-            for child in value.values():
-                walk(child)
-        elif isinstance(value, list):
-            for child in value:
-                walk(child)
-
-    walk(bundle)
-    return found[:100]
-
-
 def _as_values(value: Any) -> list[str]:
     if value is None:
         return []
@@ -84,40 +45,153 @@ def _as_values(value: Any) -> list[str]:
     return [part.strip().lower() for part in re.split(r"[,;|]", str(value)) if part.strip()]
 
 
+def _is_fresh_date(value: Any, max_age_days: int = 90) -> bool:
+    if not value:
+        return False
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        age = datetime.now(timezone.utc) - parsed.astimezone(timezone.utc)
+        return timedelta(0) <= age <= timedelta(days=max_age_days)
+    except (TypeError, ValueError):
+        try:
+            parsed_date = date.fromisoformat(str(value)[:10])
+            age_days = (date.today() - parsed_date).days
+            return 0 <= age_days <= max_age_days
+        except (TypeError, ValueError):
+            return False
+
+
+def _registered_products(records: list[dict[str, Any]], country_code: str | None) -> list[dict[str, Any]]:
+    """Only accept explicit, active, recently verified country-registration records."""
+    if not country_code:
+        return []
+    output = []
+    for row in records or []:
+        if not isinstance(row, dict):
+            continue
+        if str(row.get("country_code") or "").upper() != country_code.upper():
+            continue
+        if str(row.get("registration_status") or "").lower() != "active":
+            continue
+        if not row.get("registration_number") or not row.get("product_name") or not row.get("active_ingredient"):
+            continue
+        if not row.get("label_source_url") or not row.get("source_record_url"):
+            continue
+        if not _is_fresh_date(row.get("verified_at"), 90):
+            continue
+        expiry = row.get("expiry_date")
+        if expiry:
+            try:
+                if date.fromisoformat(str(expiry)[:10]) < date.today():
+                    continue
+            except ValueError:
+                continue
+        output.append({
+            "id": row.get("id"),
+            "country_code": country_code.upper(),
+            "authority_name": row.get("authority_name"),
+            "registration_number": str(row["registration_number"]),
+            "product_name": str(row["product_name"]),
+            "active_ingredient": str(row["active_ingredient"]),
+            "formulation": row.get("formulation"),
+            "registration_status": "active",
+            "approved_crops": row.get("approved_crops") or [],
+            "target_weeds": row.get("target_weeds") or [],
+            "approved_growth_stages": row.get("approved_growth_stages") or [],
+            "label_source_url": row.get("label_source_url"),
+            "source_record_url": row.get("source_record_url"),
+            "verified_at": row.get("verified_at"),
+            "expiry_date": row.get("expiry_date"),
+        })
+    return output[:100]
+
+
 def _product_scope_matches(
     product: dict[str, Any],
     crop_species: dict[str, Any],
-    weed_label: str | None,
+    weed_candidate: dict[str, Any] | str | None,
 ) -> bool:
-    """Require explicit crop and weed scope on the pesticide label record."""
+    """Require crop, botanical weed and growth-stage coverage on the registered label."""
     crop_terms = _as_values(crop_species.get("common_names"))
     crop_terms.extend(_as_values(crop_species.get("scientific_name")))
     crop_terms.extend(_as_values(crop_species.get("crop_key")))
-    label_crops = _as_values(product.get("label_crops"))
+    weed_terms: list[str] = []
+    if isinstance(weed_candidate, dict):
+        for key in ("scientific_name", "common_name", "common_names", "weed_key", "key"):
+            weed_terms.extend(_as_values(weed_candidate.get(key)))
+    else:
+        weed_terms.extend(_as_values(weed_candidate))
+    label_crops = _as_values(product.get("approved_crops") or product.get("label_crops"))
     target_weeds = _as_values(product.get("target_weeds"))
-    weed_terms = _as_values(weed_label)
     if not label_crops or not target_weeds or not weed_terms:
         return False
-    crop_match = any(
-        term == label or term in label or label in term
-        for term in crop_terms for label in label_crops
+    crop_match = any(term == label or term in label or label in term
+                     for term in crop_terms for label in label_crops)
+    weed_match = any(term == label or term in label or label in term
+                     for term in weed_terms for label in target_weeds)
+    return crop_match and weed_match
+
+
+def _eligible_chemical_products(
+    *,
+    registration_records: list[dict[str, Any]],
+    availability_records: list[dict[str, Any]],
+    restrictions: list[dict[str, Any]],
+    crop_species: dict[str, Any],
+    weed_candidate: dict[str, Any] | None,
+    growth_stage: str | None,
+    country_code: str | None,
+    state_name: str | None,
+    lga_name: str | None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], str]:
+    registered = _registered_products(registration_records, country_code)
+    restricted_ingredients = {
+        str(row.get("active_ingredient") or "").strip().lower()
+        for row in restrictions or []
+        if str(row.get("restriction_status") or "").lower() in {"banned", "suspended", "phase_out", "restricted"}
+    }
+    stage = (growth_stage or "").strip().lower()
+    registered_options = []
+    in_stock_options = []
+    for product in registered:
+        if product["active_ingredient"].strip().lower() in restricted_ingredients:
+            continue
+        if not _product_scope_matches(product, crop_species, weed_candidate):
+            continue
+        approved_stages = _as_values(product.get("approved_growth_stages"))
+        if not stage or not approved_stages or stage not in approved_stages:
+            continue
+        registered_options.append(product)
+        for stock in availability_records or []:
+            if str(stock.get("registration_id")) != str(product.get("id")):
+                continue
+            if str(stock.get("availability_status") or "").lower() != "in_stock":
+                continue
+            if not state_name or str(stock.get("state_name") or "").strip().lower() != state_name.strip().lower():
+                continue
+            if lga_name and str(stock.get("lga_name") or "").strip().lower() != lga_name.strip().lower():
+                continue
+            if not _is_fresh_date(stock.get("checked_at"), 14):
+                continue
+            in_stock_options.append({
+                **product,
+                "availability_status": "in_stock",
+                "supplier_name": stock.get("supplier_name"),
+                "supplier_contact": stock.get("supplier_contact"),
+                "availability_checked_at": stock.get("checked_at"),
+                "availability_area": stock.get("lga_name") or stock.get("state_name"),
+                "availability_source_url": stock.get("source_url"),
+            })
+            break
+    status = (
+        "verified_options_available" if in_stock_options
+        else "registered_but_stock_unverified" if registered_options
+        else "no_verified_registered_product" if country_code
+        else "country_unknown"
     )
-    weed_match = any(
-        term == label or term in label or label in term
-        for term in weed_terms for label in target_weeds
-    )
-    if not crop_match or not weed_match:
-        return False
-    verified_at = product.get("verified_at")
-    if not verified_at:
-        return False
-    try:
-        verified_date = date.fromisoformat(str(verified_at)[:10])
-        if verified_date > date.today():
-            return False
-    except (TypeError, ValueError):
-        return False
-    return True
+    return registered_options, in_stock_options, status
 
 
 def _extract_json(content: Any) -> dict[str, Any] | None:
@@ -151,6 +225,12 @@ def analyze_weed_image(
     region_code: str | None,
     country_code: str | None,
     growth_stage: str | None,
+    pesticide_registration_records: list[dict[str, Any]] | None = None,
+    pesticide_availability_records: list[dict[str, Any]] | None = None,
+    pesticide_restrictions: list[dict[str, Any]] | None = None,
+    weed_candidates: list[dict[str, Any]] | None = None,
+    state_name: str | None = None,
+    lga_name: str | None = None,
 ) -> dict[str, Any] | None:
     api_key = os.environ.get("DEEPSEEK_API_KEY")
     if not api_key:
@@ -160,7 +240,7 @@ def analyze_weed_image(
     if not candidates:
         return None
 
-    registered_products = _registered_products(rag_bundle, country_code)
+    registered_products = _registered_products(pesticide_registration_records or [], country_code)
     crop_label = crop_species.get("scientific_name") or crop_species.get("crop_key") or "unknown"
     model = os.environ.get("DEEPSEEK_WEED_VISION_MODEL", DEFAULT_MODEL)
     system = (
@@ -184,7 +264,7 @@ def analyze_weed_image(
         "country_code": country_code,
         "plantnet_identification_candidates": candidates,
         "gaia_weed_knowledge_evidence": rag_bundle,
-        "registered_products_allowlist": registered_products,
+        "registered_products_allowlist": registered_products,\n        "country_restrictions": pesticide_restrictions or [],\n        "local_stock_records": [r for r in (pesticide_availability_records or []) if str(r.get("availability_status") or "").lower() == "in_stock"],
         "required_output": {
             "top_species_id": "UUID from GAIA evidence bundle or null",
             "top_species_label": "scientific name or null",
@@ -272,43 +352,36 @@ def analyze_weed_image(
         print(f"[weed-vision] DeepSeek request failed: {exc}", flush=True)
         return None
 
-    valid_ids = {str(row.get("species_id")) for row in rag_bundle if isinstance(row, dict) and row.get("species_id")}
+    candidate_rows = [row for row in (weed_candidates or []) if isinstance(row, dict)]
+    valid_ids = {str(row.get("id") or row.get("species_id")) for row in candidate_rows + (rag_bundle or [])
+                 if row.get("id") or row.get("species_id")}
     selected = decision.get("top_species_id")
+    selected_candidate = next((row for row in candidate_rows
+                                if str(row.get("id")) == str(selected)), None)
     if selected is not None and str(selected) not in valid_ids:
         decision["top_species_id"] = None
         decision["identification_status"] = "insufficient_data"
+        selected_candidate = None
+    if selected_candidate:
+        # Replace model-generated label with the canonical Pl@ntNet-matched GAIA taxonomy.
+        decision["top_species_label"] = selected_candidate.get("scientific_name") or selected_candidate.get("common_names", [None])[0]
 
-    # Hard allow-list chemical recommendations. A model-generated product that is not
-    # present in a current country-specific registration record is discarded.
-    allowed = {
-        (p["product_name"].strip().lower(), p["registration_number"].strip().lower()): p
-        for p in registered_products
-    }
-    accepted = []
-    for item in decision.get("chemical_recommendations") or []:
-        if not isinstance(item, dict):
-            continue
-        key = (str(item.get("product_name") or "").strip().lower(),
-               str(item.get("registration_number") or "").strip().lower())
-        record = allowed.get(key)
-        if not record:
-            continue
-        if str(record.get("registered_status") or "").lower() not in {"registered", "active", "approved"}:
-            continue
-        if not _product_scope_matches(record, crop_species, decision.get("top_species_label")):
-            continue
-        accepted.append({
-            "product_name": record["product_name"],
-            "active_ingredient": record.get("active_ingredient"),
-            "registration_number": record["registration_number"],
-            "country_code": record["country_code"],
-            "label_source": record.get("label_source"),
-            "label_url": record.get("label_url"),
-            "verified_at": record.get("verified_at"),
-            "stock_status": record.get("stock_status") or "unknown",
-            "supplier": record.get("supplier"),
-        })
-    decision["chemical_recommendations"] = accepted
+    registered_options, local_stock_options, chemical_status = _eligible_chemical_products(
+        registration_records=pesticide_registration_records or [],
+        availability_records=pesticide_availability_records or [],
+        restrictions=pesticide_restrictions or [],
+        crop_species=crop_species,
+        weed_candidate=selected_candidate,
+        growth_stage=(decision.get("growth_stage_assessment") or {}).get("stage"),
+        country_code=country_code,
+        state_name=state_name,
+        lga_name=lga_name,
+    )
+    # Chemical choices are deterministic from the verified registry + exact label scope +
+    # fresh local stock. DeepSeek may explain the choices but cannot create or select products.
+    decision["registered_product_options"] = registered_options
+    decision["chemical_recommendations"] = local_stock_options
+    decision["chemical_status"] = chemical_status
     decision["chemical_status"] = (
         "verified_options_available" if accepted
         else "no_verified_registered_product" if country_code
@@ -320,6 +393,6 @@ def analyze_weed_image(
         "image_analyzed": True,
         "plantnet_candidate_count": len(candidates),
         "knowledge_evidence_count": len(rag_bundle),
-        "registered_product_records": len(registered_products),
+        "registered_product_records": len(registered_products),\n        "local_stock_records": len(pesticide_availability_records or []),\n        "country_restriction_records": len(pesticide_restrictions or []),
     }
     return decision
