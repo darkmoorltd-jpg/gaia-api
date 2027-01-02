@@ -11,6 +11,7 @@ on:
   pull_request:
     paths:
       - "app/routers/eudr.py"
+      - "app/services/earth_geometry.py"
       - "tests/test_eudr_governance.py"
       - ".github/workflows/eudr-governance-tests.yml"
 
