@@ -116,9 +116,10 @@ def test_latest_attachment_ids_reuses_most_recent_user_file_set():
     older = str(uuid.uuid4())
     newest = str(uuid.uuid4())
     history = [
+        {"role": "user", "metadata": {"attachments": [{"id": older, "file_name": "older.pdf"}]}},
         {"role": "assistant", "metadata": {}},
         {"role": "user", "metadata": {"attachments": [{"id": newest, "file_name": "latest.pdf"}]}},
-        {"role": "user", "metadata": {"attachments": [{"id": older, "file_name": "older.pdf"}]}},
+        {"role": "assistant", "metadata": {}},
     ]
     assert _latest_attachment_ids(history) == [newest]
 
