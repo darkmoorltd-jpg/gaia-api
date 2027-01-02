@@ -432,10 +432,10 @@ class ForestAlertWorker:
 
         rows, version = await self.query_gfw(geometry, start, end)
         alerts = [normalize_gfw_alert(row) for row in rows]
-        invalid_rows = sum(1 for alert in alerts if alert.get("latitude") is None or alert.get("longitude") is None or alert.get("alert_date") is None)
         truncated = len(rows) >= QUERY_LIMIT
         snapshot, persisted_alerts = await self.write_snapshot(job, geometry, version, start, end, alerts, truncated)
         alerts = persisted_alerts
+        invalid_rows = sum(1 for alert in alerts if alert.get("latitude") is None or alert.get("longitude") is None or alert.get("alert_date") is None)
         version = snapshot.get("dataset_version") or version
         start = str(snapshot.get("query_start_date") or start)
         end = str(snapshot.get("query_end_date") or end)
