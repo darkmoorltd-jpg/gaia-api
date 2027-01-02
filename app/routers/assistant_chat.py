@@ -33,6 +33,7 @@ class AssistantChatRequest(BaseModel):
     client_message_id: Optional[str] = None
     attachment_ids: List[str] = Field(default_factory=list, max_length=5)
     history: List[Dict[str, str]] = Field(default_factory=list, max_length=20)
+    channel: str = Field(default="text", pattern="^(text|voice)$")
 
 
 def _user(authorization: Optional[str]) -> Dict[str, Any]:
@@ -360,7 +361,7 @@ async def _generate_and_gate(req: AssistantChatRequest, user: Dict[str, Any]) ->
                 GATEWAY_URL,
                 headers={"Authorization": "Bearer " + user["token"],
                          "apikey": SUPABASE_SERVICE_KEY, "Content-Type": "application/json"},
-                json={"question": req.message, "answer": draft, "channel": "text",
+                json={"question": req.message, "answer": draft, "channel": req.channel,
                       "session_id": cid, "message_id": saved_user[0]["id"]},
             )
     except Exception:
