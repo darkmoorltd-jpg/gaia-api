@@ -44,6 +44,6 @@ class TestCGLS(unittest.TestCase):
   self.assertEqual(classification_key(keys,2015),keys[0])
  def test_missing_classification_asset_fails_closed(self):
   with self.assertRaises(CGLSAssetError):classification_key(["cgls_landcover/2015/other.tif"],2015)
- def test_worldcover_cross_version_pair_is_not_accepted(self):
+ def test_unsupported_epochs_rejected(self):
   from app.services.land_use_change import analyse_land_cover_change
   with self.assertRaises(LandUseDataError):analyse_land_cover_change("missing","missing",P,baseline_year=2020,recent_year=2021)
