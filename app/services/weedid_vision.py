@@ -196,7 +196,8 @@ def _eligible_chemical_products(
 
 def _extract_json(content: Any) -> dict[str, Any] | None:
     if isinstance(content, list):
-        content = "\n".join(str(x.get("text", "")) for x in content if isinstance(x, dict))
+        content = "
+".join(str(x.get("text", "")) for x in content if isinstance(x, dict))
     if not isinstance(content, str):
         return None
     text = content.strip()
@@ -264,7 +265,9 @@ def analyze_weed_image(
         "country_code": country_code,
         "plantnet_identification_candidates": candidates,
         "gaia_weed_knowledge_evidence": rag_bundle,
-        "registered_products_allowlist": registered_products,\n        "country_restrictions": pesticide_restrictions or [],\n        "local_stock_records": [r for r in (pesticide_availability_records or []) if str(r.get("availability_status") or "").lower() == "in_stock"],
+        "registered_products_allowlist": registered_products,
+        "country_restrictions": pesticide_restrictions or [],
+        "local_stock_records": [r for r in (pesticide_availability_records or []) if str(r.get("availability_status") or "").lower() == "in_stock"],
         "required_output": {
             "top_species_id": "UUID from GAIA evidence bundle or null",
             "top_species_label": "scientific name or null",
@@ -310,7 +313,9 @@ def analyze_weed_image(
         }
     }
     image_mime = (
-        "image/png" if image_bytes.startswith(b"\x89PNG\r\n\x1a\n")
+        "image/png" if image_bytes.startswith(b"\x89PNG\r
+\x1a
+")
         else "image/webp" if image_bytes.startswith(b"RIFF") and image_bytes[8:12] == b"WEBP"
         else "image/jpeg"
     )
@@ -393,6 +398,8 @@ def analyze_weed_image(
         "image_analyzed": True,
         "plantnet_candidate_count": len(candidates),
         "knowledge_evidence_count": len(rag_bundle),
-        "registered_product_records": len(registered_products),\n        "local_stock_records": len(pesticide_availability_records or []),\n        "country_restriction_records": len(pesticide_restrictions or []),
+        "registered_product_records": len(registered_products),
+        "local_stock_records": len(pesticide_availability_records or []),
+        "country_restriction_records": len(pesticide_restrictions or []),
     }
     return decision
