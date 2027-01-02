@@ -226,7 +226,7 @@ async def _generate_and_gate(req: AssistantChatRequest, user: Dict[str, Any]) ->
             raise HTTPException(400, "Duplicate attachment identifiers are not allowed")
         attachment_ids = [_uuid(value) for value in req.attachment_ids]
         rows = await _db("GET", "gaia_assistant_attachments", {
-            "select": "id,file_name,mime_type,storage_path,processing_status,extracted_text",
+            "select": "id,file_name,mime_type,storage_path,byte_size,processing_status,extracted_text",
             "id": "in.(" + ",".join(attachment_ids) + ")",
             "conversation_id": "eq." + cid, "user_id": "eq." + user["id"],
             "limit": "5",
@@ -234,6 +234,13 @@ async def _generate_and_gate(req: AssistantChatRequest, user: Dict[str, Any]) ->
         attachment_rows = rows or []
         if len(attachment_rows) != len(attachment_ids):
             raise HTTPException(404, "One or more attachments were not found")
+        image_bytes = sum(
+            int(row.get("byte_size") or 0)
+            for row in attachment_rows
+            if str(row.get("mime_type") or "").startswith("image/")
+        )
+        if image_bytes > 25 * 1024 * 1024:
+            raise HTTPException(413, "Combined image attachments must not exceed 25 MB")
         sections = []
         for row in attachment_rows:
             mime_type = str(row.get("mime_type") or "")
