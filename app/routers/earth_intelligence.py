@@ -92,7 +92,7 @@ async def earth_intelligence_capabilities(authorization: Optional[str] = Header(
             "durable_persistence": True,
             "worker_execution_configured": FOREST_WORKER_ENABLED or CLIMATE_WORKER_ENABLED or LAND_USE_WORKER_ENABLED or DYNAMIC_WORLD_WORKER_ENABLED,
             "worker_engines": (["forest"] if FOREST_WORKER_ENABLED else []) + (["climate"] if CLIMATE_WORKER_ENABLED else []) + (["land_use"] if (LAND_USE_WORKER_ENABLED or DYNAMIC_WORLD_WORKER_ENABLED) else []),
-            "reason": None if (FOREST_WORKER_ENABLED or CLIMATE_WORKER_ENABLED or LAND_USE_WORKER_ENABLED) else "Background workers are not enabled; no job will be accepted.",
+            "reason": None if (FOREST_WORKER_ENABLED or CLIMATE_WORKER_ENABLED or LAND_USE_WORKER_ENABLED or DYNAMIC_WORLD_WORKER_ENABLED) else "Background workers are not enabled; no job will be accepted.",
         },
     }
 
@@ -147,7 +147,7 @@ async def validate_farm_geometry(
 class EarthJobRequest(BaseModel):
     farm_id: UUID
     plot_id: Optional[UUID] = None
-    engine: Literal["satellite", "forest", "eudr", "land_use", "climate", "agriculture"]
+    engine: Literal["satellite", "forest", "eudr", "land_use", "dynamic_world", "climate", "agriculture"]
     parameters: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -191,24 +191,30 @@ async def create_earth_intelligence_job(
     claims = _user(authorization)
     token = authorization.split(" ", 1)[1].strip()
     owner_id = claims["sub"]
-    if payload.engine == "satellite":
+    # Public contract accepts dynamic_world as a first-class alias while the durable
+    # queue continues to use its existing land_use engine discriminator.
+    engine = "land_use" if payload.engine == "dynamic_world" else payload.engine
+    parameters = dict(payload.parameters)
+    if payload.engine == "dynamic_world":
+        parameters.setdefault("dataset", "dynamic_world")
+    if engine == "satellite":
         raise HTTPException(
             501,
             "Satellite observations use the existing satellite-stats pipeline; queued satellite jobs are not enabled.",
         )
-    if payload.engine == "forest" and not FOREST_WORKER_ENABLED:
+    if engine == "forest" and not FOREST_WORKER_ENABLED:
         raise HTTPException(
             503,
             "Forest processing is unavailable until the GLAD worker is deployed and configured. No job was queued.",
         )
-    if payload.engine == "climate" and not CLIMATE_WORKER_ENABLED:
+    if engine == "climate" and not CLIMATE_WORKER_ENABLED:
         raise HTTPException(503, "Climate processing is not enabled on the production worker. No job was queued.")
-    if payload.engine == "land_use" and payload.parameters.get("dataset") == "dynamic_world" and not DYNAMIC_WORLD_WORKER_ENABLED:
+    if engine == "land_use" and parameters.get("dataset") == "dynamic_world" and not DYNAMIC_WORLD_WORKER_ENABLED:
         raise HTTPException(503, "Dynamic World annual processing is disabled until Earth Engine credentials and smoke tests are verified. No job was queued.")
-    if payload.engine == "land_use" and payload.parameters.get("dataset") != "dynamic_world" and not LAND_USE_WORKER_ENABLED:
+    if engine == "land_use" and parameters.get("dataset") != "dynamic_world" and not LAND_USE_WORKER_ENABLED:
         raise HTTPException(503, "CGLS land-use processing is not enabled on the production worker. No job was queued.")
-    if payload.engine not in ("forest", "climate", "land_use"):
-        raise HTTPException(501, f"The {payload.engine} engine is not yet executable. No job was queued.")
+    if engine not in ("forest", "climate", "land_use"):
+        raise HTTPException(501, f"The {engine} engine is not yet executable. No job was queued.")
     farm_id = str(payload.farm_id)
     farms = await _read_as_user(
         "farms", token,
@@ -230,8 +236,8 @@ async def create_earth_intelligence_job(
         "owner_id": owner_id,
         "farm_id": farm_id,
         "plot_id": plot_id,
-        "engine": payload.engine,
-        "request_payload": payload.parameters,
+        "engine": engine,
+        "request_payload": parameters,
         "idempotency_key": idempotency_key,
     }
     rows = await _service_request(
@@ -261,8 +267,8 @@ async def create_earth_intelligence_job(
     same_request = (
         str(existing.get("farm_id")) == farm_id
         and (str(existing.get("plot_id")) if existing.get("plot_id") else None) == plot_id
-        and existing.get("engine") == payload.engine
-        and (existing.get("request_payload") or {}) == payload.parameters
+        and existing.get("engine") == engine
+        and (existing.get("request_payload") or {}) == parameters
     )
     if not same_request:
         raise HTTPException(
