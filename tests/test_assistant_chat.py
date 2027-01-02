@@ -4,7 +4,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.routers.assistant_chat import (
-    AssistantChatRequest, ConversationCreate, _system_prompt, _user, _uuid,
+    AssistantChatRequest, ConversationCreate, DEEPSEEK_MODEL, _load_image_data_url, _system_prompt, _user, _uuid,
 )
 
 
@@ -40,3 +40,43 @@ def test_auth_requires_bearer_token():
     with pytest.raises(HTTPException) as error:
         _user("Basic invalid")
     assert error.value.status_code == 401
+
+
+def test_chat_request_accepts_attachment_ids_and_conversation_history():
+    request = AssistantChatRequest(
+        conversation_id=str(uuid.uuid4()),
+        message="Analyse these files",
+        attachment_ids=[str(uuid.uuid4()), str(uuid.uuid4())],
+        history=[{"role": "user", "content": "Earlier question"}],
+    )
+    assert len(request.attachment_ids) == 2
+    assert request.history[0]["content"] == "Earlier question"
+
+
+def test_deepseek_multimodal_model_is_the_default():
+    assert DEEPSEEK_MODEL == "deepseek-flash"
+
+
+def test_image_loader_returns_a_private_base64_data_url(monkeypatch):
+    import asyncio
+    import base64
+    from app.routers import assistant_chat
+
+    class Response:
+        status_code = 200
+        content = b"image-bytes"
+
+    class Client:
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *args):
+            return False
+        async def get(self, url, headers):
+            assert "/storage/v1/object/gaia-assistant-private/" in url
+            assert headers["Authorization"].startswith("Bearer ")
+            return Response()
+
+    monkeypatch.setattr(assistant_chat, "SUPABASE_SERVICE_KEY", "test-service-key")
+    monkeypatch.setattr(assistant_chat.httpx, "AsyncClient", lambda **kwargs: Client())
+    result = asyncio.run(_load_image_data_url("user/conversation/file/image.jpg", "image/jpeg"))
+    assert result == "data:image/jpeg;base64," + base64.b64encode(b"image-bytes").decode("ascii")
