@@ -132,6 +132,10 @@ def _product_scope_matches(
     return crop_match and weed_match
 
 
+def _normalize_ingredient(value: Any) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(value or "").lower())
+
+
 def _eligible_chemical_products(
     *,
     registration_records: list[dict[str, Any]],
@@ -145,16 +149,17 @@ def _eligible_chemical_products(
     lga_name: str | None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], str]:
     registered = _registered_products(registration_records, country_code)
-    restricted_ingredients = {
-        str(row.get("active_ingredient") or "").strip().lower()
+    restricted_ingredients = [
+        _normalize_ingredient(row.get("active_ingredient"))
         for row in restrictions or []
         if str(row.get("restriction_status") or "").lower() in {"banned", "suspended", "phase_out", "restricted"}
-    }
+    ]
     stage = (growth_stage or "").strip().lower()
     registered_options = []
     in_stock_options = []
     for product in registered:
-        if product["active_ingredient"].strip().lower() in restricted_ingredients:
+        ingredient = _normalize_ingredient(product["active_ingredient"])
+        if any(restricted and (restricted in ingredient or ingredient in restricted) for restricted in restricted_ingredients):
             continue
         if not _product_scope_matches(product, crop_species, weed_candidate):
             continue
@@ -248,10 +253,11 @@ def analyze_weed_image(
         "and assess whether its visible morphology is consistent with those candidates. "
         "Use the retrieved GAIA evidence bundle as the authority for weed biology and control. "
         "Never invent herbicides, brands, registration numbers, application rates or label claims. "
-        "Only recommend a chemical product if the exact product and registration number appear "
-        "in the supplied country-specific registered_products list AND its crop/weed label scope "
-        "matches. If no verified product is supplied, return an empty chemical_recommendations list. "
-        "Do not infer local stock from GPS. Do not provide dosage or mixing instructions. "
+        "Do not choose or name any chemical product. The application backend independently matches "
+        "verified national registrations, approved crop/weed/growth-stage labels, regulatory restrictions "
+        "and fresh local supplier stock after your visual assessment. Return an empty "
+        "chemical_recommendations list. Do not infer local stock from GPS. Do not provide dosage "
+        "or mixing instructions. "
         "If image evidence is inadequate, say unknown/uncertain rather than guessing. Return JSON only."
     )
     user_payload = {
@@ -304,7 +310,7 @@ def analyze_weed_image(
                 "verified_at": "date",
                 "label_match_explanation": "why the recorded label covers this crop and weed"
             }],
-            "chemical_status": "verified_options_available|no_verified_registered_product|country_unknown|crop_or_weed_label_not_confirmed",
+            "chemical_status": "backend_determined_only",
             "prevention": ["integrated weed prevention steps"],
             "safety_warnings": ["label, PPE, drift, resistance or crop-safety cautions"]
         }
