@@ -8,7 +8,7 @@
 - This is a gridded climate estimate, not a parcel-wide zonal statistic or on-farm weather station.
 - The worker requests completed calendar years only. It defaults to 2015 through the latest complete year (with a two-to-three-month publication lag guard).
 - NASA POWER monthly PRECTOTCORR is a mean daily rate in mm/day. The adapter converts it to an approximate monthly total using calendar days before aggregating annual rainfall.
-- Results include monthly records, annual summaries, monthly climatology, source response SHA-256, quality status and explicit spatial limitations.
+- Results include monthly records, annual and seasonal summaries, monthly climatology, source response SHA-256, quality status and explicit spatial limitations. NASA's meteorological grid is approximately 0.5° x 0.625°; solar parameters are approximately 1°.
 
 ## Land-Use Intelligence
 
@@ -18,7 +18,7 @@
 - The worker discovers and downloads the matching discrete classification GeoTIFFs, verifies each downloaded file with SHA-256, then performs parcel-masked class counts and transition counts.
 - Parcels crossing a source tile boundary are rejected; multi-tile mosaicking is not yet implemented.
 - The 2019 map is NRT. The 2019 change-confidence layer is not currently applied to the 2015–2019 transition calculation.
-- CGLS documentation warns that small, fragmented fields (particularly below about 0.5 ha) can be difficult to classify and that cropland commission/omission errors are possible in Nigeria and Ghana. The 100 m output is not a farm-boundary or field-level crop verification product.
+- CGLS documentation warns that small, fragmented fields (particularly below about 0.5 ha) can be difficult to classify and that cropland commission/omission errors are possible in Nigeria and Ghana. The 100 m output is not a farm-boundary or field-level crop verification product. Published level-1 accuracy is approximately 80% over Africa; results should be treated as screening, not ground truth.
 - Class transitions are screening evidence only. They do not establish legality, ownership, deforestation date or EUDR compliance.
 
 ## Queue and API contract
