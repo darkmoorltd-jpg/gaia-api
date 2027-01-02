@@ -226,6 +226,30 @@ def _system_prompt(language: str) -> str:
     )
 
 
+def _latest_attachment_ids(history_rows: Optional[List[Dict[str, Any]]]) -> List[str]:
+    """Reuse the latest user-attached files for follow-up turns in the same conversation."""
+    for row in history_rows or []:
+        if row.get("role") != "user":
+            continue
+        metadata = row.get("metadata")
+        attachments = metadata.get("attachments") if isinstance(metadata, dict) else None
+        if not isinstance(attachments, list) or not attachments:
+            continue
+        ids: List[str] = []
+        for item in attachments:
+            if not isinstance(item, dict) or not isinstance(item.get("id"), str):
+                continue
+            try:
+                value = str(uuid.UUID(item["id"]))
+            except (ValueError, TypeError, AttributeError):
+                continue
+            if value not in ids:
+                ids.append(value)
+        if ids:
+            return ids[:5]
+    return []
+
+
 def _compose_user_content(message: str, attachment_context: Optional[List[Dict[str, Any]]] = None) -> Any:
     """Preserve every DeepSeek content block, including provider file references."""
     if not attachment_context:
@@ -253,7 +277,7 @@ async def _generate_and_gate(req: AssistantChatRequest, user: Dict[str, Any]) ->
     cid = _uuid(req.conversation_id)
     conversation = await _owned_conversation(cid, user["id"])
     history = await _db("GET", "gaia_conversation_messages", {
-        "select": "role,content", "conversation_id": "eq." + cid,
+        "select": "role,content,metadata", "conversation_id": "eq." + cid,
         "user_id": "eq." + user["id"], "status": "eq.completed",
         "order": "created_at.desc", "limit": "20",
     })
@@ -261,10 +285,11 @@ async def _generate_and_gate(req: AssistantChatRequest, user: Dict[str, Any]) ->
 
     attachment_context = ""
     attachment_rows = []
-    if req.attachment_ids:
-        if len(set(req.attachment_ids)) != len(req.attachment_ids):
+    selected_attachment_ids = req.attachment_ids or _latest_attachment_ids(history)
+    if selected_attachment_ids:
+        if len(set(selected_attachment_ids)) != len(selected_attachment_ids):
             raise HTTPException(400, "Duplicate attachment identifiers are not allowed")
-        attachment_ids = [_uuid(value) for value in req.attachment_ids]
+        attachment_ids = [_uuid(value) for value in selected_attachment_ids]
         rows = await _db("GET", "gaia_assistant_attachments", {
             "select": "id,file_name,mime_type,storage_path,byte_size,processing_status,extracted_text",
             "id": "in.(" + ",".join(attachment_ids) + ")",
