@@ -43,6 +43,13 @@ class JrcGfc2020Tests(unittest.TestCase):
         self.assertEqual(result["legal_status"], "NOT_ASSESSED")
         self.assertEqual(len(result["polygon_sha256"]), 64)
 
+    def test_complete_coverage_allows_an_explicit_area_estimate(self):
+        path = self.make_raster(np.array([[1, 1, 0], [1, 0, 0], [0, 0, 1]], dtype="uint8"))
+        result = self.analyse(path)
+        self.assertEqual(result["status"], "SCREENED")
+        self.assertIsNotNone(result["forest_area_ha_estimate"])
+        self.assertEqual(result["forest_pixel_count"] + result["non_forest_pixel_count"], result["valid_pixel_count"])
+
     def test_nodata_is_not_counted_as_non_forest(self):
         path = self.make_raster(np.array([[1, 255, 0], [1, 255, 0], [0, 0, 1]], dtype="uint8"))
         result = self.analyse(path)
