@@ -285,6 +285,7 @@ async def _generate_and_gate(req: AssistantChatRequest, user: Dict[str, Any]) ->
 
     attachment_context = ""
     attachment_rows = []
+    explicit_attachment_ids = bool(req.attachment_ids)
     selected_attachment_ids = req.attachment_ids or _latest_attachment_ids(history)
     if selected_attachment_ids:
         if len(set(selected_attachment_ids)) != len(selected_attachment_ids):
@@ -297,7 +298,7 @@ async def _generate_and_gate(req: AssistantChatRequest, user: Dict[str, Any]) ->
             "limit": "5",
         })
         attachment_rows = rows or []
-        if len(attachment_rows) != len(attachment_ids):
+        if explicit_attachment_ids and len(attachment_rows) != len(attachment_ids):
             raise HTTPException(404, "One or more attachments were not found")
         image_bytes = sum(
             int(row.get("byte_size") or 0)
