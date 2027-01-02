@@ -60,7 +60,7 @@ jobs:
               print("NASA POWER live API OK; months:", len(result["monthly_records"]))
           asyncio.run(main())
           PY
-      - name: Verify public CGLS catalogue includes Nigeria 20-degree tile
+      - name: Verify public CGLS annual Africa rasters are discoverable
         run: |
           PYTHONPATH=. python - <<'PY'
           import asyncio
