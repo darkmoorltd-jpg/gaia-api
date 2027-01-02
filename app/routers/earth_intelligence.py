@@ -88,9 +88,9 @@ async def earth_intelligence_capabilities(authorization: Optional[str] = Header(
         "shared_foundation": ["authenticated_farm_context", "geojson_structural_validation", "provenance_contract"],
         "engines": ENGINES,
         "processing_jobs": {
-            "submission_available": FOREST_WORKER_ENABLED or CLIMATE_WORKER_ENABLED or LAND_USE_WORKER_ENABLED,
+            "submission_available": FOREST_WORKER_ENABLED or CLIMATE_WORKER_ENABLED or LAND_USE_WORKER_ENABLED or DYNAMIC_WORLD_WORKER_ENABLED,
             "durable_persistence": True,
-            "worker_execution_configured": FOREST_WORKER_ENABLED or CLIMATE_WORKER_ENABLED or LAND_USE_WORKER_ENABLED,
+            "worker_execution_configured": FOREST_WORKER_ENABLED or CLIMATE_WORKER_ENABLED or LAND_USE_WORKER_ENABLED or DYNAMIC_WORLD_WORKER_ENABLED,
             "worker_engines": (["forest"] if FOREST_WORKER_ENABLED else []) + (["climate"] if CLIMATE_WORKER_ENABLED else []) + (["land_use"] if LAND_USE_WORKER_ENABLED else []) + (["dynamic_world"] if DYNAMIC_WORLD_WORKER_ENABLED else []),
             "reason": None if (FOREST_WORKER_ENABLED or CLIMATE_WORKER_ENABLED or LAND_USE_WORKER_ENABLED) else "Background workers are not enabled; no job will be accepted.",
         },
