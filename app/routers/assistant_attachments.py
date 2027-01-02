@@ -283,7 +283,6 @@ async def delete_attachment(conversation_id: str, attachment_id: str, authorizat
     if not rows:
         raise HTTPException(404, "Attachment not found")
     path = rows[0]["storage_path"]
-    await _deepseek_delete_file(_provider_file_id(rows[0].get("extracted_text")))
     async with httpx.AsyncClient(timeout=20) as client:
         response = await client.request(
             "DELETE", f"{SUPABASE_URL}/storage/v1/object/{BUCKET}",
@@ -293,6 +292,7 @@ async def delete_attachment(conversation_id: str, attachment_id: str, authorizat
         )
     if response.status_code >= 400:
         raise HTTPException(503, "Stored file could not be deleted")
+    await _deepseek_delete_file(_provider_file_id(rows[0].get("extracted_text")))
     await _db("DELETE", "gaia_assistant_attachments", {
         "id": "eq." + aid, "conversation_id": "eq." + cid, "user_id": "eq." + user["id"],
     }, prefer="return=minimal")
