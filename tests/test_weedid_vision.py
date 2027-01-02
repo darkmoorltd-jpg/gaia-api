@@ -199,4 +199,4 @@ def test_analysis_rejects_rag_only_identity_and_never_trusts_model_chemicals(mon
     assert result["top_species_label"] is None
     assert result["identification_status"] == "insufficient_data"
     assert result["chemical_recommendations"] == []
-    assert result["chemical_status"] == "no_verified_registered_product"
+    assert result["chemical_status"] == "registry_data_unavailable"
