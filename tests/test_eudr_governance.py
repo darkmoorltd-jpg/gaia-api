@@ -40,6 +40,24 @@ class EudrGovernanceTests(unittest.TestCase):
         self.assertEqual(bounds["bbox"], [3.3, 6.5, 3.4, 6.6])
         self.assertNotIn("geometry", bounds)
 
+    def test_sentinel_bounds_reject_zero_area_polygon(self):
+        polygon = [
+            {"lat": 6.5, "lon": 3.3},
+            {"lat": 6.5, "lon": 3.4},
+            {"lat": 6.5, "lon": 3.5},
+        ]
+        with self.assertRaisesRegex(ValueError, "canonical geometry validation"):
+            _sentinel_bounds([3.3, 6.5, 3.5, 6.5], polygon)
+
+    def test_sentinel_bounds_reject_boolean_coordinates(self):
+        polygon = [
+            {"lat": 6.5, "lon": 3.3},
+            {"lat": True, "lon": 3.4},
+            {"lat": 6.6, "lon": 3.4},
+        ]
+        with self.assertRaises(ValueError):
+            _sentinel_bounds([3.3, 6.5, 3.4, 6.6], polygon)
+
 
 if __name__ == "__main__":
     unittest.main()
