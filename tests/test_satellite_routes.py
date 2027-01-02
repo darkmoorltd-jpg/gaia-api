@@ -38,6 +38,21 @@ class FakeCatalogClient:
         return FakeResponse(page)
 
 
+class NdviPixelQualityTests(unittest.TestCase):
+    def test_unclassified_pixels_do_not_reduce_the_ndvi_mean(self):
+        result = satellite._summarize_ndvi_pixels([
+            (200, 20, 20),  # known low-NDVI legend class
+            (0, 0, 0),      # no-data / unclassified
+        ])
+        self.assertAlmostEqual(result["ndvi"], 0.1)
+        self.assertEqual(result["valid_pixel_percentage"], 50.0)
+        self.assertEqual(result["unclassified_pixels"], 1)
+
+    def test_all_no_data_pixels_do_not_produce_a_bare_soil_score(self):
+        with self.assertRaisesRegex(ValueError, "No classifiable NDVI pixels"):
+            satellite._summarize_ndvi_pixels([(0, 0, 0), (0, 0, 0)])
+
+
 class SatelliteRouteValidationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
