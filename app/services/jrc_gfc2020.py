@@ -102,7 +102,7 @@ def analyse_forest_baseline(
 
             from rasterio.features import geometry_mask
 
-            pixels = band[0]
+            pixels = band if band.ndim == 2 else band[0]
             inside_mask = geometry_mask(
                 [projected_geometry], out_shape=pixels.shape,
                 transform=out_transform, invert=True, all_touched=False,
