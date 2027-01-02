@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
-      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_URL: https://pxvtvuwlpzwlkdoxjrep.supabase.co
       SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
       GFW_API_KEY: ${{ secrets.GFW_API_KEY }}
       EARTH_INTELLIGENCE_BATCH_SIZE: "3"
