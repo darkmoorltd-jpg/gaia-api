@@ -63,18 +63,25 @@ def analyse_forest_baseline(
                 "OGC:CRS84", dataset.crs, geometry, precision=12
             )
             try:
-                band, _ = mask(
+                band, out_transform = mask(
                     dataset, [projected_geometry], indexes=1, crop=True,
                     all_touched=False, filled=False,
                 )
             except ValueError as exc:
                 raise ForestBaselineError("Parcel does not intersect the baseline raster.") from exc
 
+            from rasterio.features import geometry_mask
+
             pixels = band[0]
-            inside = pixels.compressed()
-            inside_count = int(pixels.size)
-            valid_count = int(inside.size)
+            inside_mask = geometry_mask(
+                [projected_geometry], out_shape=pixels.shape,
+                transform=out_transform, invert=True, all_touched=False,
+            )
+            valid_mask = inside_mask & ~np.ma.getmaskarray(pixels)
+            inside_count = int(inside_mask.sum())
+            valid_count = int(valid_mask.sum())
             nodata_count = inside_count - valid_count
+            inside = pixels.data[valid_mask]
             if valid_count == 0:
                 return {
                     "status": "NO_VALID_DATA",
@@ -95,8 +102,13 @@ def analyse_forest_baseline(
             forest_count = int(np.isin(inside, list(values)).sum())
             non_forest_count = valid_count - forest_count
             parcel_area_m2 = float(validation["approximate_area_m2"])
-            forest_area_m2 = parcel_area_m2 * forest_count / valid_count
             coverage = valid_count / inside_count * 100 if inside_count else 0.0
+            # Never extrapolate a forest-area estimate across nodata pixels.
+            # A complete raster observation is required for an area estimate.
+            forest_area_m2 = (
+                parcel_area_m2 * forest_count / valid_count
+                if coverage >= 99.999 else None
+            )
 
             return {
                 "status": "SCREENED" if coverage >= 95 else "INCOMPLETE_COVERAGE",
@@ -109,7 +121,10 @@ def analyse_forest_baseline(
                 "non_forest_pixel_count": non_forest_count,
                 "valid_pixel_coverage_pct": round(coverage, 3),
                 "forest_pixel_share_pct": round(forest_count / valid_count * 100, 3),
-                "forest_area_ha_estimate": round(forest_area_m2 / 10000, 4),
+                "forest_area_ha_estimate": (
+                    round(forest_area_m2 / 10000, 4)
+                    if forest_area_m2 is not None else None
+                ),
                 "parcel_area_ha_estimate": round(parcel_area_m2 / 10000, 4),
                 "area_method": "spherical_parcel_area_apportioned_by_pixel_counts",
                 "legal_status": "NOT_ASSESSED",
