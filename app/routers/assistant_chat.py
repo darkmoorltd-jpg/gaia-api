@@ -164,10 +164,29 @@ async def delete_conversation(conversation_id: str, authorization: str = Header(
     cid = _uuid(conversation_id)
     await _owned_conversation(cid, user["id"])
     attachment_rows = await _db("GET", "gaia_assistant_attachments", {
-        "select": "storage_path", "conversation_id": "eq." + cid,
+        "select": "storage_path,extracted_text", "conversation_id": "eq." + cid,
         "user_id": "eq." + user["id"], "limit": "100",
     })
     paths = [row["storage_path"] for row in (attachment_rows or []) if row.get("storage_path")]
+    provider_ids = []
+    for row in (attachment_rows or []):
+        stored = row.get("extracted_text") or ""
+        if isinstance(stored, str) and stored.startswith("GAIA_DEEPSEEK_FILE:"):
+            try:
+                provider_id = json.loads(stored[len("GAIA_DEEPSEEK_FILE:"):]).get("file_id")
+                if isinstance(provider_id, str) and provider_id.startswith("file-api-"):
+                    provider_ids.append(provider_id)
+            except (ValueError, AttributeError):
+                raise HTTPException(503, "A parsed attachment reference is invalid; deletion was stopped")
+    if provider_ids:
+        if not DEEPSEEK_KEY:
+            raise HTTPException(503, "Parsed document cleanup is not configured")
+        async with httpx.AsyncClient(timeout=30) as client:
+            for provider_id in provider_ids:
+                response = await client.delete(DEEPSEEK_URL.rsplit("/chat/completions", 1)[0] + "/files/" + provider_id,
+                    headers={"Authorization": "Bearer " + DEEPSEEK_KEY})
+                if response.status_code >= 400:
+                    raise HTTPException(503, "A parsed document could not be deleted from the AI provider")
     if paths:
         if not SUPABASE_SERVICE_KEY:
             raise HTTPException(503, "Private attachment deletion is not configured")
