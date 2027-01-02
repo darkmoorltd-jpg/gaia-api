@@ -259,11 +259,11 @@ class ForestAlertWorker:
         versions = (payload.get("data") or {}).get("versions") or []
         return str(versions[-1]) if versions else "latest"
 
-    async def query_gfw(self, geometry: dict[str, Any], start: str, end: str) -> tuple[list[dict[str, Any]], str]:
-        version = await self.gfw_dataset_version()
+    async def query_gfw(self, geometry: dict[str, Any], start: str, end: str,
+                        version: str) -> list[dict[str, Any]]:
         sql = build_gfw_sql(start, end)
         response = await self.client.post(
-            f"{GFW_BASE}/dataset/{DATASET}/latest/query/json",
+            f"{GFW_BASE}/dataset/{DATASET}/{version}/query/json",
             headers={"x-api-key": self.gfw_api_key, "Content-Type": "application/json"},
             json={"sql": sql, "geometry": geometry},
         )
@@ -276,7 +276,7 @@ class ForestAlertWorker:
         payload = response.json()
         if payload.get("status") != "success" or not isinstance(payload.get("data"), list):
             raise RuntimeError("GFW returned an unexpected dataset response.")
-        return payload["data"], version
+        return payload["data"]
 
     async def existing_snapshot(self, job_id: str) -> dict[str, Any] | None:
         rows = await self.db(
@@ -302,11 +302,10 @@ class ForestAlertWorker:
 
     async def write_snapshot(self, job: dict[str, Any], geometry: dict[str, Any],
                              version: str, start: str, end: str,
-                             alerts: list[dict[str, Any]], truncated: bool) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+                             alerts: list[dict[str, Any]], truncated: bool) -> dict[str, Any]:
         existing = await self.existing_snapshot(str(job["id"]))
         if existing:
-            persisted_alerts = await self.alerts_from_snapshot(existing["id"])
-            return existing, persisted_alerts
+            return existing
 
         payload = {
             "p_job_id": str(job["id"]),
@@ -323,7 +322,7 @@ class ForestAlertWorker:
         snapshot = {"id": result["snapshot_id"], "dataset_version": version,
                     "query_start_date": start, "query_end_date": end,
                     "truncated_at_limit": truncated}
-        return snapshot, alerts
+        return snapshot
 
     async def save_result_and_evidence(self, job: dict[str, Any], version: str,
                                        start: str, end: str, alerts: list[dict[str, Any]],
@@ -352,7 +351,8 @@ class ForestAlertWorker:
             "alert_count_returned": len(alerts),
             "returned_alert_count": len(alerts),
             "confidence_counts": counts,
-            "truncated_at_limit": incomplete,
+            "truncated_at_limit": truncated,
+            "incomplete": incomplete,
             "query_start_date": start,
             "query_end_date": end,
             "snapshot_id": snapshot["id"],
@@ -390,7 +390,7 @@ class ForestAlertWorker:
                 **glad,
                 "source": "Global Forest Watch Data API",
                 "sample_limit": SAMPLE_LIMIT,
-                "snapshot_complete": not incomplete,
+                "snapshot_complete": not truncated,
             }
             await self.db(
                 "POST",
@@ -430,15 +430,16 @@ class ForestAlertWorker:
         start_date = end_date - timedelta(days=days_back)
         start, end = start_date.isoformat(), end_date.isoformat()
 
-        rows, version = await self.query_gfw(geometry, start, end)
+        snapshot = await self.existing_snapshot(str(job["id"]))
+        version = str(snapshot.get("dataset_version")) if snapshot else await self.gfw_dataset_version()
+        if snapshot:
+            start = str(snapshot.get("query_start_date") or start)
+            end = str(snapshot.get("query_end_date") or end)
+        rows = await self.query_gfw(geometry, start, end, version)
         alerts = [normalize_gfw_alert(row) for row in rows]
-        truncated = len(rows) >= QUERY_LIMIT
-        snapshot, persisted_alerts = await self.write_snapshot(job, geometry, version, start, end, alerts, truncated)
-        alerts = persisted_alerts
         invalid_rows = sum(1 for alert in alerts if alert.get("latitude") is None or alert.get("longitude") is None or alert.get("alert_date") is None)
-        version = snapshot.get("dataset_version") or version
-        start = str(snapshot.get("query_start_date") or start)
-        end = str(snapshot.get("query_end_date") or end)
+        truncated = len(rows) >= QUERY_LIMIT
+        snapshot = await self.write_snapshot(job, geometry, version, start, end, alerts, truncated)
         truncated = bool(snapshot.get("truncated_at_limit")) or truncated
         await self.save_result_and_evidence(job, version, start, end, alerts, truncated, invalid_rows, snapshot)
         await self.succeed(job)
