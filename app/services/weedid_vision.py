@@ -18,7 +18,7 @@ from typing import Any
 
 import requests
 
-API_URL = "https://api.deepseek.com/v1/chat/completions"
+API_URL = "https://api.deepseek.com/chat/completions"
 DEFAULT_MODEL = "deepseek-flash"
 TIMEOUT_SECONDS = 60
 
@@ -127,10 +127,8 @@ def _product_scope_matches(
     target_weeds = _as_values(product.get("target_weeds"))
     if not label_crops or not target_weeds or not weed_terms:
         return False
-    crop_match = any(term == label or term in label or label in term
-                     for term in crop_terms for label in label_crops)
-    weed_match = any(term == label or term in label or label in term
-                     for term in weed_terms for label in target_weeds)
+    crop_match = bool(set(crop_terms) & set(label_crops))
+    weed_match = bool(set(weed_terms) & set(target_weeds))
     return crop_match and weed_match
 
 
@@ -369,7 +367,7 @@ def analyze_weed_image(
         selected_candidate = None
     if selected_candidate:
         # Replace model-generated label with the canonical Pl@ntNet-matched GAIA taxonomy.
-        decision["top_species_label"] = selected_candidate.get("scientific_name") or selected_candidate.get("common_names", [None])[0]
+        decision["top_species_label"] = selected_candidate.get("scientific_name") or next(iter(_as_values(selected_candidate.get("common_names"))), None)
 
     registered_options, local_stock_options, chemical_status = _eligible_chemical_products(
         registration_records=pesticide_registration_records or [],
