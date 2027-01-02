@@ -6,7 +6,7 @@ from rasterio.transform import from_origin
 from unittest.mock import AsyncMock,Mock
 from app.services.nasa_power import analyse_parcel_climate,ClimateDataError
 from app.services.land_use_change import CGLS_CLASSES,LandUseDataError,analyse_land_cover_change
-from app.services.cgls_catalog import tile_for_polygon,CGLSAssetError
+from app.services.cgls_catalog import classification_key,CGLSAssetError
 P={"type":"Polygon","coordinates":[[[7,9],[7.1,9],[7.1,9.1],[7,9.1],[7,9]]]}
 class TestClimate(unittest.IsolatedAsyncioTestCase):
  async def test_monthly_values_and_provenance(self):
@@ -30,11 +30,11 @@ class TestCGLS(unittest.TestCase):
    out=analyse_land_cover_change(str(b),str(r),poly,baseline_year=2015,recent_year=2019)
    self.assertEqual(out["changed_pixel_percentage"],100.0)
    self.assertEqual(out["transition_pixel_counts"]["cropland__to__built_up"],6400)
- def test_nigeria_polygon_resolves_cgls_tile(self):
-  self.assertEqual(tile_for_polygon(P),"E000N20")
- def test_cross_tile_parcel_rejected(self):
-  crossing={"type":"Polygon","coordinates":[[[19.9,9],[20.1,9],[20.1,9.1],[19.9,9.1],[19.9,9]]]}
-  with self.assertRaises(CGLSAssetError):tile_for_polygon(crossing)
+ def test_nigeria_africa_asset_key_resolves(self):
+  keys=["cgls_landcover/2015/cgls_landcover_2015_classification.tif","cgls_landcover/2015/cgls_landcover_2015_forest_type.tif"]
+  self.assertEqual(classification_key(keys,2015),keys[0])
+ def test_missing_classification_asset_fails_closed(self):
+  with self.assertRaises(CGLSAssetError):classification_key(["cgls_landcover/2015/other.tif"],2015)
  def test_worldcover_cross_version_pair_is_not_accepted(self):
   from app.services.land_use_change import analyse_land_cover_change
   with self.assertRaises(LandUseDataError):analyse_land_cover_change("missing","missing",P,baseline_year=2020,recent_year=2021)
