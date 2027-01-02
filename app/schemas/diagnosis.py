@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from typing import List, Optional
 
 
@@ -16,6 +16,7 @@ PredictionItem = Prediction
 
 
 class DiagnosisResponse(BaseModel):
+    model_config = ConfigDict(protected_namespaces=())
     predictions: List[Prediction]
     top: Prediction
     model: str
