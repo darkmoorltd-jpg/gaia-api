@@ -1,9 +1,12 @@
 import os
 import io
 import base64
+import hashlib
+import secrets
+from pathlib import Path
 import requests
 from datetime import datetime, timedelta
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import StreamingResponse
 
 from reportlab.lib.pagesizes import A4
@@ -13,6 +16,7 @@ from reportlab.lib.utils import ImageReader
 from PIL import Image, ImageDraw
 
 from app.services.earth_geometry import GeometryValidationError, validate_polygon_geometry
+from app.services.jrc_gfc2020 import ForestBaselineError, analyse_forest_baseline
 
 router = APIRouter()
 
@@ -21,6 +25,7 @@ SUPABASE_URL = os.getenv("SUPABASE_URL", "")
 SUPABASE_SERVICE_KEY = os.getenv("SUPABASE_SERVICE_KEY", "")
 SENTINEL_CLIENT_ID = os.getenv("SENTINEL_CLIENT_ID", "")
 SENTINEL_CLIENT_SECRET = os.getenv("SENTINEL_CLIENT_SECRET", "")
+CRON_SECRET = os.getenv("CRON_SECRET", "")
 
 
 def _hg_headers():
@@ -553,6 +558,141 @@ def _generate_pdf(batch, farmer, events, baseline=None, forest_snapshots=None) -
     buf.seek(0)
     return buf.read()
 
+
+
+@router.post("/logistics/eudr/{batch_code}/baseline/process")
+async def process_eudr_forest_baseline(
+    batch_code: str,
+    x_cron_secret: str | None = Header(default=None),
+):
+    """Protected on-demand JRC baseline processor; never makes a legal verdict."""
+    if not CRON_SECRET or not x_cron_secret or not secrets.compare_digest(x_cron_secret, CRON_SECRET):
+        raise HTTPException(401, "Invalid processing credential.")
+
+    raster_path = os.getenv("JRC_GFC2020_V4_RASTER_PATH", "").strip()
+    source_uri = os.getenv("JRC_GFC2020_V4_SOURCE_URI", "").strip()
+    non_forest_raw = os.getenv("JRC_GFC2020_V4_NON_FOREST_VALUES", "").strip()
+    forest_raw = os.getenv("JRC_GFC2020_V4_FOREST_VALUES", "1").strip()
+    if not raster_path or not source_uri or not source_uri.startswith("https://"):
+        raise HTTPException(503, "JRC GFC2020 V4 raster path and official HTTPS source URI are not configured.")
+    if not non_forest_raw:
+        raise HTTPException(503, "Documented JRC non-forest class codes are not configured; no class will be guessed.")
+
+    try:
+        forest_values = {int(value.strip()) for value in forest_raw.split(",") if value.strip()}
+        non_forest_values = {int(value.strip()) for value in non_forest_raw.split(",") if value.strip()}
+    except ValueError as exc:
+        raise HTTPException(503, "JRC raster class-code configuration must contain comma-separated integers.") from exc
+
+    batch = _fetch_batch(batch_code)
+    if not batch.get("farmer_id"):
+        raise HTTPException(422, "Batch has no canonical owner; baseline cannot be attributed safely.")
+    raw_polygon = batch.get("farm_polygon")
+    if isinstance(raw_polygon, dict) and raw_polygon.get("type") == "Polygon":
+        geometry = raw_polygon
+        try:
+            validate_polygon_geometry(geometry)
+        except GeometryValidationError as exc:
+            raise HTTPException(422, f"Batch polygon failed validation: {exc}") from exc
+    elif isinstance(raw_polygon, list) and len(raw_polygon) >= 3:
+        try:
+            bbox = _polygon_bbox(raw_polygon, pad=0)
+            geometry = _sentinel_bounds(bbox, raw_polygon)["geometry"]
+        except (ValueError, GeometryValidationError) as exc:
+            raise HTTPException(422, f"Batch polygon failed validation: {exc}") from exc
+    else:
+        raise HTTPException(422, "A surveyed farm polygon is required; GPS-only points are insufficient for parcel baseline assessment.")
+
+    farm_id = batch.get("source_farm_id")
+    if farm_id:
+        farm_response = requests.get(
+            f"{SUPABASE_URL}/rest/v1/farms",
+            headers=_hg_headers(),
+            params={"id": f"eq.{farm_id}", "select": "id,user_id", "limit": "1"},
+            timeout=15,
+        )
+        if farm_response.status_code >= 400:
+            raise HTTPException(503, "Unable to verify the canonical farm owner.")
+        farms = farm_response.json()
+        if not farms or str(farms[0].get("user_id") or "") != str(batch["farmer_id"]):
+            raise HTTPException(403, "Batch owner does not match the canonical source farm owner.")
+
+    path = Path(raster_path)
+    if not path.is_file():
+        raise HTTPException(503, "Configured JRC baseline raster is not present on this API instance.")
+    digest = hashlib.sha256()
+    try:
+        with path.open("rb") as source_file:
+            for chunk in iter(lambda: source_file.read(1024 * 1024), b""):
+                digest.update(chunk)
+    except OSError as exc:
+        raise HTTPException(503, "Unable to read configured JRC baseline raster.") from exc
+    source_checksum = "sha256:" + digest.hexdigest()
+
+    try:
+        result = analyse_forest_baseline(
+            path,
+            geometry,
+            forest_values=forest_values,
+            non_forest_values=non_forest_values,
+            source_name="European Commission Joint Research Centre",
+            source_version="V4",
+            source_checksum=source_checksum,
+        )
+    except ForestBaselineError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+    status_map = {
+        "SCREENED": "screened",
+        "INCOMPLETE_COVERAGE": "incomplete_coverage",
+        "NO_VALID_DATA": "no_valid_data",
+        "UNCLASSIFIED_VALUES": "unclassified_values",
+    }
+    evidence_metadata = {
+        "dataset": "JRC GFC2020 V4",
+        "dataset_reference": "https://developers.google.com/earth-engine/datasets/catalog/JRC_GFC2020_V4",
+        "dataset_doi": "10.2905/JRC.3KATEH8",
+        "map_class_forest_value": 1,
+        "configured_forest_values": sorted(forest_values),
+        "configured_non_forest_values": sorted(non_forest_values),
+        "result": result,
+        "legal_status": "NOT_ASSESSED",
+    }
+    rpc_payload = {
+        "p_batch_id": batch["id"],
+        "p_farm_id": farm_id,
+        "p_owner_id": batch["farmer_id"],
+        "p_dataset_version": "V4",
+        "p_source_uri": source_uri,
+        "p_source_sha256_hex": digest.hexdigest(),
+        "p_geometry_sha256_hex": result["polygon_sha256"],
+        "p_processing_version": "gaia-jrc-gfc2020-1.1.0",
+        "p_status": status_map[result["status"]],
+        "p_result_payload": result,
+        "p_evidence_metadata": evidence_metadata,
+    }
+    try:
+        persisted = requests.post(
+            f"{SUPABASE_URL}/rest/v1/rpc/persist_eudr_forest_baseline_assessment",
+            headers={**_hg_headers(), "Content-Type": "application/json"},
+            json=rpc_payload,
+            timeout=30,
+        )
+        if persisted.status_code >= 400:
+            raise RuntimeError(f"Supabase evidence persistence failed ({persisted.status_code}).")
+        assessment_id = persisted.json()
+    except (requests.RequestException, ValueError, RuntimeError) as exc:
+        raise HTTPException(503, "JRC analysis completed but evidence persistence failed; no assessment was accepted.") from exc
+
+    return {
+        "assessment_id": assessment_id,
+        "batch_code": batch_code,
+        "dataset": "JRC GFC2020 V4",
+        "status": result["status"],
+        "legal_status": "NOT_ASSESSED",
+        "result": result,
+        "evidence_persisted": True,
+    }
 
 @router.get("/logistics/eudr/{batch_code}/pdf")
 async def eudr_pdf(batch_code: str):
