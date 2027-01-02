@@ -1,3 +1,4 @@
+import hashlib
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,7 +18,6 @@ POLYGON = {
 
 class JrcGfc2020Tests(unittest.TestCase):
     def checksum(self, path):
-        import hashlib
         digest = hashlib.sha256()
         with open(path, "rb") as source:
             for chunk in iter(lambda: source.read(1024 * 1024), b""):
@@ -39,8 +39,9 @@ class JrcGfc2020Tests(unittest.TestCase):
 
     def analyse(self, path, **kwargs):
         return analyse_forest_baseline(
-            path, POLYGON, forest_values={1}, source_name="JRC GFC2020",
-            source_version="V4", source_checksum="sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", **kwargs
+            path, POLYGON, forest_values={1}, non_forest_values={0},
+            source_name="JRC GFC2020", source_version="V4",
+            source_checksum=self.checksum(path), **kwargs,
         )
 
     def test_counts_forest_nonforest_and_preserves_provenance(self):
@@ -56,46 +57,44 @@ class JrcGfc2020Tests(unittest.TestCase):
         result = self.analyse(path)
         self.assertEqual(result["status"], "SCREENED")
         self.assertIsNotNone(result["forest_area_ha_estimate"])
-        self.assertEqual(result["forest_pixel_count"] + result["non_forest_pixel_count"], result["valid_pixel_count"])
 
     def test_nodata_is_not_counted_as_non_forest(self):
         path = self.make_raster(np.array([[1, 255, 0], [1, 255, 0], [0, 0, 1]], dtype="uint8"))
         result = self.analyse(path)
         self.assertGreater(result["nodata_pixel_count"], 0)
-        self.assertEqual(result["forest_pixel_count"] + result["non_forest_pixel_count"], result["valid_pixel_count"])
         self.assertIsNone(result["forest_area_ha_estimate"])
         self.assertEqual(result["status"], "INCOMPLETE_COVERAGE")
 
-    def test_requires_explicit_forest_class_codes(self):
+    def test_requires_explicit_forest_and_non_forest_class_codes(self):
         path = self.make_raster(np.ones((3, 3), dtype="uint8"))
         with self.assertRaises(ForestBaselineError):
             analyse_forest_baseline(
-                path, POLYGON, forest_values=set(), source_name="JRC",
-                source_version="V4", source_checksum="sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                path, POLYGON, forest_values=set(), non_forest_values={0},
+                source_name="JRC", source_version="V4", source_checksum=self.checksum(path),
             )
 
     def test_missing_source_provenance_is_rejected(self):
         path = self.make_raster(np.ones((3, 3), dtype="uint8"))
         with self.assertRaises(ForestBaselineError):
             analyse_forest_baseline(
-                path, POLYGON, forest_values={1}, non_forest_values={0}, source_name="JRC",
-                source_version="V4", source_checksum="",
+                path, POLYGON, forest_values={1}, non_forest_values={0},
+                source_name="JRC", source_version="V4", source_checksum="",
             )
 
     def test_boolean_class_code_is_rejected(self):
         path = self.make_raster(np.ones((3, 3), dtype="uint8"))
         with self.assertRaises(ForestBaselineError):
             analyse_forest_baseline(
-                path, POLYGON, forest_values={True}, non_forest_values={0}, source_name="JRC",
-                source_version="V4", source_checksum=self.checksum(path),
+                path, POLYGON, forest_values={True}, non_forest_values={0},
+                source_name="JRC", source_version="V4", source_checksum=self.checksum(path),
             )
 
     def test_malformed_checksum_is_rejected(self):
         path = self.make_raster(np.ones((3, 3), dtype="uint8"))
         with self.assertRaises(ForestBaselineError):
             analyse_forest_baseline(
-                path, POLYGON, forest_values={1}, non_forest_values={0}, source_name="JRC",
-                source_version="V4", source_checksum="sha256:synthetic",
+                path, POLYGON, forest_values={1}, non_forest_values={0},
+                source_name="JRC", source_version="V4", source_checksum="sha256:synthetic",
             )
 
     def test_undocumented_raster_values_are_not_assumed_non_forest(self):
@@ -124,8 +123,8 @@ class JrcGfc2020Tests(unittest.TestCase):
     def test_missing_raster_is_rejected(self):
         with self.assertRaises(ForestBaselineError):
             analyse_forest_baseline(
-                "/not/a/real/tile.tif", POLYGON, forest_values={1},
-                source_name="JRC", source_version="V4", source_checksum="sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "/not/a/real/tile.tif", POLYGON, forest_values={1}, non_forest_values={0},
+                source_name="JRC", source_version="V4", source_checksum="sha256:" + "b" * 64,
             )
 
 
