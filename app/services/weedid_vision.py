@@ -82,12 +82,14 @@ def _registered_products(records: list[dict[str, Any]], country_code: str | None
         if not _is_fresh_date(row.get("verified_at"), 90):
             continue
         expiry = row.get("expiry_date")
-        if expiry:
-            try:
-                if date.fromisoformat(str(expiry)[:10]) < date.today():
-                    continue
-            except ValueError:
+        # Do not call a product currently registered if its expiry cannot be checked.
+        if not expiry:
+            continue
+        try:
+            if date.fromisoformat(str(expiry)[:10]) < date.today():
                 continue
+        except ValueError:
+            continue
         output.append({
             "id": row.get("id"),
             "country_code": country_code.upper(),

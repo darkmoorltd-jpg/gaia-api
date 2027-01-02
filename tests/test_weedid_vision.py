@@ -52,6 +52,7 @@ def test_registered_products_requires_country_status_registration_label_and_rece
         product(id="suspended", registration_status="suspended"),
         product(id="foreign", country_code="GH"),
         product(id="no-label", label_source_url=None),
+        product(id="no-expiry", registration_number="NO-EXPIRY", expiry_date=None),
     ]
     valid = _registered_products(records, "NG")
     assert [row["id"] for row in valid] == ["reg-1"]
