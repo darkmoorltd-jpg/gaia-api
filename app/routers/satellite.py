@@ -112,11 +112,11 @@ def _evalscript(layer: str) -> str:
 
 @router.get("/satellite/tile")
 async def satellite_tile(
-    lat: float = Query(...),
-    lon: float = Query(...),
+    lat: float = Query(..., ge=-85, le=85),
+    lon: float = Query(..., ge=-180, le=180),
     layer: str = Query("TRUE_COLOR"),
-    days: int = Query(60),
-    size: int = Query(512),
+    days: int = Query(60, ge=1, le=365),
+    size: int = Query(512, ge=64, le=1024),
 ):
     layer = layer.upper()
     if layer not in {"TRUE_COLOR", "NDVI", "NDMI", "MOISTURE", "NDWI", "SAVI", "EVI"}:
@@ -240,23 +240,75 @@ async def satellite_imagery_metadata(
     token = await _get_token()
     delta = 0.01
     bbox = [lon - delta, lat - delta, lon + delta, lat + delta]
-    payload = {"bbox": bbox, "datetime": f"{start}T00:00:00Z/{end}T23:59:59Z",
-               "collections": ["sentinel-2-l2a"], "limit": 100,
-               "filter": f"eo:cloud_cover <= {max_cloud}"}
+    payload = {
+        "bbox": bbox,
+        "datetime": f"{start}T00:00:00Z/{end}T23:59:59Z",
+        "collections": ["sentinel-2-l2a"],
+        "limit": 100,
+        "filter": f"eo:cloud_cover <= {max_cloud}",
+        "filter-lang": "cql2-text",
+    }
+    # Catalog returns paginated STAC features. Fetch a bounded number of pages
+    # so the UI can distinguish a complete result set from a capped one.
+    features: list[dict] = []
+    next_token = None
+    seen_tokens: set[str] = set()
+    pages_fetched = 0
     async with httpx.AsyncClient(timeout=30) as client:
-        response = await client.post("https://sh.dataspace.copernicus.eu/catalog/v1/search",
-            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"}, json=payload)
-    if response.status_code != 200:
-        log.warning("Sentinel catalog failed HTTP %s: %s", response.status_code, response.text[:300])
-        raise HTTPException(502, f"Sentinel catalog search failed ({response.status_code}).")
-    features = response.json().get("features", [])
-    scenes = sorted([{"date": f.get("properties", {}).get("datetime"),
-                      "cloud_pct": f.get("properties", {}).get("eo:cloud_cover")}
-                     for f in features], key=lambda item: item.get("date") or "", reverse=True)
-    return {"ok": True, "date_from": start, "date_to": end, "max_cloud_pct": max_cloud,
-            "scene_count": len(scenes), "latest_scene": scenes[0] if scenes else None,
-            "scenes": scenes[:30], "message": None if scenes else
-            "No Sentinel-2 scenes meet the cloud threshold in this date range. Try a wider date range or higher cloud limit."}
+        for _ in range(3):
+            request_payload = dict(payload)
+            if next_token is not None:
+                request_payload["next"] = next_token
+            response = await client.post(
+                "https://sh.dataspace.copernicus.eu/catalog/v1/search",
+                headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+                json=request_payload,
+            )
+            if response.status_code != 200:
+                log.warning("Sentinel catalog failed HTTP %s: %s", response.status_code, response.text[:300])
+                raise HTTPException(502, f"Sentinel catalog search failed ({response.status_code}).")
+            try:
+                page = response.json()
+            except ValueError:
+                log.warning("Sentinel catalog returned invalid JSON.")
+                raise HTTPException(502, "Sentinel catalog returned an invalid response.")
+            if not isinstance(page, dict) or not isinstance(page.get("features", []), list):
+                raise HTTPException(502, "Sentinel catalog returned an invalid feature collection.")
+            features.extend(item for item in page.get("features", []) if isinstance(item, dict))
+            pages_fetched += 1
+            context = page.get("context") if isinstance(page.get("context"), dict) else {}
+            candidate = context.get("next")
+            if candidate is None or str(candidate) in seen_tokens:
+                next_token = None
+                break
+            next_token = candidate
+            seen_tokens.add(str(candidate))
+    scenes = sorted(
+        [
+            {
+                "date": (item.get("properties") or {}).get("datetime"),
+                "cloud_pct": (item.get("properties") or {}).get("eo:cloud_cover"),
+                "scene_id": item.get("id"),
+            }
+            for item in features
+            if isinstance(item.get("properties"), dict)
+        ],
+        key=lambda item: item.get("date") or "",
+        reverse=True,
+    )
+    return {
+        "ok": True,
+        "date_from": start,
+        "date_to": end,
+        "max_cloud_pct": max_cloud,
+        "scene_count": len(scenes),
+        "pages_fetched": pages_fetched,
+        "results_truncated": next_token is not None,
+        "latest_scene": scenes[0] if scenes else None,
+        "scenes": scenes[:30],
+        "message": None if scenes else
+            "No Sentinel-2 scenes meet the cloud threshold in this date range. Try a wider date range or higher cloud limit.",
+    }
 
 
 @router.get("/satellite/ndvi")
