@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
+import re
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -45,11 +45,21 @@ def analyse_forest_baseline(
     independently validated area workflow for legally material measurements.
     """
     validation = validate_polygon_geometry(geometry)
-    values = {int(value) for value in forest_values}
-    if not values:
-        raise ForestBaselineError("At least one documented forest class value is required.")
-    if not source_name.strip() or not source_version.strip() or not source_checksum.strip():
-        raise ForestBaselineError("Source name, version and checksum are required for provenance.")
+    raw_values = list(forest_values)
+    if not raw_values or any(isinstance(value, bool) for value in raw_values):
+        raise ForestBaselineError("At least one documented integer forest class value is required.")
+    try:
+        values = {int(value) for value in raw_values}
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ForestBaselineError("Forest class values must be integers.") from exc
+    if any(float(value) != int(value) for value in raw_values):
+        raise ForestBaselineError("Forest class values must be integers.")
+    if not isinstance(source_name, str) or not source_name.strip():
+        raise ForestBaselineError("A source name is required for provenance.")
+    if not isinstance(source_version, str) or not source_version.strip():
+        raise ForestBaselineError("A source version is required for provenance.")
+    if not isinstance(source_checksum, str) or not re.fullmatch(r"sha256:[0-9a-fA-F]{64}", source_checksum):
+        raise ForestBaselineError("A verified sha256:<64-hex> source checksum is required.")
 
     path = Path(raster_path)
     if not path.is_file():
