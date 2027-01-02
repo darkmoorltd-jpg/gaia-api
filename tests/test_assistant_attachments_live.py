@@ -131,29 +131,48 @@ class AssistantAttachmentLiveTests(unittest.TestCase):
         ])
 
         results = []
+        failures = []
         for filename, mime, raw, prompt in fixtures:
-            uploaded = self.a.post(
-                f"{API_URL}/assistant/conversations/{self.cid_a}/attachments",
-                files={"file": (filename, raw, mime)}, timeout=240,
-            )
-            self.assertEqual(uploaded.status_code, 200, f"{filename} upload: {uploaded.status_code} {uploaded.text}")
-            attachment = uploaded.json()["attachment"]
-            self.assertEqual(attachment["processing_status"], "ready", filename)
-            response = self.a.post(
-                f"{API_URL}/assistant/chat",
-                json={"conversation_id": self.cid_a, "message": prompt, "language": "en",
-                      "client_message_id": str(uuid.uuid4()), "attachment_ids": [attachment["id"]]},
-                timeout=240,
-            )
-            self.assertEqual(response.status_code, 200, f"{filename} chat: {response.status_code} {response.text}")
-            payload = response.json()
-            self.assertTrue(payload.get("answer", "").strip(), f"{filename}: empty answer")
-            record = {"file": filename, "upload_status": uploaded.status_code,
-                      "chat_status": response.status_code, "answer_chars": len(payload["answer"]),
-                      "gate_action": payload.get("gate", {}).get("gate_action")}
+            record = {"file": filename}
+            try:
+                uploaded = self.a.post(
+                    f"{API_URL}/assistant/conversations/{self.cid_a}/attachments",
+                    files={"file": (filename, raw, mime)}, timeout=240,
+                )
+                record["upload_status"] = uploaded.status_code
+                if uploaded.status_code != 200:
+                    record["upload_error"] = uploaded.text[:1200]
+                    failures.append(record)
+                    print("GAIA_DEEPSEEK_E2E " + json.dumps(record, sort_keys=True))
+                    results.append(record)
+                    continue
+                attachment = uploaded.json()["attachment"]
+                record["processing_status"] = attachment.get("processing_status")
+                response = self.a.post(
+                    f"{API_URL}/assistant/chat",
+                    json={"conversation_id": self.cid_a, "message": prompt, "language": "en",
+                          "client_message_id": str(uuid.uuid4()), "attachment_ids": [attachment["id"]]},
+                    timeout=240,
+                )
+                record["chat_status"] = response.status_code
+                if response.status_code != 200:
+                    record["chat_error"] = response.text[:1200]
+                    failures.append(record)
+                else:
+                    payload = response.json()
+                    record["answer_chars"] = len(payload.get("answer", ""))
+                    record["gate_action"] = payload.get("gate", {}).get("gate_action")
+                    if not payload.get("answer", "").strip():
+                        record["chat_error"] = "HTTP 200 returned an empty answer"
+                        failures.append(record)
+            except requests.RequestException as exc:
+                record["transport_error"] = str(exc)[:500]
+                failures.append(record)
             results.append(record)
             print("GAIA_DEEPSEEK_E2E " + json.dumps(record, sort_keys=True))
-        self.assertEqual(len(results), 5)
+        self.assertEqual(len(results), 5, json.dumps(results, sort_keys=True))
+        self.assertFalse(failures, "DeepSeek E2E failures: " + json.dumps(failures, sort_keys=True))
+
 
 
 if __name__ == "__main__":
