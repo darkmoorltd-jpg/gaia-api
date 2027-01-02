@@ -246,6 +246,12 @@ def analyze_weed_image(
     if not candidates:
         return None
 
+    # Pass Pl@ntNet's primary botanical result explicitly to DeepSeek.
+    plantnet_top_identification = candidates[0]
+    plantnet_identified_weed_name = (plantnet_top_identification.get("scientific_name") or next(iter(plantnet_top_identification.get("common_names") or []), None))
+    if not plantnet_identified_weed_name:
+        return None
+
     registered_products = _registered_products(pesticide_registration_records or [], country_code)
     crop_label = crop_species.get("scientific_name") or crop_species.get("crop_key") or "unknown"
     model = os.environ.get("DEEPSEEK_WEED_VISION_MODEL", DEFAULT_MODEL)
@@ -269,7 +275,10 @@ def analyze_weed_image(
         "farmer_reported_crop_growth_stage": growth_stage,
         "gps_region_code": region_code,
         "country_code": country_code,
+        "plantnet_identified_weed_name": plantnet_identified_weed_name,
+        "plantnet_top_identification": plantnet_top_identification,
         "plantnet_identification_candidates": candidates,
+        "instruction": "Use Pl@ntNet identification as the botanical identity input. Inspect the supplied image for visual consistency and perform the remaining crop-specific agronomic reasoning. Do not invent or substitute a botanical identity.",
         "gaia_weed_knowledge_evidence": rag_bundle,
         "required_output": {
             "top_species_id": "UUID from GAIA evidence bundle or null",
