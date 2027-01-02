@@ -362,7 +362,16 @@ def analyze_weed_image(
         (row for row in candidate_rows if str(row.get("id")) == str(selected)),
         None,
     )
-    if selected is None or str(selected) not in valid_candidate_ids:
+    status = str(decision.get("identification_status") or "uncertain").strip().lower()
+    allowed_statuses = {"confident", "uncertain", "insufficient_data", "no_weed_detected"}
+    if status not in allowed_statuses:
+        status = "uncertain"
+    decision["identification_status"] = status
+    if status == "no_weed_detected":
+        decision["top_species_id"] = None
+        decision["top_species_label"] = None
+        selected_candidate = None
+    elif selected is None or str(selected) not in valid_candidate_ids:
         decision["top_species_id"] = None
         decision["top_species_label"] = None
         decision["identification_status"] = "insufficient_data"
@@ -370,6 +379,35 @@ def analyze_weed_image(
     if selected_candidate:
         # Replace model-generated label with the canonical Pl@ntNet-matched GAIA taxonomy.
         decision["top_species_label"] = selected_candidate.get("scientific_name") or next(iter(_as_values(selected_candidate.get("common_names"))), None)
+
+    leaf = decision.get("leaf_morphology") if isinstance(decision.get("leaf_morphology"), dict) else {}
+    leaf_class = str(leaf.get("class") or "uncertain").strip().lower().replace(" ", "_").replace("-", "_")
+    if leaf_class not in {"broadleaf", "narrow_leaf", "grass", "sedge", "needle_like", "other", "uncertain"}:
+        leaf_class = "uncertain"
+    leaf_evidence = leaf.get("visual_evidence") if isinstance(leaf.get("visual_evidence"), list) else []
+    decision["leaf_morphology"] = {
+        "class": leaf_class,
+        "description": str(leaf.get("description") or "No reliable leaf morphology description was returned.")[:1200],
+        "visual_evidence": [str(x)[:300] for x in leaf_evidence[:8] if isinstance(x, (str, int, float))],
+    }
+    stage = decision.get("growth_stage_assessment") if isinstance(decision.get("growth_stage_assessment"), dict) else {}
+    stage_name = str(stage.get("stage") or "uncertain").strip().lower().replace(" ", "_").replace("-", "_")
+    if stage_name not in {"seedling", "early_vegetative", "vegetative", "flowering", "fruiting_or_seeding", "mature", "uncertain"}:
+        stage_name = "uncertain"
+    try:
+        stage_confidence = max(0.0, min(100.0, float(stage.get("confidence", 0))))
+    except (TypeError, ValueError):
+        stage_confidence = 0.0
+    stage_evidence = stage.get("visual_evidence") if isinstance(stage.get("visual_evidence"), list) else []
+    decision["growth_stage_assessment"] = {
+        "stage": stage_name,
+        "confidence": stage_confidence,
+        "visual_evidence": [str(x)[:300] for x in stage_evidence[:8] if isinstance(x, (str, int, float))],
+    }
+    try:
+        decision["confidence"] = max(0.0, min(100.0, float(decision.get("confidence", 0))))
+    except (TypeError, ValueError):
+        decision["confidence"] = 0.0
 
     registered_options, local_stock_options, chemical_status = _eligible_chemical_products(
         registration_records=pesticide_registration_records or [],
