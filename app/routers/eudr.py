@@ -16,7 +16,6 @@ from reportlab.lib.utils import ImageReader
 from PIL import Image, ImageDraw
 
 from app.services.earth_geometry import GeometryValidationError, validate_polygon_geometry
-from app.services.jrc_gfc2020 import ForestBaselineError, analyse_forest_baseline
 
 router = APIRouter()
 
@@ -628,6 +627,8 @@ async def process_eudr_forest_baseline(
     except OSError as exc:
         raise HTTPException(503, "Unable to read configured JRC baseline raster.") from exc
     source_checksum = "sha256:" + digest.hexdigest()
+
+    from app.services.jrc_gfc2020 import ForestBaselineError, analyse_forest_baseline
 
     try:
         result = analyse_forest_baseline(
