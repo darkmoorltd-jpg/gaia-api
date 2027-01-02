@@ -47,12 +47,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          missing=()
           for name in SUPABASE_URL SUPABASE_SERVICE_KEY GFW_API_KEY; do
             if [ -z "${!name:-}" ]; then
-              echo "::error::Missing required repository secret: $name"
-              exit 1
+              missing+=("$name")
             fi
           done
+          if (("${#missing[@]}" > 0)); then
+            echo "::error::Missing required repository secrets: ${missing[*]}"
+            exit 1
+          fi
 
       - name: Run forest worker unit tests (manual verification only)
         if: github.event_name == 'workflow_dispatch'
