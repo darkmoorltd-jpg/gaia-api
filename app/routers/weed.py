@@ -424,9 +424,10 @@ async def verify_crop(
         raise HTTPException(401, f"Invalid token: {e}")
     user_id = user["sub"]
 
-    # Must have image OR declared OR crop_species_id
-    if not image and not declared_crop and not crop_species_id:
-        raise HTTPException(400, "Provide image, declared_crop, or crop_species_id")
+    # Crop identity in WeedID must originate from Pl@ntNet image identification.
+    # A farmer declaration may be used as a cross-check, never as an AI identity.
+    if not image:
+        raise HTTPException(422, "A crop photograph is required. Pl@ntNet must identify the cultivated crop before WeedID can proceed.")
 
     # Resolve manual crop_species_id if given by name
     manual_species = None
@@ -513,9 +514,6 @@ async def verify_crop(
             verification_status = "verified"
         else:
             verification_status = "unconfirmed"
-    elif manual_species:
-        matched_species_id = manual_species["id"]
-        verification_status = "manual"
 
     # ── Save verification row ──
     verification_row = supa_post("weedid_crop_verifications", {
