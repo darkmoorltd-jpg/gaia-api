@@ -7,7 +7,6 @@ services:
     dockerfilePath: ./Dockerfile.worker
     dockerContext: .
     autoDeployTrigger: commit
-    startCommand: python -m app.workers.forest_alert_worker
     envVars:
       - key: SUPABASE_URL
         value: https://pxvtvuwlpzwlkdoxjrep.supabase.co
