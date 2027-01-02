@@ -91,7 +91,7 @@ async def earth_intelligence_capabilities(authorization: Optional[str] = Header(
             "submission_available": FOREST_WORKER_ENABLED or CLIMATE_WORKER_ENABLED or LAND_USE_WORKER_ENABLED or DYNAMIC_WORLD_WORKER_ENABLED,
             "durable_persistence": True,
             "worker_execution_configured": FOREST_WORKER_ENABLED or CLIMATE_WORKER_ENABLED or LAND_USE_WORKER_ENABLED or DYNAMIC_WORLD_WORKER_ENABLED,
-            "worker_engines": (["forest"] if FOREST_WORKER_ENABLED else []) + (["climate"] if CLIMATE_WORKER_ENABLED else []) + (["land_use"] if LAND_USE_WORKER_ENABLED else []) + (["dynamic_world"] if DYNAMIC_WORLD_WORKER_ENABLED else []),
+            "worker_engines": (["forest"] if FOREST_WORKER_ENABLED else []) + (["climate"] if CLIMATE_WORKER_ENABLED else []) + (["land_use"] if (LAND_USE_WORKER_ENABLED or DYNAMIC_WORLD_WORKER_ENABLED) else []),
             "reason": None if (FOREST_WORKER_ENABLED or CLIMATE_WORKER_ENABLED or LAND_USE_WORKER_ENABLED) else "Background workers are not enabled; no job will be accepted.",
         },
     }
@@ -203,10 +203,10 @@ async def create_earth_intelligence_job(
         )
     if payload.engine == "climate" and not CLIMATE_WORKER_ENABLED:
         raise HTTPException(503, "Climate processing is not enabled on the production worker. No job was queued.")
-    if payload.engine == "land_use" and not LAND_USE_WORKER_ENABLED:
-        raise HTTPException(503, "Land-Use processing is not enabled on the production worker. No job was queued.")
     if payload.engine == "land_use" and payload.parameters.get("dataset") == "dynamic_world" and not DYNAMIC_WORLD_WORKER_ENABLED:
         raise HTTPException(503, "Dynamic World annual processing is disabled until Earth Engine credentials and smoke tests are verified. No job was queued.")
+    if payload.engine == "land_use" and payload.parameters.get("dataset") != "dynamic_world" and not LAND_USE_WORKER_ENABLED:
+        raise HTTPException(503, "CGLS land-use processing is not enabled on the production worker. No job was queued.")
     if payload.engine not in ("forest", "climate", "land_use"):
         raise HTTPException(501, f"The {payload.engine} engine is not yet executable. No job was queued.")
     farm_id = str(payload.farm_id)
