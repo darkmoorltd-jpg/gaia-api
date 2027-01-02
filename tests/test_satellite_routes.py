@@ -59,6 +59,55 @@ class SatelliteRouteValidationTests(unittest.TestCase):
         self.assertEqual(self.client.get("/satellite/tile", params={"lat": 8, "lon": 7, "size": 8192}).status_code, 422)
 
 
+
+class FakeWmtsResponse:
+    status_code = 200
+    text = ""
+    content = bytes([137, 80, 78, 71])
+
+
+class FakeWmtsClient:
+    calls = []
+
+    def __init__(self, *args, **kwargs):
+        type(self).calls = []
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return False
+
+    async def get(self, url, *, headers):
+        type(self).calls.append({"url": url, "headers": headers})
+        return FakeWmtsResponse()
+
+
+class WmtsProxyTests(unittest.IsolatedAsyncioTestCase):
+    async def test_latest_window_rolls_forward_and_token_is_not_in_url(self):
+        with patch.object(satellite, "INSTANCE_ID", "test-instance"), patch.object(
+            satellite, "_get_token", new=AsyncMock(return_value="secret-test-token")
+        ), patch("app.routers.satellite.httpx.AsyncClient", FakeWmtsClient):
+            await satellite.satellite_wmts(
+                lat=8.9, lon=7.1, layer="NDVI", z=14, time_mode="latest"
+            )
+
+        request = FakeWmtsClient.calls[0]
+        today = satellite.time.strftime("%Y-%m-%d", satellite.time.gmtime())
+        self.assertIn("TIME=", request["url"])
+        self.assertTrue(request["url"].endswith(today))
+        self.assertNotIn("access_token=", request["url"])
+        self.assertEqual(request["headers"]["Authorization"], "Bearer secret-test-token")
+
+    async def test_unsupported_layer_is_rejected_before_upstream_call(self):
+        with patch.object(satellite, "INSTANCE_ID", "test-instance"):
+            with self.assertRaises(Exception) as raised:
+                await satellite.satellite_wmts(
+                    lat=8.9, lon=7.1, layer="UNTRUSTED", z=14, time_mode="latest"
+                )
+        self.assertEqual(getattr(raised.exception, "status_code", None), 400)
+
+
 class CatalogPaginationTests(unittest.IsolatedAsyncioTestCase):
     async def test_catalog_uses_cql2_text_and_fetches_bounded_pages(self):
         FakeCatalogClient.pages = [
