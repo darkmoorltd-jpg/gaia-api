@@ -182,6 +182,7 @@ class AssistantAttachmentLiveTests(unittest.TestCase):
                 else:
                     payload = response.json()
                     record["answer_chars"] = len(payload.get("answer", ""))
+                    record["answer_preview"] = payload.get("answer", "")[:600]
                     record["gate_action"] = payload.get("gate", {}).get("gate_action")
                     if not payload.get("answer", "").strip():
                         record["chat_error"] = "HTTP 200 returned an empty answer"
