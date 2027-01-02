@@ -1,7 +1,11 @@
-import unittest
+import unittest,tempfile
+from pathlib import Path
+import numpy as np
+import rasterio
+from rasterio.transform import from_origin
 from unittest.mock import AsyncMock,Mock
 from app.services.nasa_power import analyse_parcel_climate,ClimateDataError
-from app.services.land_use_change import CGLS_CLASSES,LandUseDataError
+from app.services.land_use_change import CGLS_CLASSES,LandUseDataError,analyse_land_cover_change
 from app.services.cgls_catalog import tile_for_polygon,CGLSAssetError
 P={"type":"Polygon","coordinates":[[[7,9],[7.1,9],[7.1,9.1],[7,9.1],[7,9]]]}
 class TestClimate(unittest.IsolatedAsyncioTestCase):
@@ -16,6 +20,16 @@ class TestClimate(unittest.IsolatedAsyncioTestCase):
 class TestCGLS(unittest.TestCase):
  def test_documented_classes(self):
   self.assertEqual(CGLS_CLASSES[40],"cropland");self.assertEqual(CGLS_CLASSES[111],"closed_forest_evergreen_needleleaf");self.assertEqual(len(CGLS_CLASSES),22)
+ def test_synthetic_cgls_transition_raster(self):
+  with tempfile.TemporaryDirectory() as d:
+   transform=from_origin(7.0,9.1,0.001,0.001);profile={"driver":"GTiff","height":100,"width":100,"count":1,"dtype":"uint8","crs":"EPSG:4326","transform":transform,"nodata":255}
+   b=Path(d)/"base.tif";r=Path(d)/"recent.tif"
+   for path,value in ((b,40),(r,50)):
+    with rasterio.open(path,"w",**profile) as ds:ds.write(np.full((100,100),value,dtype=np.uint8),1)
+   poly={"type":"Polygon","coordinates":[[[7.01,9.01],[7.09,9.01],[7.09,9.09],[7.01,9.09],[7.01,9.01]]]}
+   out=analyse_land_cover_change(str(b),str(r),poly,baseline_year=2015,recent_year=2019)
+   self.assertEqual(out["changed_pixel_percentage"],100.0)
+   self.assertEqual(out["transition_pixel_counts"]["cropland__to__built_up"],6400)
  def test_nigeria_polygon_resolves_cgls_tile(self):
   self.assertEqual(tile_for_polygon(P),"E000N20")
  def test_cross_tile_parcel_rejected(self):
