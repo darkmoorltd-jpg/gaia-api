@@ -269,9 +269,6 @@ def analyze_weed_image(
         "country_code": country_code,
         "plantnet_identification_candidates": candidates,
         "gaia_weed_knowledge_evidence": rag_bundle,
-        "registered_products_allowlist": registered_products,
-        "country_restrictions": pesticide_restrictions or [],
-        "local_stock_records": [r for r in (pesticide_availability_records or []) if str(r.get("availability_status") or "").lower() == "in_stock"],
         "required_output": {
             "top_species_id": "UUID from GAIA evidence bundle or null",
             "top_species_label": "scientific name or null",
@@ -302,15 +299,7 @@ def analyze_weed_image(
                 "mechanical": ["evidence-supported actions"],
                 "biological": ["evidence-supported actions"]
             },
-            "chemical_recommendations": [{
-                "product_name": "exact registered product name",
-                "active_ingredient": "as recorded",
-                "registration_number": "exact registration number",
-                "country_code": "matching country code",
-                "label_source": "source",
-                "verified_at": "date",
-                "label_match_explanation": "why the recorded label covers this crop and weed"
-            }],
+            "chemical_recommendations": "always an empty list; never select, name or rank a chemical product",
             "chemical_status": "backend_determined_only",
             "prevention": ["integrated weed prevention steps"],
             "safety_warnings": ["label, PPE, drift, resistance or crop-safety cautions"]
