@@ -22,6 +22,10 @@ def build_crop_climate_advisory(climate: dict[str, Any], crop_key: str, growth_s
             "recommendation_status":status,"climate_context":context,"recommendations":[],
             "missing_evidence":missing,
             "safety_note":"Climate summaries alone do not establish crop water demand, planting suitability, fertilizer rates, disease presence or irrigation requirement."}
+    if climate.get("quality_status") != "valid":
+        return abstain("abstained_climate_quality_insufficient",[
+            "Climate result is partial; crop-specific recommendations require a valid-quality climate series."
+        ])
     if not profile or profile.get("review_status") != "approved":
         return abstain("abstained_no_approved_crop_profile",["No approved crop-region climate profile is registered."])
     if profile.get("crop_key","").lower() != crop:
