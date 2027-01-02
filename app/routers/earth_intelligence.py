@@ -1,7 +1,7 @@
 """GAIA Earth Intelligence API: authenticated farm context, job submission and evidence retrieval.
 
-Jobs are durably stored in Supabase. The worker has Satellite and Forest adapters;
-worker execution remains unavailable until the separately approved worker is deployed.
+Satellite observations use the existing satellite-stats pipeline. GLAD forest
+jobs require the separately deployed forest evidence worker.
 """
 from __future__ import annotations
 
@@ -20,10 +20,11 @@ router = APIRouter(prefix="/api/v1/earth-intelligence", tags=["GAIA Earth Intell
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
 SUPABASE_API_KEY = os.environ.get("SUPABASE_ANON_KEY", "") or os.environ.get("SUPABASE_SERVICE_KEY", "")
 SUPABASE_SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
+FOREST_WORKER_ENABLED = os.environ.get("EARTH_INTELLIGENCE_WORKER_ENABLED", "false").lower() == "true"
 
 ENGINES = [
-    {"id": "satellite", "name": "Satellite Intelligence", "status": "existing_pipeline"},
-    {"id": "forest", "name": "Forest Intelligence", "status": "worker_adapter_implemented_not_deployed"},
+    {"id": "satellite", "name": "Satellite Intelligence", "status": "existing_pipeline_not_queued"},
+    {"id": "forest", "name": "Forest Intelligence", "status": "ready" if FOREST_WORKER_ENABLED else "worker_adapter_implemented_not_deployed"},
     {"id": "eudr", "name": "EUDR Evidence", "status": "partial"},
     {"id": "land_use", "name": "Land-Use Intelligence", "status": "planned"},
     {"id": "climate", "name": "Climate Intelligence", "status": "partial"},
@@ -81,7 +82,13 @@ async def earth_intelligence_capabilities(authorization: Optional[str] = Header(
         "contract_version": "1.0.0",
         "shared_foundation": ["authenticated_farm_context", "geojson_structural_validation", "provenance_contract"],
         "engines": ENGINES,
-        "processing_jobs": {"submission_available": True, "durable_persistence": True, "worker_execution_configured": False, "reason": "Jobs can be submitted and tracked; a Render worker must be deployed before processing begins."},
+        "processing_jobs": {
+            "submission_available": FOREST_WORKER_ENABLED,
+            "durable_persistence": True,
+            "worker_execution_configured": FOREST_WORKER_ENABLED,
+            "worker_engines": ["forest"] if FOREST_WORKER_ENABLED else [],
+            "reason": None if FOREST_WORKER_ENABLED else "Forest jobs are disabled until the dedicated GLAD worker is deployed and configured.",
+        },
     }
 
 
@@ -179,7 +186,17 @@ async def create_earth_intelligence_job(
     claims = _user(authorization)
     token = authorization.split(" ", 1)[1].strip()
     owner_id = claims["sub"]
-    if payload.engine not in ("satellite", "forest"):
+    if payload.engine == "satellite":
+        raise HTTPException(
+            501,
+            "Satellite observations use the existing satellite-stats pipeline; queued satellite jobs are not enabled.",
+        )
+    if payload.engine == "forest" and not FOREST_WORKER_ENABLED:
+        raise HTTPException(
+            503,
+            "Forest processing is unavailable until the GLAD worker is deployed and configured. No job was queued.",
+        )
+    if payload.engine != "forest":
         raise HTTPException(
             501,
             f"The {payload.engine} engine is not yet executable. No job was queued.",
