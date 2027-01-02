@@ -9,9 +9,7 @@ from pathlib import PurePosixPath
 from typing import Optional
 
 import httpx
-from docx import Document
 from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
-from pypdf import PdfReader
 from PIL import Image, UnidentifiedImageError
 
 from app.routers.assistant_chat import (
@@ -71,6 +69,7 @@ def _has_valid_signature(ext: str, raw: bytes) -> bool:
 
 def _validate_office_zip(ext: str, raw: bytes) -> None:
     expected_member = {
+        ".docx": "word/document.xml",
         ".pptx": "ppt/presentation.xml",
         ".xlsx": "xl/workbook.xml",
     }.get(ext)
@@ -120,33 +119,6 @@ def _extract(filename: str, mime: str, raw: bytes) -> tuple[str, str]:
             raise
         except Exception:
             raise HTTPException(415, "PDF could not be safely parsed")
-    if ext == ".docx":
-        try:
-            with zipfile.ZipFile(io.BytesIO(raw)) as archive:
-                infos = archive.infolist()
-                if len(infos) > MAX_DOCX_ENTRIES:
-                    raise HTTPException(413, "DOCX contains too many archive entries")
-                total_size = sum(item.file_size for item in infos)
-                if total_size > MAX_DOCX_UNCOMPRESSED:
-                    raise HTTPException(413, "DOCX expands beyond the permitted size")
-                if any(item.file_size > 0 and item.file_size / max(item.compress_size, 1) > 100 for item in infos):
-                    raise HTTPException(415, "DOCX compression ratio is not accepted")
-                names = {item.filename for item in infos}
-                if "[Content_Types].xml" not in names or "word/document.xml" not in names:
-                    raise HTTPException(415, "Invalid DOCX archive structure")
-            doc = Document(io.BytesIO(raw))
-            text = "\n".join(p.text for p in doc.paragraphs)
-            text += "\n" + "\n".join(
-                " | ".join(cell.text for cell in row.cells)
-                for table in doc.tables for row in table.rows
-            )
-            return text[:MAX_EXTRACTED_CHARS], "ready" if text.strip() else "unsupported"
-        except HTTPException:
-            raise
-        except (zipfile.BadZipFile, KeyError, ValueError):
-            raise HTTPException(415, "DOCX could not be safely parsed")
-        except Exception:
-            raise HTTPException(415, "DOCX could not be safely parsed")
     if ext in (".jpg", ".jpeg", ".png", ".webp"):
         expected_format = {".jpg": "JPEG", ".jpeg": "JPEG", ".png": "PNG", ".webp": "WEBP"}[ext]
         try:
