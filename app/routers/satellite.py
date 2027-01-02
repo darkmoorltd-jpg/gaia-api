@@ -242,7 +242,7 @@ async def satellite_imagery_metadata(
     bbox = [lon - delta, lat - delta, lon + delta, lat + delta]
     payload = {"bbox": bbox, "datetime": f"{start}T00:00:00Z/{end}T23:59:59Z",
                "collections": ["sentinel-2-l2a"], "limit": 100,
-               "query": {"eo:cloud_cover": {"lte": max_cloud}}}
+               "filter": f"eo:cloud_cover <= {max_cloud}"}
     async with httpx.AsyncClient(timeout=30) as client:
         response = await client.post("https://sh.dataspace.copernicus.eu/catalog/v1/search",
             headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"}, json=payload)
