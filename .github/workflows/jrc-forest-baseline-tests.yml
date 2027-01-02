@@ -1,0 +1,33 @@
+name: GAIA JRC forest baseline processor tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/services/jrc_gfc2020.py"
+      - "app/services/earth_geometry.py"
+      - "tests/test_jrc_gfc2020.py"
+      - ".github/workflows/jrc-forest-baseline-tests.yml"
+  pull_request:
+    paths:
+      - "app/services/jrc_gfc2020.py"
+      - "app/services/earth_geometry.py"
+      - "tests/test_jrc_gfc2020.py"
+      - ".github/workflows/jrc-forest-baseline-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  jrc-forest-baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install raster analysis dependencies
+        run: python -m pip install numpy rasterio
+      - name: Test plot-level raster classification and provenance
+        run: python -m unittest tests.test_jrc_gfc2020 -v
