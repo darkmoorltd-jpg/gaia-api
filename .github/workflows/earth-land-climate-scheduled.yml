@@ -7,6 +7,12 @@ on:
       - "app/services/nasa_power.py"
       - "app/services/land_use_change.py"
       - "app/services/cgls_catalog.py"
+      - "app/services/dynamic_world.py"
+      - "app/services/crop_climate_advisory.py"
+      - "app/routers/earth_intelligence.py"
+      - "tests/test_dynamic_world_contract.py"
+      - "tests/test_crop_climate_advisory.py"
+      - "supabase/migrations/20270102100000_crop_climate_profiles_v1.sql"
       - "app/workers/land_climate_worker.py"
       - "tests/test_land_climate_engines.py"
       - "requirements-worker.txt"
@@ -30,6 +36,8 @@ jobs:
     env:
       SUPABASE_URL: https://pxvtvuwlpzwlkdoxjrep.supabase.co
       SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+      GOOGLE_CLOUD_PROJECT: ${{ secrets.GOOGLE_CLOUD_PROJECT }}
       LAND_CLIMATE_BATCH_SIZE: "2"
       LOG_LEVEL: INFO
     steps:
@@ -45,8 +53,12 @@ jobs:
         run: python -m pip install --disable-pip-version-check -r requirements-worker.txt
       - name: Test climate and land-use engines
         run: PYTHONPATH=. python -m unittest discover -s tests -p "test_land_climate_engines.py" -v
+      - name: Test crop climate advisory
+        run: PYTHONPATH=. python -m unittest discover -s tests -p "test_crop_climate_advisory.py" -v
+      - name: Test Dynamic World contract
+        run: PYTHONPATH=. python -m unittest discover -s tests -p "test_dynamic_world_contract.py" -v
       - name: Compile worker and Earth Intelligence services
-        run: python -m py_compile app/workers/land_climate_worker.py app/services/nasa_power.py app/services/land_use_change.py app/services/cgls_catalog.py
+        run: python -m py_compile app/workers/land_climate_worker.py app/services/nasa_power.py app/services/land_use_change.py app/services/cgls_catalog.py app/services/dynamic_world.py app/services/crop_climate_advisory.py app/routers/earth_intelligence.py
       - name: Smoke-test NASA POWER API for Nigeria reference parcel
         run: |
           PYTHONPATH=. python - <<'PY'
