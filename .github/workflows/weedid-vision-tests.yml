@@ -7,6 +7,7 @@ on:
       - "app/routers/weed.py"
       - "app/services/weedid_vision.py"
       - "tests/test_weedid_vision.py"
+      - "supabase/migrations/*weedid*"
       - ".github/workflows/weedid-vision-tests.yml"
   pull_request:
     paths:
@@ -34,6 +35,6 @@ jobs:
           pip install pytest requests
       - name: Compile WeedID modules
         run: |
-          python -m py_compile app/routers/weed.py app/services/weedid_vision.py
+          python -m py_compile app/routers/weed.py app/services/weedid_vision.py tests/test_weedid_vision.py
       - name: Run WeedID vision and chemical safety tests
         run: pytest -q tests/test_weedid_vision.py
