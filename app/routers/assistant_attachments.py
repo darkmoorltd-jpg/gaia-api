@@ -101,24 +101,6 @@ def _extract(filename: str, mime: str, raw: bytes) -> tuple[str, str]:
         except UnicodeDecodeError:
             raise HTTPException(415, "Text file must use UTF-8 encoding")
         return text[:MAX_EXTRACTED_CHARS], "ready"
-    if ext == ".pdf":
-        try:
-            reader = PdfReader(io.BytesIO(raw), strict=True)
-            if reader.is_encrypted:
-                raise HTTPException(415, "Encrypted PDFs are not supported")
-            if len(reader.pages) > 1000:
-                raise HTTPException(413, "PDFs are limited to 1,000 pages")
-            parts = []
-            for page in reader.pages:
-                parts.append(page.extract_text() or "")
-            text = "\n".join(parts).strip()
-            if not text:
-                return "", "unsupported"
-            return text[:MAX_EXTRACTED_CHARS], "ready"
-        except HTTPException:
-            raise
-        except Exception:
-            raise HTTPException(415, "PDF could not be safely parsed")
     if ext in (".jpg", ".jpeg", ".png", ".webp"):
         expected_format = {".jpg": "JPEG", ".jpeg": "JPEG", ".png": "PNG", ".webp": "WEBP"}[ext]
         try:
