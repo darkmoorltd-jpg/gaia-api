@@ -297,7 +297,14 @@ async def _generate_and_gate(req: AssistantChatRequest, user: Dict[str, Any]) ->
     }, {"title": title, "updated_at": datetime.now(timezone.utc).isoformat()}, "return=minimal")
 
     messages = [{"role": "system", "content": _system_prompt(req.language or "auto")}]
-    selected_history = history[-20:] if history else (req.history or [])[-20:]
+    selected_history = []
+    for turn in (req.history or [])[-20:] + (history or [])[-20:]:
+        if turn.get("role") not in ("user", "assistant"):
+            continue
+        content = str(turn.get("content") or "")[:12000]
+        if not any(item.get("role") == turn.get("role") and str(item.get("content") or "")[:12000] == content for item in selected_history):
+            selected_history.append({"role": turn["role"], "content": content})
+    selected_history = selected_history[-20:]
     for turn in selected_history:
         if turn.get("role") in ("user", "assistant"):
             messages.append({"role": turn["role"], "content": str(turn.get("content") or "")[:12000]})
