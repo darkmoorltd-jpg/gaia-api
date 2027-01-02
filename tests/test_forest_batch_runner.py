@@ -14,6 +14,17 @@ class ForestBatchRunnerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(totals, {"claimed": 0, "succeeded": 0, "failed": 0, "deferred": 0})
         worker.process.assert_not_awaited()
 
+    async def test_non_forest_jobs_are_deferred_not_reported_as_success(self):
+        worker = type("Worker", (), {})()
+        worker.claim = AsyncMock(return_value=[{"id": "satellite", "engine": "satellite"}])
+        worker.process = AsyncMock()
+        worker.defer = AsyncMock()
+        totals = await run_batch(worker)
+        self.assertEqual(totals["deferred"], 1)
+        self.assertEqual(totals["succeeded"], 0)
+        worker.process.assert_not_awaited()
+        worker.defer.assert_awaited_once()
+
     async def test_successful_batch_processes_each_claimed_job(self):
         worker = type("Worker", (), {})()
         worker.claim = AsyncMock(return_value=[{"id": "a"}, {"id": "b"}])
