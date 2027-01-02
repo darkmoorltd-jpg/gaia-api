@@ -133,6 +133,7 @@ class WeedPesticideRegistrationInput(BaseModel):
 
 class WeedPesticideAvailabilityInput(BaseModel):
     registration_id: str
+    agrodealer_id: Optional[str] = None
     state_name: str
     lga_name: Optional[str] = None
     supplier_name: str
@@ -218,8 +219,20 @@ async def admin_record_pesticide_availability(
     status = payload.availability_status.strip().lower()
     if status not in {"in_stock", "out_of_stock", "unknown"}:
         raise HTTPException(422, "availability_status must be in_stock, out_of_stock or unknown.")
-    if status == "in_stock" and (not payload.source_url or not payload.supplier_contact):
-        raise HTTPException(422, "In-stock claims require a verifiable source URL and supplier contact.")
+    if status == "in_stock" and (not payload.source_url or not payload.supplier_contact or not payload.agrodealer_id):
+        raise HTTPException(422, "In-stock claims require a verified agro-dealer record, source URL and supplier contact.")
+    if status == "in_stock":
+        dealer_rows = supa_get("weedid_agrodealer_directory", {
+            "id": f"eq.{payload.agrodealer_id}",
+            "select": "id,business_name,state_name,accreditation_status",
+            "limit": "1",
+        })
+        if not dealer_rows or str(dealer_rows[0].get("accreditation_status")) != "verified":
+            raise HTTPException(422, "Supplier must be independently verified as an accredited agro-dealer before stock can be listed.")
+        if str(dealer_rows[0].get("state_name") or "").strip().lower() != payload.state_name.strip().lower():
+            raise HTTPException(422, "Stock location must match the verified agro-dealer's registered state.")
+        if str(dealer_rows[0].get("business_name") or "").strip().lower() != payload.supplier_name.strip().lower():
+            raise HTTPException(422, "Supplier name must match the verified agro-dealer record.")
     if payload.source_url and not payload.source_url.startswith("https://"):
         raise HTTPException(422, "Supplier verification source must use HTTPS.")
     from datetime import datetime, timezone
