@@ -80,6 +80,23 @@ def test_banned_ingredient_is_never_returned_even_if_registered_record_exists():
     assert status == "no_verified_registered_product"
 
 
+def test_banned_ingredient_aliases_are_blocked():
+    registered, in_stock, status = _eligible_chemical_products(
+        registration_records=[product(active_ingredient="Paraquat dichloride 276 g/L")],
+        availability_records=[],
+        restrictions=[{"active_ingredient": "Paraquat", "restriction_status": "banned"}],
+        crop_species=crop(),
+        weed_candidate=weed(),
+        growth_stage="vegetative",
+        country_code="NG",
+        state_name="Kaduna",
+        lga_name="Zaria",
+    )
+    assert registered == []
+    assert in_stock == []
+    assert status == "no_verified_registered_product"
+
+
 def test_only_fresh_in_stock_records_for_exact_lga_are_returned():
     records = [product()]
     stocks = [
