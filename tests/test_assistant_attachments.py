@@ -286,3 +286,39 @@ def test_invalid_pptx_archive_is_rejected():
     with pytest.raises(HTTPException) as error:
         attachments._validate_office_zip(".pptx", raw.getvalue())
     assert error.value.status_code == 415
+
+
+
+@pytest.mark.parametrize(
+    "filename,mime,expected_purpose",
+    [
+        ("scan.pdf", "application/pdf", "rich_layout_recognition"),
+        ("slides.pptx", attachments.ALLOWED[".pptx"], "rich_layout_recognition"),
+        ("ledger.xlsx", attachments.ALLOWED[".xlsx"], "user_data"),
+        ("notes.txt", "text/plain", "user_data"),
+    ],
+)
+def test_deepseek_upload_uses_correct_document_parsing_purpose(monkeypatch, filename, mime, expected_purpose):
+    calls = []
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "test-key")
+
+    class Response:
+        status_code = 200
+        def json(self):
+            return {"id": "file-api-test123"}
+
+    class Client:
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *args):
+            return False
+        async def post(self, url, headers, files):
+            calls.append((url, headers, files))
+            return Response()
+
+    monkeypatch.setattr(attachments.httpx, "AsyncClient", lambda **kwargs: Client())
+    result = asyncio.run(attachments._deepseek_parse_upload(filename, b"file-bytes", mime))
+    assert result == "file-api-test123"
+    assert calls[0][2][0][0] == "purpose"
+    assert calls[0][2][0][1][1] == expected_purpose
+    assert calls[0][2][1][0] == "file"
