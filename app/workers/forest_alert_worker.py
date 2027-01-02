@@ -10,6 +10,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import math
 import os
 import signal
 from datetime import date, datetime, timedelta, timezone
@@ -78,7 +79,7 @@ def normalize_gfw_alert(row: dict[str, Any]) -> dict[str, Any]:
     raw_area = row.get("area__ha")
     try:
         area_ha = float(raw_area) if raw_area is not None else None
-        if area_ha is not None and (area_ha < 0 or area_ha != area_ha):
+        if area_ha is not None and (area_ha < 0 or not math.isfinite(area_ha)):
             area_ha = None
     except (TypeError, ValueError):
         area_ha = None
