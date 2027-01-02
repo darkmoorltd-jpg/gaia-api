@@ -378,7 +378,7 @@ def serialize_rag_context(rag_bundle: list) -> str:
 
 # ═══════════════════════════════════════════════════════════════
 # ENDPOINT 1: GET /weed/crops
-# Client calls this to populate the manual crop dropdown
+# Client may use this to display supported crop catalogue names
 # ═══════════════════════════════════════════════════════════════
 @router.get("/weed/crops")
 async def list_crops(authorization: str = Header(None)):
@@ -399,7 +399,7 @@ async def list_crops(authorization: str = Header(None)):
 
 # ═══════════════════════════════════════════════════════════════
 # ENDPOINT 2: POST /weed/verify-crop
-# Image-based OR manual OR both (mismatch detection)
+# Pl@ntNet image identification; optional farmer declaration is mismatch-only
 # ═══════════════════════════════════════════════════════════════
 @router.post("/weed/verify-crop")
 async def verify_crop(
@@ -560,7 +560,7 @@ async def verify_crop(
 
 # ═══════════════════════════════════════════════════════════════
 # ENDPOINT 3: POST /weed/diagnose
-# Full flow: Pl@ntNet → RAG → DeepSeek → save all
+# Full flow: Pl@ntNet → DeepSeek Vision → save result
 # ═══════════════════════════════════════════════════════════════
 @router.post("/weed/diagnose")
 async def weed_diagnose(
@@ -608,40 +608,6 @@ async def weed_diagnose(
             crop_species = get_crop_species_by_id(rows[0]["crop_species_id"])
         if not crop_species:
             raise HTTPException(422, "The verified crop is missing from GAIA's crop catalogue.")
-    elif crop_key:
-        # Auto-create a manual verification
-        matches = []
-        for alias_match in resolve_crop_alias(crop_key):
-            canonical_key = alias_match.get("crop_key")
-            if not canonical_key:
-                continue
-            matches = supa_get("weedid_crop_species", {
-                "crop_key": f"eq.{canonical_key}",
-                "select": "id,scientific_name,common_names,family,crop_key",
-                "limit": "1",
-            })
-            if matches:
-                break
-        if not matches:
-            matches = supa_get("weedid_crop_species", {
-                "scientific_name": f"ilike.%{crop_key}%",
-                "select": "id,scientific_name,common_names,family,crop_key",
-                "limit": "1",
-            })
-        if matches:
-            crop_species = matches[0]
-            verification = supa_post("weedid_crop_verifications", {
-                "user_id": user_id,
-                "crop_species_id": crop_species["id"],
-                "declared_crop": crop_key,
-                "verification_status": "manual",
-                "latitude": latitude,
-                "longitude": longitude,
-                "verification_metadata": {"auto_created": True},
-                "verified_at": "now()",
-            })
-            if verification:
-                crop_verification_id = verification.get("id")
 
     if not crop_species:
         raise HTTPException(
@@ -696,24 +662,7 @@ async def weed_diagnose(
     matched_weeds = match_species_by_scientific_name("weedid_species", pn_species)
     candidate_ids = [m["id"] for m in matched_weeds]
 
-    # ── RAG bundle ──
     crop_label = crop_species.get("scientific_name") if crop_species else None
-    rag_bundle, rag_retrieval_succeeded = get_rag_bundle_with_status(
-        crop_label, region_code, candidate_ids, max_species=5
-    )
-    rag_context = serialize_rag_context(rag_bundle)
-    knowledge_provenance = attest_knowledge_snapshot(
-        source="supabase.rpc:weedid_rag_context",
-        query_context={
-            "crop_key": crop_label,
-            "region_code": region_code,
-            "candidate_species_ids": candidate_ids,
-            "max_species": 5,
-        },
-        records=rag_context,
-        retrieval_succeeded=rag_retrieval_succeeded,
-        record_count=len(rag_bundle),
-    )
 
     # ── DeepSeek Vision: Pl@ntNet identifies; Vision performs agronomic analysis ──
     resolved_country_code = (country_code or "").strip().upper() or None
@@ -748,7 +697,6 @@ async def weed_diagnose(
         analyze_weed_image,
         image_bytes=image_bytes,
         plantnet_raw=plantnet_raw or {},
-        rag_bundle=rag_bundle,
         crop_species=crop_species,
         region_code=region_context,
         country_code=resolved_country_code,
@@ -795,8 +743,6 @@ async def weed_diagnose(
             "chemical_recommendations": decision.get("chemical_recommendations"),
             "registered_product_options": decision.get("registered_product_options"),
             "prevention": decision.get("prevention"),
-            "rag_species_count": len(rag_bundle) if isinstance(rag_bundle, list) else 0,
-            "knowledge_provenance": knowledge_provenance,
             "deepseek_reasoning": decision.get("reasoning"),
             "deepseek_status": decision.get("identification_status"),
             "processing_ms": elapsed,
@@ -825,15 +771,11 @@ async def weed_diagnose(
                            max(0, (pn_score_by_name.get(m["scientific_name"]) or 0) * 100)),
             "is_selected": is_top,
             "visual_evidence": {"plantnet_score": pn_score_by_name.get(m["scientific_name"])},
-            "botanical_evidence": next(
-                (b.get("morphology") for b in rag_bundle if b.get("species_id") == m["id"]),
-                None,
-            ) if isinstance(rag_bundle, list) else None,
         })
     for row in id_rows:
         supa_post("weedid_identifications", row)
 
-    # ── Save threat assessment only for a knowledge-base-selected weed ──
+    # ── Save threat assessment from DeepSeek Vision's assessment ──
     threat = decision.get("threat") or {}
     assessment_id = None
     if top_species_id:
@@ -944,14 +886,11 @@ async def weed_diagnose(
         "vision_analysis": decision.get("vision_analysis", {}),
         "safety_warnings": decision.get("safety_warnings", []),
         "recommendations_saved": rec_count,
-        "rag_species_count": len(rag_bundle) if isinstance(rag_bundle, list) else 0,
-        "knowledge_provenance": knowledge_provenance,
         "processing_ms": elapsed,
         "model_provenance": weed_model_provenance,
         "release_manifest": build_release_manifest(
             specialist_id="WeedID",
             model_provenance=weed_model_provenance,
-            knowledge_snapshot=rag_context.encode("utf-8") if rag_retrieval_succeeded else None,
             inference_config={
                 "pipeline": "plantnet-identify-then-deepseek-vision-analysis-v2",
                 "plantnet": {"model_id": "plantnet-v2", "organ": "auto", "requested_candidates": 5},
@@ -983,17 +922,15 @@ async def weed_diagnose(
                         for item in (plantnet_raw or {}).get("results", [])[:5]
                     ],
                     "user_prompt_sha256": (decision.get("vision_analysis") or {}).get("user_prompt_sha256"),
-                    "knowledge_context_sha256": knowledge_provenance.get("snapshot_sha256"),
                 },
                 "quality_gate": {"sharpness_min": 30, "exposure_mean_min": 25, "exposure_mean_max": 235, "min_dimension": 200},
-                "knowledge_serialization": "json-indent-2-truncate-14000-v1",
             },
             evidence_bytes=bound_evidence_bytes,
         ),
         "identification_note": (
-            "GAIA matched this species to its weed knowledge base."
+            "Pl@ntNet supplied the botanical identification; DeepSeek Vision assessed the image and generated the agronomic guidance."
             if top_species_id else
-            "DarkmoorAI identified a botanical candidate, but GAIA could not confirm it as a crop-specific weed from its current knowledge base. Do not apply a herbicide based on this result."
+            "Pl@ntNet supplied a botanical candidate, but the name could not be linked to GAIA internal catalogue. DeepSeek Vision assessment is retained; verify the field identification before action."
         ),
     }
     if case_id and evidence_id:
