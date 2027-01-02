@@ -10,6 +10,7 @@ from typing import Any
 import numpy as np
 import rasterio
 from rasterio.mask import mask
+from rasterio.features import geometry_mask
 from rasterio.warp import transform_geom,transform_bounds
 from app.services.earth_geometry import validate_polygon_geometry
 
@@ -42,11 +43,13 @@ def analyse_land_cover_change(baseline_path:str,recent_path:str,geometry:dict[st
   rb=b.bounds;tol=1e-9
   if parcel_bounds[0]<rb.left-tol or parcel_bounds[1]<rb.bottom-tol or parcel_bounds[2]>rb.right+tol or parcel_bounds[3]>rb.top+tol:raise LandUseDataError("CGLS Africa raster does not fully cover parcel.")
   geom=transform_geom("OGC:CRS84",b.crs,geometry,precision=12)
-  try:bm,_=mask(b,[geom],indexes=1,crop=True,filled=False,all_touched=False);rm,_=mask(r,[geom],indexes=1,crop=True,filled=False,all_touched=False)
+  try:bm,b_transform=mask(b,[geom],indexes=1,crop=True,filled=False,all_touched=False);rm,r_transform=mask(r,[geom],indexes=1,crop=True,filled=False,all_touched=False)
   except ValueError as e:raise LandUseDataError("Parcel does not intersect both CGLS rasters.") from e
   bm=bm if bm.ndim==2 else bm[0];rm=rm if rm.ndim==2 else rm[0]
-  inside=~np.ma.getmaskarray(bm)|~np.ma.getmaskarray(rm);paired=inside&~np.ma.getmaskarray(bm)&~np.ma.getmaskarray(rm)
-  total=int(inside.sum())
+  if bm.shape!=rm.shape or b_transform!=r_transform:raise LandUseDataError("Masked CGLS epochs are not aligned.")
+  parcel_pixels=geometry_mask([geom],out_shape=bm.shape,transform=b_transform,invert=True,all_touched=False)
+  paired=parcel_pixels&~np.ma.getmaskarray(bm)&~np.ma.getmaskarray(rm)
+  total=int(parcel_pixels.sum())
   if not paired.any():raise LandUseDataError("No paired valid CGLS pixels inside parcel.")
   before=bm.data[paired].astype("int64");after=rm.data[paired].astype("int64")
   valid=np.isin(before,list(CGLS_CLASSES))&np.isin(after,list(CGLS_CLASSES))
