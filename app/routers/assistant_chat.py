@@ -228,7 +228,7 @@ def _system_prompt(language: str) -> str:
 
 def _latest_attachment_ids(history_rows: Optional[List[Dict[str, Any]]]) -> List[str]:
     """Reuse the latest user-attached files for follow-up turns in the same conversation."""
-    for row in history_rows or []:
+    for row in reversed(history_rows or []):
         if row.get("role") != "user":
             continue
         metadata = row.get("metadata")
