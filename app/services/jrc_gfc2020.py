@@ -15,7 +15,7 @@ from typing import Any, Iterable
 import numpy as np
 import rasterio
 from rasterio.mask import mask
-from rasterio.warp import transform_geom
+from rasterio.warp import transform_bounds, transform_geom
 
 from app.services.earth_geometry import validate_polygon_geometry
 
@@ -92,6 +92,25 @@ def analyse_forest_baseline(
             projected_geometry = transform_geom(
                 "OGC:CRS84", dataset.crs, geometry, precision=12
             )
+            exterior = geometry["coordinates"][0]
+            west = min(float(position[0]) for position in exterior)
+            south = min(float(position[1]) for position in exterior)
+            east = max(float(position[0]) for position in exterior)
+            north = max(float(position[1]) for position in exterior)
+            parcel_bounds = transform_bounds(
+                "OGC:CRS84", dataset.crs, west, south, east, north, densify_pts=21
+            )
+            raster_bounds = dataset.bounds
+            tolerance = 1e-9
+            if (
+                parcel_bounds[0] < raster_bounds.left - tolerance
+                or parcel_bounds[1] < raster_bounds.bottom - tolerance
+                or parcel_bounds[2] > raster_bounds.right + tolerance
+                or parcel_bounds[3] > raster_bounds.top + tolerance
+            ):
+                raise ForestBaselineError(
+                    "Raster tile does not fully cover the parcel; intersecting tiles must be mosaicked."
+                )
             try:
                 band, out_transform = mask(
                     dataset, [projected_geometry], indexes=1, crop=True,
