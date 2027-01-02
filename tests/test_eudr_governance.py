@@ -1,6 +1,10 @@
+import io
 import unittest
+from unittest.mock import patch
 
-from app.routers.eudr import _eudr_compliance_status, _sentinel_bounds
+from pypdf import PdfReader
+
+from app.routers.eudr import _eudr_compliance_status, _generate_pdf, _sentinel_bounds
 
 
 class EudrGovernanceTests(unittest.TestCase):
@@ -58,6 +62,64 @@ class EudrGovernanceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             _sentinel_bounds([3.3, 6.5, 3.4, 6.6], polygon)
 
+
+    def test_pdf_includes_persisted_jrc_and_glad_evidence_page(self):
+        batch = {
+            "batch_code": "TEST-EUDR-001", "crop_name": "cocoa", "quantity_kg": 100,
+            "quality_grade": "A", "harvest_date": "2026-11-01",
+            "farm_polygon": [
+                {"lat": 6.5, "lon": 3.3}, {"lat": 6.5, "lon": 3.4},
+                {"lat": 6.6, "lon": 3.4}, {"lat": 6.5, "lon": 3.3},
+            ],
+            "farm_area_hectares": 1.0,
+        }
+        baseline = {
+            "status": "screened", "dataset_version": "V4",
+            "source_sha256_hex": "a" * 64, "geometry_sha256_hex": "b" * 64,
+            "assessed_at": "2027-01-02T00:00:00Z",
+            "result_payload": {
+                "forest_pixel_count": 12, "non_forest_pixel_count": 8,
+                "nodata_pixel_count": 0, "valid_pixel_coverage_pct": 100.0,
+                "forest_area_ha_estimate": 0.6,
+            },
+        }
+        snapshots = [{
+            "dataset": "umd_glad_dist_alerts", "dataset_version": "v20261230",
+            "query_start_date": "2026-01-01", "query_end_date": "2026-12-31",
+            "is_complete": True, "truncated_at_limit": False, "alert_count": 4,
+            "high_count": 1, "nominal_count": 2, "low_count": 1, "unknown_count": 0,
+            "observed_at": "2027-01-02T00:00:00Z",
+        }]
+        with patch("app.routers.eudr._google_maps_static", return_value=None), \
+             patch("app.routers.eudr._sentinel_image", return_value=None), \
+             patch("app.routers.eudr._sentinel_ndvi", return_value=None):
+            pdf = _generate_pdf(batch, {}, [], baseline, snapshots)
+        reader = PdfReader(io.BytesIO(pdf))
+        self.assertEqual(len(reader.pages), 3)
+        page_text = reader.pages[2].extract_text()
+        self.assertIn("JRC Global Forest Cover 2020", page_text)
+        self.assertIn("GLAD post-cutoff disturbance observations", page_text)
+        self.assertIn("NOT a compliance certificate", page_text)
+
+    def test_pdf_without_baseline_keeps_explicit_not_assessed_state(self):
+        batch = {
+            "batch_code": "TEST-EUDR-002", "crop_name": "cocoa", "quantity_kg": 100,
+            "quality_grade": "A", "harvest_date": "2026-11-01",
+            "farm_polygon": [
+                {"lat": 6.5, "lon": 3.3}, {"lat": 6.5, "lon": 3.4},
+                {"lat": 6.6, "lon": 3.4}, {"lat": 6.5, "lon": 3.3},
+            ],
+            "farm_area_hectares": 1.0,
+        }
+        with patch("app.routers.eudr._google_maps_static", return_value=None), \
+             patch("app.routers.eudr._sentinel_image", return_value=None), \
+             patch("app.routers.eudr._sentinel_ndvi", return_value=None):
+            pdf = _generate_pdf(batch, {}, [], None, [])
+        reader = PdfReader(io.BytesIO(pdf))
+        self.assertEqual(len(reader.pages), 3)
+        page_text = reader.pages[2].extract_text()
+        self.assertIn("No JRC GFC2020 V4 parcel assessment", page_text)
+        self.assertIn("NOT_ASSESSED", page_text)
 
 if __name__ == "__main__":
     unittest.main()
