@@ -194,8 +194,7 @@ def _eligible_chemical_products(
 
 def _extract_json(content: Any) -> dict[str, Any] | None:
     if isinstance(content, list):
-        content = "
-".join(str(x.get("text", "")) for x in content if isinstance(x, dict))
+        content = "\\n".join(str(x.get("text", "")) for x in content if isinstance(x, dict))
     if not isinstance(content, str):
         return None
     text = content.strip()
