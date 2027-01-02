@@ -4,20 +4,26 @@ import calendar,hashlib,json,math
 from datetime import date
 from typing import Any
 import httpx
+from shapely.geometry import shape
 NASA_POWER_MONTHLY_URL="https://power.larc.nasa.gov/api/temporal/monthly/point"
 PARAMETERS="T2M,T2M_MAX,T2M_MIN,PRECTOTCORR,ALLSKY_SFC_SW_DWN,RH2M,WS2M"
 class ClimateDataError(ValueError): pass
 def parcel_centroid(g:dict[str,Any])->tuple[float,float]:
-    if not isinstance(g,dict) or g.get("type")!="Polygon": raise ClimateDataError("A saved GeoJSON Polygon is required.")
-    ring=g.get("coordinates",[[]])[0]
-    if not isinstance(ring,list) or len(ring)<4: raise ClimateDataError("Polygon exterior ring is missing.")
-    pts=[]
-    for p in ring[:-1]:
-        if not isinstance(p,(list,tuple)) or len(p)<2: raise ClimateDataError("Malformed polygon coordinate.")
-        lon,lat=float(p[0]),float(p[1])
-        if not math.isfinite(lon+lat) or not(-180<=lon<=180 and -90<=lat<=90): raise ClimateDataError("Coordinate outside WGS84.")
-        pts.append((lon,lat))
-    return sum(p[0] for p in pts)/len(pts),sum(p[1] for p in pts)/len(pts)
+    """Return an interior representative point so concave parcels do not sample outside."""
+    try:
+        polygon=shape(g)
+        if polygon.geom_type!="Polygon" or polygon.is_empty or not polygon.is_valid:
+            raise ClimateDataError("A valid saved GeoJSON Polygon is required.")
+        point=polygon.representative_point()
+        lon,lat=float(point.x),float(point.y)
+    except ClimateDataError:
+        raise
+    except Exception as exc:
+        raise ClimateDataError("Polygon geometry could not be converted to a representative point.") from exc
+    if not(math.isfinite(lon) and math.isfinite(lat) and -180<=lon<=180 and -90<=lat<=90):
+        raise ClimateDataError("Representative point is outside WGS84.")
+    return lon,lat
+
 async def analyse_parcel_climate(client:httpx.AsyncClient,geometry:dict[str,Any],*,start_year:int=2015,end_year:int|None=None)->dict[str,Any]:
     today=date.today(); latest_complete_year=today.year-1 if today.month>=4 else today.year-2; end_year=end_year or latest_complete_year
     if start_year<1984 or end_year>latest_complete_year or start_year>end_year or end_year-start_year>30: raise ClimateDataError("Use completed years between 1984 and last year; maximum 30 years.")
@@ -59,4 +65,4 @@ async def analyse_parcel_climate(client:httpx.AsyncClient,geometry:dict[str,Any]
     solar=[r["ALLSKY_SFC_SW_DWN"] for r in rows if r["ALLSKY_SFC_SW_DWN"] is not None]
     digest=hashlib.sha256(json.dumps(raw,sort_keys=True,separators=(",",":"),allow_nan=False).encode()).hexdigest()
     full=sum(1 for v in annual.values() if v["months_with_rainfall_data"]>=10 and v["months_with_temperature_data"]>=10)
-    return {"engine":"climate","source":"NASA POWER Monthly Point API","source_url":NASA_POWER_MONTHLY_URL,"community":"AG","parameters":list(parsed),"period":{"start_year":start_year,"end_year":end_year},"parcel_location":{"longitude":round(lon,6),"latitude":round(lat,6)},"spatial_method":"polygon_vertex_mean_location_to_nearest_POWER_grid_cell","nominal_grid_resolution":"approximately_0.5_degree_for_meteorological_parameters","spatial_limitation":"Representative grid-cell time series, not parcel-wide zonal statistics; small parcels can share a grid cell.","monthly_records":rows,"annual_summaries":annual,"monthly_climatology":month_climatology,"summary":{"mean_daily_precipitation_rate_mm_day":round(sum(rain)/len(rain),3) if rain else None,"mean_temperature_c":round(sum(temp)/len(temp),2) if temp else None,"mean_all_sky_solar_radiation":round(sum(solar)/len(solar),2) if solar else None,"valid_month_count":len(keys),"complete_year_count":full},"quality_status":"valid" if full>=max(1,(end_year-start_year+1)*.8) else "partial","source_response_sha256":digest,"interpretation_warning":"Gridded meteorological estimate, not a farm weather-station measurement or crop-specific forecast."}
+    return {"engine":"climate","source":"NASA POWER Monthly Point API","source_url":NASA_POWER_MONTHLY_URL,"community":"AG","parameters":list(parsed),"period":{"start_year":start_year,"end_year":end_year},"parcel_location":{"longitude":round(lon,6),"latitude":round(lat,6)},"spatial_method":"polygon_representative_point_to_nearest_POWER_grid_cell","nominal_grid_resolution":"approximately_0.5_degree_for_meteorological_parameters","spatial_limitation":"Representative grid-cell time series, not parcel-wide zonal statistics; small parcels can share a grid cell.","monthly_records":rows,"annual_summaries":annual,"monthly_climatology":month_climatology,"summary":{"mean_daily_precipitation_rate_mm_day":round(sum(rain)/len(rain),3) if rain else None,"mean_temperature_c":round(sum(temp)/len(temp),2) if temp else None,"mean_all_sky_solar_radiation":round(sum(solar)/len(solar),2) if solar else None,"valid_month_count":len(keys),"complete_year_count":full},"quality_status":"valid" if full>=max(1,(end_year-start_year+1)*.8) else "partial","source_response_sha256":digest,"interpretation_warning":"Gridded meteorological estimate, not a farm weather-station measurement or crop-specific forecast."}
