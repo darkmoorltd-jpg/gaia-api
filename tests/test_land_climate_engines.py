@@ -30,6 +30,15 @@ class TestCGLS(unittest.TestCase):
    out=analyse_land_cover_change(str(b),str(r),poly,baseline_year=2015,recent_year=2019)
    self.assertEqual(out["changed_pixel_percentage"],100.0)
    self.assertEqual(out["transition_pixel_counts"]["cropland__to__built_up"],6400)
+ def test_nodata_reduces_coverage_and_suppresses_area_estimate(self):
+  with tempfile.TemporaryDirectory() as d:
+   transform=from_origin(7.0,9.1,0.001,0.001);profile={"driver":"GTiff","height":100,"width":100,"count":1,"dtype":"uint8","crs":"EPSG:4326","transform":transform,"nodata":255}
+   b=Path(d)/"base.tif";r=Path(d)/"recent.tif";before=np.full((100,100),40,dtype=np.uint8);after=np.full((100,100),50,dtype=np.uint8);after[10:30,10:90]=255
+   with rasterio.open(b,"w",**profile) as ds:ds.write(before,1)
+   with rasterio.open(r,"w",**profile) as ds:ds.write(after,1)
+   poly={"type":"Polygon","coordinates":[[[7.01,9.01],[7.09,9.01],[7.09,9.09],[7.01,9.09],[7.01,9.01]]]}
+   out=analyse_land_cover_change(str(b),str(r),poly,baseline_year=2015,recent_year=2019)
+   self.assertEqual(out["valid_coverage_pct"],75.0);self.assertEqual(out["quality_status"],"partial");self.assertIsNone(out["indicative_changed_area_ha"])
  def test_nigeria_africa_asset_key_resolves(self):
   keys=["cgls_landcover/2015/cgls_landcover_2015_classification.tif","cgls_landcover/2015/cgls_landcover_2015_forest_type.tif"]
   self.assertEqual(classification_key(keys,2015),keys[0])
