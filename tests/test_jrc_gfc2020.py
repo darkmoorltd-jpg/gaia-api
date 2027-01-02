@@ -32,7 +32,7 @@ class JrcGfc2020Tests(unittest.TestCase):
     def analyse(self, path, **kwargs):
         return analyse_forest_baseline(
             path, POLYGON, forest_values={1}, source_name="JRC GFC2020",
-            source_version="V4", source_checksum="sha256:synthetic-test", **kwargs
+            source_version="V4", source_checksum="sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", **kwargs
         )
 
     def test_counts_forest_nonforest_and_preserves_provenance(self):
@@ -56,7 +56,7 @@ class JrcGfc2020Tests(unittest.TestCase):
         with self.assertRaises(ForestBaselineError):
             analyse_forest_baseline(
                 path, POLYGON, forest_values=set(), source_name="JRC",
-                source_version="V4", source_checksum="sha256:test",
+                source_version="V4", source_checksum="sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             )
 
     def test_missing_source_provenance_is_rejected(self):
@@ -67,11 +67,27 @@ class JrcGfc2020Tests(unittest.TestCase):
                 source_version="V4", source_checksum="",
             )
 
+    def test_boolean_class_code_is_rejected(self):
+        path = self.make_raster(np.ones((3, 3), dtype="uint8"))
+        with self.assertRaises(ForestBaselineError):
+            analyse_forest_baseline(
+                path, POLYGON, forest_values={True}, source_name="JRC",
+                source_version="V4", source_checksum="sha256:" + "c" * 64,
+            )
+
+    def test_malformed_checksum_is_rejected(self):
+        path = self.make_raster(np.ones((3, 3), dtype="uint8"))
+        with self.assertRaises(ForestBaselineError):
+            analyse_forest_baseline(
+                path, POLYGON, forest_values={1}, source_name="JRC",
+                source_version="V4", source_checksum="sha256:synthetic",
+            )
+
     def test_missing_raster_is_rejected(self):
         with self.assertRaises(ForestBaselineError):
             analyse_forest_baseline(
                 "/not/a/real/tile.tif", POLYGON, forest_values={1},
-                source_name="JRC", source_version="V4", source_checksum="sha256:test",
+                source_name="JRC", source_version="V4", source_checksum="sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             )
 
 
