@@ -320,3 +320,54 @@ def test_deepseek_upload_uses_correct_document_parsing_purpose(monkeypatch, file
     assert calls[0][2][0][0] == "purpose"
     assert calls[0][2][0][1][1] == expected_purpose
     assert calls[0][2][1][0] == "file"
+
+
+
+@pytest.mark.parametrize(
+    "filename,mime",
+    [
+        ("scan.pdf", "application/pdf"),
+        ("ledger.xlsx", attachments.ALLOWED[".xlsx"]),
+    ],
+)
+def test_parsed_document_upload_persists_provider_reference(monkeypatch, filename, mime):
+    uid, cid = str(uuid.uuid4()), str(uuid.uuid4())
+    stored, saved, parsed = [], [], []
+
+    if filename.endswith(".pdf"):
+        raw = b"%PDF-1.7 scanned-image-only-pdf"
+    else:
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("[Content_Types].xml", "<Types/>")
+            archive.writestr("xl/workbook.xml", "<workbook/>")
+        raw = buffer.getvalue()
+
+    async def owned(conversation_id, user_id):
+        return {"id": cid, "user_id": uid}
+
+    async def parse(name, data, content_type):
+        parsed.append((name, data, content_type))
+        return "file-api-test123"
+
+    async def storage(path, data, content_type):
+        stored.append((path, data, content_type))
+
+    async def db(method, table, params=None, payload=None, prefer=None):
+        saved.append(payload)
+        return [{"id": payload["id"]}]
+
+    monkeypatch.setattr(attachments, "_user", lambda auth: {"id": uid, "token": "test"})
+    monkeypatch.setattr(attachments, "_owned_conversation", owned)
+    monkeypatch.setattr(attachments, "_deepseek_parse_upload", parse)
+    monkeypatch.setattr(attachments, "_storage_upload", storage)
+    monkeypatch.setattr(attachments, "_db", db)
+
+    result = asyncio.run(attachments.upload_attachment(
+        cid, make_upload(filename, mime, raw), "Bearer test"
+    ))
+    assert result["attachment"]["processing_status"] == "ready"
+    assert len(parsed) == len(stored) == len(saved) == 1
+    assert parsed[0][0] == filename
+    assert saved[0]["extracted_text"].startswith(attachments.PROVIDER_FILE_PREFIX)
+    assert saved[0]["processing_status"] == "ready"
