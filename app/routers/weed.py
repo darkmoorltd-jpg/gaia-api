@@ -186,8 +186,14 @@ async def admin_upsert_pesticide_registration(
         raise HTTPException(422, "Invalid registration status.")
     if not payload.approved_crops or not payload.target_weeds or not payload.approved_growth_stages:
         raise HTTPException(422, "Crop, target weed and growth-stage label scope are all required.")
+    if not (payload.verification_notes or "").strip():
+        raise HTTPException(422, "Record the evidence and checks used to verify this registration and label.")
     if not payload.label_source_url.startswith("https://") or not payload.source_record_url.startswith("https://"):
         raise HTTPException(422, "Official label and registration source URLs must use HTTPS.")
+    from urllib.parse import urlparse
+    source_host = (urlparse(payload.source_record_url).hostname or "").lower()
+    if not (source_host == "nafdac.gov.ng" or source_host.endswith(".nafdac.gov.ng")):
+        raise HTTPException(422, "Registration evidence must link to an official NAFDAC source.")
     from datetime import datetime, timezone
     row = payload.dict()
     row.update({
@@ -741,7 +747,12 @@ async def weed_diagnose(
         state_name=state_name,
         lga_name=lga_name,
     )
-    decision = decision_result or {}
+    if not decision_result:
+        raise HTTPException(
+            503,
+            "DeepSeek Vision analysis is temporarily unavailable. Your image was not marked as diagnosed; please retry shortly.",
+        )
+    decision = decision_result
 
 
     elapsed = int((time.time() - t0) * 1000)

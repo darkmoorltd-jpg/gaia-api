@@ -191,6 +191,7 @@ def _eligible_chemical_products(
     status = (
         "verified_options_available" if in_stock_options
         else "registered_but_stock_unverified" if registered_options
+        else "registry_data_unavailable" if country_code and not registration_records
         else "no_verified_registered_product" if country_code
         else "country_unknown"
     )
