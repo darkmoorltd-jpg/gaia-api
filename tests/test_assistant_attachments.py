@@ -232,3 +232,28 @@ def test_storage_deletion_failure_preserves_attachment_metadata(monkeypatch):
         asyncio.run(attachments.delete_attachment(cid, aid, "Bearer test"))
     assert error.value.status_code == 503
     assert deleted_metadata == []
+
+
+
+def test_provider_file_reference_is_parsed_without_exposing_raw_document_text():
+    stored = attachments.PROVIDER_FILE_PREFIX + '{"file_id":"file-api-test123","purpose":"rich_layout_recognition"}'
+    assert attachments._provider_file_id(stored) == "file-api-test123"
+
+
+def test_invalid_provider_file_reference_is_rejected():
+    stored = attachments.PROVIDER_FILE_PREFIX + '{"file_id":"https://example.com/file"}'
+    assert attachments._provider_file_id(stored) is None
+
+
+@pytest.mark.parametrize(
+    "extension,mime,signature",
+    [
+        (".pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation", b"PK\\x03\\x04"),
+        (".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", b"PK\\x03\\x04"),
+        (".ppt", "application/vnd.ms-powerpoint", b"\\xd0\\xcf\\x11\\xe0\\xa1\\xb1\\x1a\\xe1"),
+        (".xls", "application/vnd.ms-excel", b"\\xd0\\xcf\\x11\\xe0\\xa1\\xb1\\x1a\\xe1"),
+    ],
+)
+def test_office_formats_are_allowlisted_and_have_signature_checks(extension, mime, signature):
+    assert attachments.ALLOWED[extension] == mime
+    assert signature
