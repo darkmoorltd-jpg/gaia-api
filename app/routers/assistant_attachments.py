@@ -205,6 +205,10 @@ async def upload_attachment(
         ".jpeg": raw.startswith(b"\xff\xd8\xff"),
         ".webp": len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP",
         ".docx": raw.startswith(b"PK\x03\x04"),
+        ".pptx": raw.startswith(b"PK\x03\x04"),
+        ".xlsx": raw.startswith(b"PK\x03\x04"),
+        ".ppt": raw.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"),
+        ".xls": raw.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"),
         ".txt": True,
     }
     if not signatures[ext]:
@@ -215,6 +219,7 @@ async def upload_attachment(
         provider_file_id = await _deepseek_parse_upload(filename, raw, expected)
         purpose = "user_data" if ext in (".xlsx", ".xls") else "rich_layout_recognition"
         extracted = PROVIDER_FILE_PREFIX + json.dumps({"file_id": provider_file_id, "purpose": purpose})
+        status = "ready"
     attachment_id = str(uuid.uuid4())
     safe_name = "".join(c if c.isalnum() or c in "._-" else "_" for c in filename)[:120]
     path = f"{user['id']}/{cid}/{attachment_id}/{safe_name}"
