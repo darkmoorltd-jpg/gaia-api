@@ -1,0 +1,49 @@
+name: GAIA Climate and Land-Use Intelligence
+
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gaia-land-climate-processing
+  cancel-in-progress: false
+
+jobs:
+  process-land-climate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      SUPABASE_URL: https://pxvtvuwlpzwlkdoxjrep.supabase.co
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      LAND_CLIMATE_BATCH_SIZE: "2"
+      GDAL_DISABLE_READDIR_ON_OPEN: "EMPTY_DIR"
+      AWS_NO_SIGN_REQUEST: "YES"
+      AWS_REGION: "eu-central-1"
+      LOG_LEVEL: INFO
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-worker.txt
+      - name: Install worker and raster dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements-worker.txt
+      - name: Validate queue credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_SERVICE_KEY:-}" ]; then
+            echo "::error::Missing repository secret SUPABASE_SERVICE_KEY"
+            exit 1
+          fi
+      - name: Test climate and land-use engines
+        run: PYTHONPATH=. python -m unittest discover -s tests -p "test_land_climate_engines.py" -v
+      - name: Process one bounded climate and land-use batch
+        run: PYTHONPATH=. python -m app.workers.land_climate_worker
