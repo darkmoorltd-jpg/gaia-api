@@ -7,6 +7,8 @@ on:
       - "app/routers/assistant_attachments.py"
       - "tests/test_assistant_conversations_live.py"
       - "tests/test_assistant_attachments_live.py"
+      - "supabase/functions/gaia-answer-intelligence-gateway/index.ts"
+      - "supabase/migrations/20270102090000_fix_gaia_answer_gateway_private_schema_rpc.sql"
       - "supabase/migrations/20270101150000_gaia_unified_conversations_v1.sql"
       - "supabase/migrations/20270101141552_gaia_assistant_private_attachments_v1.sql"
       - ".github/workflows/assistant-conversation-integration.yml"
@@ -37,5 +39,15 @@ jobs:
           test -n "$GAIA_TEST_USER_B_TOKEN" || { echo "GAIA_TEST_USER_B_TOKEN secret is required"; exit 1; }
       - name: Run authenticated two-user integration tests
         run: |
-          python -m unittest tests.test_assistant_conversations_live -v
-          python -m unittest tests.test_assistant_attachments_live -v
+          mkdir -p evidence
+          set -o pipefail
+          python -m unittest tests.test_assistant_conversations_live -v 2>&1 | tee evidence/conversations.log
+          python -m unittest tests.test_assistant_attachments_live -v 2>&1 | tee evidence/attachments-and-deepseek.log
+      - name: Preserve sanitized E2E evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gaia-authenticated-e2e-evidence
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 14
