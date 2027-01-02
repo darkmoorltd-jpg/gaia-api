@@ -1,12 +1,14 @@
 """Bounded GitHub Actions queue consumer for NASA POWER and land-use jobs."""
 from __future__ import annotations
-import asyncio,hashlib,json,logging,os,socket
+import asyncio,hashlib,json,logging,os,socket,tempfile
 from datetime import datetime,timezone,timedelta
+from pathlib import Path
 from typing import Any
 import httpx
 from app.services.nasa_power import analyse_parcel_climate,ClimateDataError
 from app.services.land_use_change import analyse_land_cover_change,LandUseDataError
 from app.services.earth_geometry import validate_polygon_geometry,GeometryValidationError
+from app.services.cgls_catalog import download_cgls_pair,CGLSAssetError
 logging.basicConfig(level=os.getenv("LOG_LEVEL","INFO").upper()); log=logging.getLogger("gaia.earth.land_climate")
 SUPABASE_URL=os.environ["SUPABASE_URL"].rstrip("/"); SERVICE_KEY=os.environ["SUPABASE_SERVICE_KEY"]
 WORKER_ID=os.getenv("LAND_CLIMATE_WORKER_ID",f"{socket.gethostname()}-land-climate"); BATCH_SIZE=max(1,min(5,int(os.getenv("LAND_CLIMATE_BATCH_SIZE","2"))))
@@ -43,12 +45,14 @@ async def process(c,j):
         except ClimateDataError as e:raise JobError("climate_invalid",str(e)) from e
         evidence=[{"evidence_type":"nasa_power_monthly_climate","source_name":"NASA POWER Monthly Point API","source_record_id":None,"acquisition_at":datetime.now(timezone.utc).isoformat(),"spatial_resolution_m":None,"valid_pixel_percentage":None,"source_version":"NASA POWER API; GAIA adapter v1","metadata":{"period":result["period"],"parameters":result["parameters"],"parcel_location":result["parcel_location"],"spatial_method":result["spatial_method"],"source_response_sha256":result["source_response_sha256"]}}]
     elif engine=="land_use":
-        bp=os.getenv("LAND_USE_BASELINE_RASTER_PATH",""); rp=os.getenv("LAND_USE_RECENT_RASTER_PATH","")
-        if not bp or not rp:raise JobError("land_use_assets_missing","Stage matching Copernicus CGLS-LC100 Collection 3 GeoTIFFs and set LAND_USE_BASELINE_RASTER_PATH and LAND_USE_RECENT_RASTER_PATH.")
         try:
-            result=await asyncio.to_thread(analyse_land_cover_change,bp,rp,g,baseline_year=int(p.get("baseline_year",2015)),recent_year=int(p.get("recent_year",2019)))
+            with tempfile.TemporaryDirectory(prefix="gaia-cgls-") as tmp:
+                bp,rp,asset_meta=await download_cgls_pair(c,g,Path(tmp))
+                result=await asyncio.to_thread(analyse_land_cover_change,bp,rp,g,baseline_year=int(p.get("baseline_year",2015)),recent_year=int(p.get("recent_year",2019)))
+                result["source_assets"]=asset_meta
+        except CGLSAssetError as e:raise JobError("cgls_assets_unavailable",str(e)) from e
         except LandUseDataError as e:raise JobError("land_use_invalid",str(e)) from e
-        evidence=[{"evidence_type":"copernicus_cgls_lc100_change","source_name":"Copernicus CGLS-LC100 Collection 3 land-cover maps","source_record_id":None,"acquisition_at":datetime.now(timezone.utc).isoformat(),"spatial_resolution_m":100,"valid_pixel_percentage":result["valid_coverage_pct"],"source_version":f"CGLS-LC100 Collection 3 {result['baseline']['year']} / {result['recent']['year']}","metadata":{"baseline":result["baseline"],"recent":result["recent"],"class_schema":result["class_schema"],"temporal_warning":result["temporal_warning"]}}]
+        evidence=[{"evidence_type":"copernicus_cgls_lc100_change","source_name":"Copernicus CGLS-LC100 Collection 3 land-cover maps","source_record_id":None,"acquisition_at":datetime.now(timezone.utc).isoformat(),"spatial_resolution_m":100,"valid_pixel_percentage":result["valid_coverage_pct"],"source_version":f"CGLS-LC100 Collection 3 {result['baseline']['year']} / {result['recent']['year']}","metadata":{"baseline":result["baseline"],"recent":result["recent"],"source_assets":result["source_assets"],"class_schema":result["class_schema"],"temporal_warning":result["temporal_warning"]}}]
     else:raise JobError("unsupported_engine",engine)
     json.dumps(result,sort_keys=True,separators=(",",":"),allow_nan=False)
     await rest(c,"POST","earth_intelligence_results",{"on_conflict":"job_id"},{"job_id":str(j["id"]),"engine":engine,"schema_version":"1.0.0","result_payload":result,"confidence":None,"quality_status":result["quality_status"]},"resolution=merge-duplicates,return=minimal")
