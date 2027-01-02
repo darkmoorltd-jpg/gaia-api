@@ -16,6 +16,14 @@ POLYGON = {
 
 
 class JrcGfc2020Tests(unittest.TestCase):
+    def checksum(self, path):
+        import hashlib
+        digest = hashlib.sha256()
+        with open(path, "rb") as source:
+            for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                digest.update(chunk)
+        return "sha256:" + digest.hexdigest()
+
     def make_raster(self, array, nodata=255):
         temp = tempfile.NamedTemporaryFile(suffix=".tif", delete=False)
         temp.close()
@@ -70,7 +78,7 @@ class JrcGfc2020Tests(unittest.TestCase):
         path = self.make_raster(np.ones((3, 3), dtype="uint8"))
         with self.assertRaises(ForestBaselineError):
             analyse_forest_baseline(
-                path, POLYGON, forest_values={1}, source_name="JRC",
+                path, POLYGON, forest_values={1}, non_forest_values={0}, source_name="JRC",
                 source_version="V4", source_checksum="",
             )
 
@@ -78,16 +86,39 @@ class JrcGfc2020Tests(unittest.TestCase):
         path = self.make_raster(np.ones((3, 3), dtype="uint8"))
         with self.assertRaises(ForestBaselineError):
             analyse_forest_baseline(
-                path, POLYGON, forest_values={True}, source_name="JRC",
-                source_version="V4", source_checksum="sha256:" + "c" * 64,
+                path, POLYGON, forest_values={True}, non_forest_values={0}, source_name="JRC",
+                source_version="V4", source_checksum=self.checksum(path),
             )
 
     def test_malformed_checksum_is_rejected(self):
         path = self.make_raster(np.ones((3, 3), dtype="uint8"))
         with self.assertRaises(ForestBaselineError):
             analyse_forest_baseline(
-                path, POLYGON, forest_values={1}, source_name="JRC",
+                path, POLYGON, forest_values={1}, non_forest_values={0}, source_name="JRC",
                 source_version="V4", source_checksum="sha256:synthetic",
+            )
+
+    def test_undocumented_raster_values_are_not_assumed_non_forest(self):
+        path = self.make_raster(np.array([[1, 2, 0], [1, 0, 0], [0, 0, 1]], dtype="uint8"))
+        result = self.analyse(path)
+        self.assertEqual(result["status"], "UNCLASSIFIED_VALUES")
+        self.assertEqual(result["unclassified_pixel_count"], 1)
+        self.assertIsNone(result["forest_area_ha_estimate"])
+
+    def test_forest_and_non_forest_class_sets_must_not_overlap(self):
+        path = self.make_raster(np.ones((3, 3), dtype="uint8"))
+        with self.assertRaises(ForestBaselineError):
+            analyse_forest_baseline(
+                path, POLYGON, forest_values={1}, non_forest_values={1},
+                source_name="JRC", source_version="V4", source_checksum=self.checksum(path),
+            )
+
+    def test_raster_checksum_must_match_file_bytes(self):
+        path = self.make_raster(np.ones((3, 3), dtype="uint8"))
+        with self.assertRaisesRegex(ForestBaselineError, "does not match"):
+            analyse_forest_baseline(
+                path, POLYGON, forest_values={1}, non_forest_values={0},
+                source_name="JRC", source_version="V4", source_checksum="sha256:" + "a" * 64,
             )
 
     def test_missing_raster_is_rejected(self):
