@@ -59,8 +59,8 @@ def _extract(filename: str, mime: str, raw: bytes) -> tuple[str, str]:
             reader = PdfReader(io.BytesIO(raw), strict=True)
             if reader.is_encrypted:
                 raise HTTPException(415, "Encrypted PDFs are not supported")
-            if len(reader.pages) > 200:
-                raise HTTPException(413, "PDFs are limited to 200 pages")
+            if len(reader.pages) > 1000:
+                raise HTTPException(413, "PDFs are limited to 1,000 pages")
             parts = []
             for page in reader.pages:
                 parts.append(page.extract_text() or "")
