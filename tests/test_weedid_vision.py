@@ -1,45 +1,148 @@
+from datetime import datetime, timedelta, timezone
+
 from app.services.weedid_vision import (
+    _eligible_chemical_products,
     _extract_json,
     _product_scope_matches,
     _registered_products,
 )
 
 
-def test_registered_products_requires_jurisdiction_and_registration_number():
-    bundle = [
-        {"product_name": "Example Herbicide", "registration_number": "REG-001",
-         "country_code": "NG", "registration_status": "registered",
-         "label_crops": ["maize"], "target_weeds": ["Imperata cylindrica"],
-         "verified_at": "2026-11-01"},
-        {"product_name": "Unregistered Product", "country_code": "NG"},
-        {"product_name": "Foreign Product", "registration_number": "REG-002",
-         "country_code": "GH"},
+def fresh():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def product(**overrides):
+    base = {
+        "id": "reg-1",
+        "country_code": "NG",
+        "authority_name": "NAFDAC",
+        "registration_number": "A1-2027",
+        "product_name": "Registered Example",
+        "active_ingredient": "Example active",
+        "registration_status": "active",
+        "approved_crops": ["maize"],
+        "target_weeds": ["imperata_cylindrica"],
+        "approved_growth_stages": ["vegetative"],
+        "label_source_url": "https://regulator.example/label",
+        "source_record_url": "https://regulator.example/product",
+        "verified_at": fresh(),
+        "expiry_date": (datetime.now(timezone.utc) + timedelta(days=365)).date().isoformat(),
+    }
+    return {**base, **overrides}
+
+
+def crop():
+    return {"scientific_name": "Zea mays", "common_names": ["maize"], "crop_key": "maize"}
+
+
+def weed():
+    return {
+        "id": "weed-1",
+        "scientific_name": "Imperata cylindrica",
+        "common_names": ["spear grass"],
+        "weed_key": "imperata_cylindrica",
+    }
+
+
+def test_registered_products_requires_country_status_registration_label_and_recent_verification():
+    records = [
+        product(),
+        product(id="old", registration_number="OLD", verified_at="2025-01-01"),
+        product(id="suspended", registration_status="suspended"),
+        product(id="foreign", country_code="GH"),
+        product(id="no-label", label_source_url=None),
     ]
-    records = _registered_products(bundle, "NG")
-    assert len(records) == 1
-    assert records[0]["product_name"] == "Example Herbicide"
+    valid = _registered_products(records, "NG")
+    assert [row["id"] for row in valid] == ["reg-1"]
 
 
-def test_product_scope_requires_crop_and_weed_label_match():
-    product = {
-        "label_crops": ["maize"],
-        "target_weeds": ["Imperata cylindrica"],
-        "verified_at": "2026-11-01",
-    }
-    crop = {"scientific_name": "Zea mays", "common_names": ["maize"], "crop_key": "maize"}
-    assert _product_scope_matches(product, crop, "Imperata cylindrica")
-    assert not _product_scope_matches(product, crop, "Striga hermonthica")
-    assert not _product_scope_matches({**product, "label_crops": []}, crop, "Imperata cylindrica")
+def test_crop_and_weed_label_scope_uses_canonical_taxonomy():
+    assert _product_scope_matches(product(), crop(), weed())
+    assert not _product_scope_matches(product(approved_crops=["tomato"]), crop(), weed())
+    assert not _product_scope_matches(product(target_weeds=["striga_hermonthica"]), crop(), weed())
 
 
-def test_expired_or_unverified_product_scope_is_rejected():
-    crop = {"scientific_name": "Zea mays", "common_names": ["maize"]}
-    product = {
-        "label_crops": ["maize"],
-        "target_weeds": ["Imperata cylindrica"],
-        "verified_at": "not-a-date",
-    }
-    assert not _product_scope_matches(product, crop, "Imperata cylindrica")
+def test_banned_ingredient_is_never_returned_even_if_registered_record_exists():
+    registered, in_stock, status = _eligible_chemical_products(
+        registration_records=[product(active_ingredient="Atrazine")],
+        availability_records=[],
+        restrictions=[{"active_ingredient": "atrazine", "restriction_status": "banned"}],
+        crop_species=crop(),
+        weed_candidate=weed(),
+        growth_stage="vegetative",
+        country_code="NG",
+        state_name="Kaduna",
+        lga_name="Zaria",
+    )
+    assert registered == []
+    assert in_stock == []
+    assert status == "no_verified_registered_product"
+
+
+def test_only_fresh_in_stock_records_for_exact_lga_are_returned():
+    records = [product()]
+    stocks = [
+        {"registration_id": "reg-1", "state_name": "Kaduna", "lga_name": "Zaria",
+         "supplier_name": "Verified Agro Dealer", "availability_status": "in_stock",
+         "checked_at": fresh()},
+        {"registration_id": "reg-1", "state_name": "Kaduna", "lga_name": "Sabon Gari",
+         "supplier_name": "Other LGA", "availability_status": "in_stock",
+         "checked_at": fresh()},
+    ]
+    registered, in_stock, status = _eligible_chemical_products(
+        registration_records=records,
+        availability_records=stocks,
+        restrictions=[],
+        crop_species=crop(),
+        weed_candidate=weed(),
+        growth_stage="vegetative",
+        country_code="NG",
+        state_name="Kaduna",
+        lga_name="Zaria",
+    )
+    assert len(registered) == 1
+    assert len(in_stock) == 1
+    assert in_stock[0]["supplier_name"] == "Verified Agro Dealer"
+    assert status == "verified_options_available"
+
+
+def test_stale_or_other_lga_stock_is_not_claimed_available():
+    old = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
+    registered, in_stock, status = _eligible_chemical_products(
+        registration_records=[product()],
+        availability_records=[{
+            "registration_id": "reg-1", "state_name": "Kaduna", "lga_name": "Sabon Gari",
+            "supplier_name": "Old record", "availability_status": "in_stock", "checked_at": old,
+        }],
+        restrictions=[],
+        crop_species=crop(),
+        weed_candidate=weed(),
+        growth_stage="vegetative",
+        country_code="NG",
+        state_name="Kaduna",
+        lga_name="Zaria",
+    )
+    assert len(registered) == 1
+    assert in_stock == []
+    assert status == "registered_but_stock_unverified"
+
+
+def test_growth_stage_must_be_explicitly_covered_by_label():
+    registered, in_stock, status = _eligible_chemical_products(
+        registration_records=[product(approved_growth_stages=["seedling"])],
+        availability_records=[],
+        restrictions=[],
+        crop_species=crop(),
+        weed_candidate=weed(),
+        growth_stage="vegetative",
+        country_code="NG",
+        state_name="Kaduna",
+        lga_name="Zaria",
+    )
+    assert registered == []
+    assert in_stock == []
+    assert status == "no_verified_registered_product"
 
 
 def test_extract_json_accepts_json_object_and_rejects_other_content():
