@@ -56,12 +56,12 @@ def test_malformed_docx_archive_is_rejected():
     assert error.value.status_code == 415
 
 
-def test_valid_image_is_stored_but_not_misrepresented_as_analysed():
+def test_valid_image_is_marked_ready_for_deepseek_vision():
     raw = io.BytesIO()
     Image.new("RGB", (8, 8)).save(raw, format="JPEG")
     text, status = attachments._extract("leaf.jpg", "image/jpeg", raw.getvalue())
     assert text == ""
-    assert status == "unsupported"
+    assert status == "ready"
 
 
 def test_image_extension_and_content_must_match():
