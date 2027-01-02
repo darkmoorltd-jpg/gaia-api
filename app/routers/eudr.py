@@ -2,7 +2,6 @@ import os
 import io
 import base64
 import hashlib
-import secrets
 from pathlib import Path
 import requests
 from datetime import datetime, timedelta
@@ -24,7 +23,6 @@ SUPABASE_URL = os.getenv("SUPABASE_URL", "")
 SUPABASE_SERVICE_KEY = os.getenv("SUPABASE_SERVICE_KEY", "")
 SENTINEL_CLIENT_ID = os.getenv("SENTINEL_CLIENT_ID", "")
 SENTINEL_CLIENT_SECRET = os.getenv("SENTINEL_CLIENT_SECRET", "")
-CRON_SECRET = os.getenv("CRON_SECRET", "")
 
 
 def _hg_headers():
@@ -50,6 +48,31 @@ def _fetch_events(batch_id: str):
     r = requests.get(url, headers=_hg_headers(), timeout=15)
     return r.json() if r.status_code == 200 else []
 
+
+
+def _resolve_authenticated_user(authorization: str | None) -> str:
+    """Validate the caller's Supabase access token without trusting client claims."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "A valid Supabase user access token is required.")
+    if not SUPABASE_URL or not SUPABASE_SERVICE_KEY:
+        raise HTTPException(503, "Authentication service is not configured.")
+    try:
+        response = requests.get(
+            f"{SUPABASE_URL}/auth/v1/user",
+            headers={
+                "apikey": SUPABASE_SERVICE_KEY,
+                "Authorization": authorization,
+            },
+            timeout=10,
+        )
+        if response.status_code != 200:
+            raise HTTPException(401, "Supabase access token is invalid or expired.")
+        user_id = response.json().get("id")
+        if not user_id:
+            raise HTTPException(401, "Supabase did not return an authenticated user.")
+        return str(user_id)
+    except requests.RequestException as exc:
+        raise HTTPException(503, "Unable to verify the Supabase user session.") from exc
 
 def _fetch_latest_baseline(batch_id: str):
     """Return the newest immutable JRC baseline assessment for a batch."""
@@ -562,11 +585,10 @@ def _generate_pdf(batch, farmer, events, baseline=None, forest_snapshots=None) -
 @router.post("/logistics/eudr/{batch_code}/baseline/process")
 async def process_eudr_forest_baseline(
     batch_code: str,
-    x_cron_secret: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
 ):
-    """Protected on-demand JRC baseline processor; never makes a legal verdict."""
-    if not CRON_SECRET or not x_cron_secret or not secrets.compare_digest(x_cron_secret, CRON_SECRET):
-        raise HTTPException(401, "Invalid processing credential.")
+    """Owner-authenticated JRC baseline processor; never makes a legal verdict."""
+    authenticated_user_id = _resolve_authenticated_user(authorization)
 
     raster_path = os.getenv("JRC_GFC2020_V4_RASTER_PATH", "").strip()
     source_uri = os.getenv("JRC_GFC2020_V4_SOURCE_URI", "").strip()
@@ -585,6 +607,8 @@ async def process_eudr_forest_baseline(
     batch = _fetch_batch(batch_code)
     if not batch.get("farmer_id"):
         raise HTTPException(422, "Batch has no canonical owner; baseline cannot be attributed safely.")
+    if str(batch["farmer_id"]) != authenticated_user_id:
+        raise HTTPException(403, "Only the batch owner may request its forest baseline assessment.")
     raw_polygon = batch.get("farm_polygon")
     if isinstance(raw_polygon, dict) and raw_polygon.get("type") == "Polygon":
         geometry = raw_polygon
