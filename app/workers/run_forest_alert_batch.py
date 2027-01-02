@@ -22,10 +22,16 @@ async def run_batch(worker: Any) -> dict[str, int]:
     totals = {"claimed": len(jobs), "succeeded": 0, "failed": 0, "deferred": 0}
 
     for job in jobs:
+        if str(job.get("engine") or "") != "forest":
+            await worker.defer(
+                job,
+                "worker_engine_not_supported",
+                f"Forest worker cannot process engine '{job.get('engine') or 'unknown'}'.",
+            )
+            totals["deferred"] += 1
+            continue
         try:
             await worker.process(job)
-            # process() marks successful jobs as succeeded and defers unsupported
-            # engines / missing provider credentials itself.
             totals["succeeded"] += 1
         except PermanentJobError as exc:
             await worker.fail(job, "permanent_input_error", str(exc), permanent=True)
