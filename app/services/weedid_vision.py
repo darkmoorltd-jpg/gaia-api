@@ -359,13 +359,20 @@ def analyze_weed_image(
         return None
 
     candidate_rows = [row for row in (weed_candidates or []) if isinstance(row, dict)]
-    valid_ids = {str(row.get("id") or row.get("species_id")) for row in candidate_rows + (rag_bundle or [])
-                 if row.get("id") or row.get("species_id")}
+    # A final WeedID identity must be one of the Pl@ntNet candidates that GAIA
+    # successfully resolved to its canonical weed catalogue. RAG-only records
+    # are evidence, not permission to invent an unobserved botanical identity.
+    valid_candidate_ids = {
+        str(row.get("id")) for row in candidate_rows if row.get("id")
+    }
     selected = decision.get("top_species_id")
-    selected_candidate = next((row for row in candidate_rows
-                                if str(row.get("id")) == str(selected)), None)
-    if selected is not None and str(selected) not in valid_ids:
+    selected_candidate = next(
+        (row for row in candidate_rows if str(row.get("id")) == str(selected)),
+        None,
+    )
+    if selected is None or str(selected) not in valid_candidate_ids:
         decision["top_species_id"] = None
+        decision["top_species_label"] = None
         decision["identification_status"] = "insufficient_data"
         selected_candidate = None
     if selected_candidate:
@@ -388,11 +395,21 @@ def analyze_weed_image(
     decision["registered_product_options"] = registered_options
     decision["chemical_recommendations"] = local_stock_options
     decision["chemical_status"] = chemical_status
-    decision["chemical_status"] = (
-        "verified_options_available" if accepted
-        else "no_verified_registered_product" if country_code
-        else "country_unknown"
-    )
+    decision.setdefault("leaf_morphology", {
+        "class": "uncertain",
+        "description": "The image did not support a reliable leaf morphology assessment.",
+        "visual_evidence": [],
+    })
+    decision.setdefault("growth_stage_assessment", {
+        "stage": "uncertain",
+        "confidence": 0,
+        "visual_evidence": [],
+    })
+    decision.setdefault("prevention", [])
+    decision.setdefault("safety_warnings", [])
+    decision.setdefault("management", {})
+    decision.setdefault("alternatives", [])
+    decision["chemical_recommendations"] = local_stock_options
     decision["vision_analysis"] = {
         "provider": "DeepSeek",
         "model": model,
