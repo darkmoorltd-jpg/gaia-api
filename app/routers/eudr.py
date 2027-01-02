@@ -12,6 +12,8 @@ from reportlab.lib.colors import HexColor
 from reportlab.lib.utils import ImageReader
 from PIL import Image, ImageDraw
 
+from app.services.earth_geometry import GeometryValidationError, validate_polygon_geometry
+
 router = APIRouter()
 
 GOOGLE_MAPS_KEY = os.getenv("GOOGLE_MAPS_API_KEY", "")
@@ -123,7 +125,12 @@ def _sentinel_bounds(bbox, polygon=None):
         raise ValueError("Farm polygon must contain at least three distinct vertices.")
     if ring[0] != ring[-1]:
         ring.append(ring[0])
-    bounds["geometry"] = {"type": "Polygon", "coordinates": [ring]}
+    geometry = {"type": "Polygon", "coordinates": [ring]}
+    try:
+        validate_polygon_geometry(geometry)
+    except GeometryValidationError as exc:
+        raise ValueError(f"Farm polygon failed canonical geometry validation: {exc}") from exc
+    bounds["geometry"] = geometry
     return bounds
 
 
