@@ -31,6 +31,10 @@ ALLOWED = {
     ".pdf": "application/pdf",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     ".txt": "text/plain",
+    ".md": "text/markdown",
+    ".csv": "text/csv",
+    ".json": "application/json",
+    ".doc": "application/msword",
     ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     ".ppt": "application/vnd.ms-powerpoint",
     ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -44,7 +48,7 @@ ALLOWED = {
 
 def _extract(filename: str, mime: str, raw: bytes) -> tuple[str, str]:
     ext = PurePosixPath(filename).suffix.lower()
-    if ext == ".txt":
+    if ext in (".txt", ".md", ".csv", ".json"):
         try:
             text = raw.decode("utf-8-sig")
         except UnicodeDecodeError:
@@ -120,7 +124,7 @@ async def _deepseek_parse_upload(filename: str, raw: bytes, mime: str) -> Option
     if not key:
         raise HTTPException(503, "DeepSeek document parsing is not configured")
     ext = PurePosixPath(filename).suffix.lower()
-    purpose = "user_data" if ext in (".xlsx", ".xls") else "rich_layout_recognition"
+    purpose = "user_data" if ext in (".xlsx", ".xls", ".txt", ".md", ".csv", ".json") else "rich_layout_recognition"
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=20.0)) as client:
             response = await client.post(
@@ -204,18 +208,22 @@ async def upload_attachment(
         ".jpg": raw.startswith(b"\xff\xd8\xff"),
         ".jpeg": raw.startswith(b"\xff\xd8\xff"),
         ".webp": len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP",
+        ".doc": raw.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"),
         ".docx": raw.startswith(b"PK\x03\x04"),
         ".pptx": raw.startswith(b"PK\x03\x04"),
         ".xlsx": raw.startswith(b"PK\x03\x04"),
         ".ppt": raw.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"),
         ".xls": raw.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"),
         ".txt": True,
+        ".md": True,
+        ".csv": True,
+        ".json": True,
     }
     if not signatures[ext]:
         raise HTTPException(415, "File signature does not match its declared type")
     extracted, status = _extract(filename, expected, raw)
     provider_file_id = None
-    if ext in (".pdf", ".docx", ".pptx", ".ppt", ".xlsx", ".xls"):
+    if ext in (".pdf", ".doc", ".docx", ".pptx", ".ppt", ".xlsx", ".xls"):
         provider_file_id = await _deepseek_parse_upload(filename, raw, expected)
         purpose = "user_data" if ext in (".xlsx", ".xls") else "rich_layout_recognition"
         extracted = PROVIDER_FILE_PREFIX + json.dumps({"file_id": provider_file_id, "purpose": purpose})
