@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import AsyncMock,Mock
 from app.services.nasa_power import analyse_parcel_climate,ClimateDataError
-from app.services.land_use_change import WORLD_COVER_CLASSES
+from app.services.land_use_change import CGLS_CLASSES,LandUseDataError
 P={"type":"Polygon","coordinates":[[[7,9],[7.1,9],[7.1,9.1],[7,9.1],[7,9]]]}
 class TestClimate(unittest.IsolatedAsyncioTestCase):
  async def test_monthly_values_and_provenance(self):
@@ -12,6 +12,9 @@ class TestClimate(unittest.IsolatedAsyncioTestCase):
   c=Mock();c.get=AsyncMock()
   with self.assertRaises(ClimateDataError):await analyse_parcel_climate(c,P,start_year=2050,end_year=2051)
   c.get.assert_not_awaited()
-class TestClasses(unittest.TestCase):
- def test_official_class_map(self):
-  self.assertEqual(WORLD_COVER_CLASSES[10],"tree_cover");self.assertEqual(WORLD_COVER_CLASSES[40],"cropland");self.assertEqual(len(WORLD_COVER_CLASSES),11)
+class TestCGLS(unittest.TestCase):
+ def test_documented_classes(self):
+  self.assertEqual(CGLS_CLASSES[40],"cropland");self.assertEqual(CGLS_CLASSES[111],"closed_forest_evergreen_needleleaf");self.assertEqual(len(CGLS_CLASSES),22)
+ def test_worldcover_cross_version_pair_is_not_accepted(self):
+  from app.services.land_use_change import analyse_land_cover_change
+  with self.assertRaises(LandUseDataError):analyse_land_cover_change("missing","missing",P,baseline_year=2020,recent_year=2021)
