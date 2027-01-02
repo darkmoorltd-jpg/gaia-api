@@ -108,19 +108,19 @@ class AssistantAttachmentLiveTests(unittest.TestCase):
                 b"<< /Type /Catalog /Pages 2 0 R >>",
                 b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
                 b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>",
-                b"<< /Length " + str(len(stream)).encode() + b" >>\\nstream\\n" + stream + b"\\nendstream",
-                b"<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + str(len(image_bytes)).encode() + b" >>\\nstream\\n" + image_bytes + b"\\nendstream",
+                b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream",
+                b"<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + str(len(image_bytes)).encode() + b" >>\nstream\n" + image_bytes + b"\nendstream",
             ]
-            pdf = bytearray(b"%PDF-1.4\\n")
+            pdf = bytearray(b"%PDF-1.4\n")
             offsets = [0]
             for index, obj in enumerate(objects, 1):
                 offsets.append(len(pdf))
-                pdf.extend(f"{index} 0 obj\\n".encode() + obj + b"\\nendobj\\n")
+                pdf.extend(f"{index} 0 obj\n".encode() + obj + b"\nendobj\n")
             xref = len(pdf)
-            pdf.extend(f"xref\\n0 {len(objects)+1}\\n0000000000 65535 f \\n".encode())
+            pdf.extend(f"xref\n0 {len(objects)+1}\n0000000000 65535 f \n".encode())
             for offset in offsets[1:]:
-                pdf.extend(f"{offset:010d} 00000 n \\n".encode())
-            pdf.extend(f"trailer << /Size {len(objects)+1} /Root 1 0 R >>\\nstartxref\\n{xref}\\n%%EOF".encode())
+                pdf.extend(f"{offset:010d} 00000 n \n".encode())
+            pdf.extend(f"trailer << /Size {len(objects)+1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF".encode())
             return bytes(pdf)
 
         fixtures = [
