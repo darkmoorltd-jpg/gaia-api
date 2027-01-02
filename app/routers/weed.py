@@ -515,7 +515,11 @@ async def verify_crop(
         "verification_metadata": {
             "plantnet_raw": plantnet_raw,
             "deepseek_vision": decision.get("vision_analysis"),
-            "chemical_status": decision.get("chemical_status"),\n            "leaf_morphology": decision.get("leaf_morphology"),\n            "growth_stage_assessment": decision.get("growth_stage_assessment"),\n            "chemical_recommendations": decision.get("chemical_recommendations"),\n            "prevention": decision.get("prevention"),
+            "chemical_status": decision.get("chemical_status"),
+            "leaf_morphology": decision.get("leaf_morphology"),
+            "growth_stage_assessment": decision.get("growth_stage_assessment"),
+            "chemical_recommendations": decision.get("chemical_recommendations"),
+            "prevention": decision.get("prevention"),
             "plantnet_candidates": pn_species,
             "plantnet_matches": pn_matches[:3],
             "manual_species": manual_species,
