@@ -250,10 +250,10 @@ def test_invalid_provider_file_reference_is_rejected():
 @pytest.mark.parametrize(
     "extension,valid,invalid",
     [
-        (".pptx", b"PK\x03\x04valid", b"not-a-zip"),
-        (".xlsx", b"PK\x03\x04valid", b"not-a-zip"),
-        (".ppt", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1legacy", b"bad"),
-        (".xls", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1legacy", b"bad"),
+        (".pptx", bytes.fromhex("504b0304") + b"valid", b"not-a-zip"),
+        (".xlsx", bytes.fromhex("504b0304") + b"valid", b"not-a-zip"),
+        (".ppt", bytes.fromhex("d0cf11e0a1b11ae1") + b"legacy", b"bad"),
+        (".xls", bytes.fromhex("d0cf11e0a1b11ae1") + b"legacy", b"bad"),
         (".pdf", b"%PDF-1.7", b"not-a-pdf"),
     ],
 )
