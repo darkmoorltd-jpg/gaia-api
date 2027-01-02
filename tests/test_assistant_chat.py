@@ -80,3 +80,9 @@ def test_image_loader_returns_a_private_base64_data_url(monkeypatch):
     monkeypatch.setattr(assistant_chat.httpx, "AsyncClient", lambda **kwargs: Client())
     result = asyncio.run(_load_image_data_url("user/conversation/file/image.jpg", "image/jpeg"))
     assert result == "data:image/jpeg;base64," + base64.b64encode(b"image-bytes").decode("ascii")
+
+def test_chat_request_preserves_governance_channel():
+    request = AssistantChatRequest(conversation_id=str(uuid.uuid4()), message="Speak back", channel="voice")
+    assert request.channel == "voice"
+    with pytest.raises(Exception):
+        AssistantChatRequest(conversation_id=str(uuid.uuid4()), message="Bad channel", channel="admin")
