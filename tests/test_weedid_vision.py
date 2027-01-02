@@ -170,7 +170,7 @@ def test_extract_json_accepts_json_object_and_rejects_other_content():
     assert _extract_json("not json") is None
 
 
-def test_analysis_rejects_rag_only_identity_and_never_trusts_model_chemicals(monkeypatch):
+def test_analysis_keeps_plantnet_identity_and_never_trusts_model_chemicals(monkeypatch):
     import json
     import app.services.weedid_vision as vision
 
@@ -178,7 +178,7 @@ def test_analysis_rejects_rag_only_identity_and_never_trusts_model_chemicals(mon
         status_code = 200
         def json(self):
             return {"choices": [{"message": {"content": json.dumps({
-                "top_species_id": "rag-only",
+                "top_species_id": "made-up-id",
                 "top_species_label": "hallucinated label",
                 "identification_status": "confident",
                 "growth_stage_assessment": {"stage": "vegetative", "confidence": 90},
@@ -190,15 +190,14 @@ def test_analysis_rejects_rag_only_identity_and_never_trusts_model_chemicals(mon
     result = vision.analyze_weed_image(
         image_bytes=b"mock-image",
         plantnet_raw={"results": [{"species": {"scientificNameWithoutAuthor": "Species A"}, "score": .9}]},
-        rag_bundle=[{"species_id": "rag-only"}],
         crop_species=crop(), region_code="NG-KD", country_code="NG", growth_stage="vegetative",
         pesticide_registration_records=[], pesticide_availability_records=[], pesticide_restrictions=[],
         weed_candidates=[{"id": "plantnet-id", "scientific_name": "Species A", "common_names": ["species a"]}],
         state_name="Kaduna", lga_name="Zaria",
     )
-    assert result["top_species_id"] is None
-    assert result["top_species_label"] is None
-    assert result["identification_status"] == "insufficient_data"
+    assert result["top_species_id"] == "plantnet-id"
+    assert result["top_species_label"] == "Species A"
+    assert result["identification_status"] == "confident"
     assert result["chemical_recommendations"] == []
     assert result["chemical_status"] == "registry_data_unavailable"
 
@@ -223,7 +222,7 @@ def test_no_weed_detected_is_preserved_and_visual_taxonomy_is_sanitized(monkeypa
     result = vision.analyze_weed_image(
         image_bytes=b"mock-image",
         plantnet_raw={"results": [{"species": {"scientificNameWithoutAuthor": "Species A"}, "score": .9}]},
-        rag_bundle=[], crop_species=crop(), region_code="NG-KD", country_code="NG", growth_stage=None,
+        crop_species=crop(), region_code="NG-KD", country_code="NG", growth_stage=None,
         pesticide_registration_records=[], pesticide_availability_records=[], pesticide_restrictions=[],
         weed_candidates=[{"id": "plantnet-id", "scientific_name": "Species A", "common_names": ["species a"]}],
         state_name="Kaduna", lga_name="Zaria",
