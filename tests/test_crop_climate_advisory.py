@@ -8,6 +8,11 @@ class TestCropClimateAdvisory(unittest.TestCase):
   out=build_crop_climate_advisory(CLIMATE,"maize","flowering",None)
   self.assertEqual(out["recommendation_status"],"abstained_no_approved_crop_profile")
   self.assertEqual(out["recommendations"],[])
+ def test_abstains_when_climate_quality_is_partial(self):
+  climate=dict(CLIMATE)
+  climate["quality_status"]="partial"
+  out=build_crop_climate_advisory(climate,"maize","flowering",None)
+  self.assertEqual(out["recommendation_status"],"abstained_climate_quality_insufficient")
  def test_abstains_for_uncovered_stage(self):
   p={"crop_key":"maize","review_status":"approved","sources":[{"title":"Guide","url":"https://example.org"}],"growth_stages":{"vegetative":[]}}
   self.assertEqual(build_crop_climate_advisory(CLIMATE,"maize","flowering",p)["recommendation_status"],"abstained_stage_not_covered")
