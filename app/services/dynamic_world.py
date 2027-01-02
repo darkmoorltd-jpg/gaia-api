@@ -60,7 +60,14 @@ def analyse_dynamic_world_timeseries(geometry: dict[str, Any], *, start_year: in
             scale=10, maxPixels=1_000_000_000, tileScale=4).get("area").getInfo() or 0
         coverage = min(100.0, float(valid_area) / float(parcel_area_m2) * 100.0)
         counts = {CLASS_NAMES[int(k)]:int(v) for k,v in hist.items() if int(k) in CLASS_NAMES}
-        areas = {name:round(count*0.01,4) for name,count in counts.items()}
+        # Use actual pixel area rather than assuming every 10 m pixel is 100 m².
+        class_area_image = ee.Image.pixelArea().rename("area").addBands(label.rename("class"))
+        grouped = class_area_image.reduceRegion(
+            reducer=ee.Reducer.sum().group(groupField=1, groupName="class"),
+            geometry=region, scale=10, maxPixels=1_000_000_000, tileScale=4
+        ).get("groups").getInfo() or []
+        areas = {CLASS_NAMES[int(item["class"])]: round(float(item["sum"]) / 10000.0, 4)
+                 for item in grouped if int(item["class"]) in CLASS_NAMES}
         annual_images[year] = label
         annual[str(year)] = {"scene_count":scene_count,"valid_coverage_pct":round(coverage,2),
             "class_area_ha":areas if coverage >= 95 else None,
@@ -83,11 +90,21 @@ def analyse_dynamic_world_timeseries(geometry: dict[str, Any], *, start_year: in
                 counts[f"{CLASS_NAMES[old]}__to__{CLASS_NAMES[new]}"] = int(count)
                 total += int(count)
         changed = sum(v for k,v in counts.items() if k.split("__to__")[0] != k.split("__to__")[1])
+        transition_area_image = ee.Image.pixelArea().rename("area").addBands(packed)
+        transition_groups = transition_area_image.reduceRegion(
+            reducer=ee.Reducer.sum().group(groupField=1, groupName="transition"),
+            geometry=region, scale=10, maxPixels=1_000_000_000, tileScale=4
+        ).get("groups").getInfo() or []
+        changed_area_m2 = 0.0
+        for item in transition_groups:
+            old_class, new_class = divmod(int(float(item["transition"])), 10)
+            if old_class != new_class:
+                changed_area_m2 += float(item["sum"])
         coverage = min(float(annual[str(year)].get("valid_coverage_pct",0)),
                        float(annual[str(year+1)].get("valid_coverage_pct",0)))
         transitions.append({"from_year":year,"to_year":year+1,"paired_valid_pixel_count":total,
             "changed_pixel_count":changed,"changed_pixel_percentage":round(changed/total*100,2) if total else None,
-            "indicative_changed_area_ha":round(changed*0.01,4) if total and coverage>=95 else None,
+            "indicative_changed_area_ha":round(changed_area_m2/10000.0,4) if total and coverage>=95 else None,
             "transition_pixel_counts":counts if coverage>=95 else None,
             "valid_coverage_pct":round(coverage,2),
             "quality_status":"valid" if total and coverage>=95 else "partial"})
