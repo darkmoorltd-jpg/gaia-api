@@ -35,6 +35,12 @@ def test_non_utf8_text_is_rejected():
 def test_malformed_pdf_signature_is_rejected():
     assert not attachments._has_valid_signature(".pdf", b"not-a-pdf")
 
+def test_scanned_pdf_is_deferred_to_deepseek_ocr():
+    text, status = attachments._extract("scan.pdf", "application/pdf", b"%PDF-1.7")
+    assert text == ""
+    assert status == "ready"
+
+
 def test_docx_archive_is_validated_before_deepseek_parsing():
     document = Document()
     document.add_paragraph("GAIA document body")
