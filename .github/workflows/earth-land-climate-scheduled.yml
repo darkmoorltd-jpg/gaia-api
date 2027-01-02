@@ -45,6 +45,36 @@ jobs:
         run: python -m pip install --disable-pip-version-check -r requirements-worker.txt
       - name: Test climate and land-use engines
         run: PYTHONPATH=. python -m unittest discover -s tests -p "test_land_climate_engines.py" -v
+      - name: Smoke-test NASA POWER API for Nigeria reference parcel
+        run: |
+          PYTHONPATH=. python - <<'PY'
+          import asyncio
+          import httpx
+          from app.services.nasa_power import analyse_parcel_climate
+          polygon = {"type":"Polygon","coordinates":[[[7.0,9.0],[7.1,9.0],[7.1,9.1],[7.0,9.1],[7.0,9.0]]]}
+          async def main():
+              async with httpx.AsyncClient(timeout=90) as client:
+                  result = await analyse_parcel_climate(client, polygon, start_year=2020, end_year=2020)
+              assert result["monthly_records"], "NASA POWER returned no monthly records"
+              assert result["source_response_sha256"], "Missing NASA source hash"
+              print("NASA POWER live API OK; months:", len(result["monthly_records"]))
+          asyncio.run(main())
+          PY
+      - name: Verify public CGLS catalogue includes Nigeria 20-degree tile
+        run: |
+          PYTHONPATH=. python - <<'PY'
+          import asyncio
+          import httpx
+          from app.services.cgls_catalog import _keys
+          async def main():
+              async with httpx.AsyncClient(timeout=60) as client:
+                  for year, mode in ((2015, "2015-base"), (2019, "2019-nrt")):
+                      keys = await _keys(client, year)
+                      matches = [key for key in keys if "E000N20" in key and "Discrete-Classification-map" in key and "v3.0.1" in key and mode in key and key.endswith(".tif")]
+                      print(year, matches)
+                      assert len(matches) == 1, f"Expected one E000N20 {year} CGLS classification tile; got {len(matches)}"
+          asyncio.run(main())
+          PY
       - name: Process one bounded climate and land-use batch
         if: env.SUPABASE_SERVICE_KEY != ''
         run: PYTHONPATH=. python -m app.workers.land_climate_worker
