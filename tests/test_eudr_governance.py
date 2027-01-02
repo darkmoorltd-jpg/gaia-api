@@ -6,7 +6,7 @@ from unittest.mock import patch
 from fastapi import HTTPException
 from pypdf import PdfReader
 
-from app.routers.eudr import _eudr_compliance_status, _generate_pdf, _sentinel_bounds, process_eudr_forest_baseline
+from app.routers.eudr import _eudr_compliance_status, _generate_pdf, _resolve_authenticated_user, _sentinel_bounds, process_eudr_forest_baseline
 
 
 class EudrGovernanceTests(unittest.TestCase):
@@ -123,26 +123,30 @@ class EudrGovernanceTests(unittest.TestCase):
         self.assertIn("No JRC GFC2020 V4 parcel assessment", page_text)
         self.assertIn("NOT_ASSESSED", page_text)
 
-    def test_baseline_processing_requires_cron_secret(self):
-        with patch("app.routers.eudr.CRON_SECRET", "server-secret"):
-            with self.assertRaises(HTTPException) as error:
-                import asyncio
-                asyncio.run(process_eudr_forest_baseline("BATCH-001", "wrong-secret"))
-        self.assertEqual(error.exception.status_code, 401)
+    def test_baseline_processing_rejects_missing_or_invalid_supabase_session(self):
+        with self.assertRaises(HTTPException) as missing:
+            _resolve_authenticated_user(None)
+        self.assertEqual(missing.exception.status_code, 401)
+        with patch("app.routers.eudr.requests.get") as get:
+            get.return_value.status_code = 401
+            get.return_value.json.return_value = {}
+            with self.assertRaises(HTTPException) as invalid:
+                _resolve_authenticated_user("Bearer expired-token")
+        self.assertEqual(invalid.exception.status_code, 401)
 
     def test_baseline_processing_fails_closed_without_verified_jrc_tile_config(self):
         import asyncio
-        with patch("app.routers.eudr.CRON_SECRET", "server-secret"), patch.dict(
+        with patch("app.routers.eudr._resolve_authenticated_user", return_value="owner-id"), patch.dict(
             os.environ,
             {
                 "JRC_GFC2020_V4_RASTER_PATH": "",
                 "JRC_GFC2020_V4_SOURCE_URI": "",
-                "JRC_GFC2020_V4_NON_FOREST_VALUES": "",
             },
         ):
             with self.assertRaises(HTTPException) as error:
-                asyncio.run(process_eudr_forest_baseline("BATCH-001", "server-secret"))
+                asyncio.run(process_eudr_forest_baseline("BATCH-001", "Bearer valid-token"))
         self.assertEqual(error.exception.status_code, 503)
+
 
 if __name__ == "__main__":
     unittest.main()
