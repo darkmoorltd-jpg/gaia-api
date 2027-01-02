@@ -12,7 +12,7 @@ on:
       - "app/routers/earth_intelligence.py"
       - "tests/test_dynamic_world_contract.py"
       - "tests/test_crop_climate_advisory.py"
-      - "supabase/migrations/20270102100000_crop_climate_profiles_v1.sql"
+      - "supabase/migrations/20270102101452_crop_climate_profiles_v1.sql"
       - "app/workers/land_climate_worker.py"
       - "tests/test_land_climate_engines.py"
       - "requirements-worker.txt"
@@ -95,6 +95,16 @@ jobs:
                       print("CGLS_ASSET", year, "bytes", size, "uri", key)
                       assert 0 < size <= 1500 * 1024 * 1024, f"Unexpected CGLS raster size: {size}"
           asyncio.run(main())
+          PY
+      - name: Smoke-test Dynamic World through Earth Engine when configured
+        if: env.GOOGLE_SERVICE_ACCOUNT_JSON != '' && env.GOOGLE_CLOUD_PROJECT != ''
+        run: |
+          PYTHONPATH=. python - <<'PY'
+          from app.services.dynamic_world import analyse_dynamic_world_timeseries
+          polygon = {"type":"Polygon","coordinates":[[[7.0,9.0],[7.02,9.0],[7.02,9.02],[7.0,9.02],[7.0,9.0]]]}
+          result = analyse_dynamic_world_timeseries(polygon, start_year=2024, end_year=2025)
+          assert result["annual_summaries"], "Dynamic World returned no annual summaries"
+          print("DYNAMIC WORLD LIVE OK", result["period"], result["quality_status"])
           PY
       - name: Process one bounded climate and land-use batch
         if: env.SUPABASE_SERVICE_KEY != ''
