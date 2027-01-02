@@ -94,5 +94,67 @@ class AssistantAttachmentLiveTests(unittest.TestCase):
         self.assertEqual(after.json()["attachments"], [])
 
 
+    def test_live_deepseek_image_scanned_pdf_and_office_documents(self):
+        import base64
+        import io
+        import json
+        import zipfile
+
+        self.cid_a = self._create_conversation(self.a, "Disposable DeepSeek file E2E")
+        fixtures = [
+            ("gaia-test.png", "image/png",
+             base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p7sAAAAASUVORK5CYII="),
+             "Describe the attached image."),
+            ("gaia-scanned-test.pdf", "application/pdf",
+             b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 300]/Resources<<>>/Contents 4 0 R>>endobj\n4 0 obj<</Length 0>>stream\nendstream endobj\ntrailer<</Root 1 0 R>>\n%%EOF",
+             "Read the attached scanned PDF. If it has no readable content, say so."),
+        ]
+
+        def make_office(entries):
+            out = io.BytesIO()
+            with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("[Content_Types].xml", '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>')
+                for name, body in entries.items():
+                    archive.writestr(name, body)
+            return out.getvalue()
+
+        fixtures.extend([
+            ("gaia-test.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+             make_office({"word/document.xml": '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>GAIA document test</w:t></w:r></w:p></w:body></w:document>'}),
+             "Summarize the attached Word document."),
+            ("gaia-test.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+             make_office({"ppt/presentation.xml": '<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"/>'}),
+             "Summarize the attached PowerPoint."),
+            ("gaia-test.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+             make_office({"xl/workbook.xml": '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"/>'}),
+             "Summarize the attached Excel workbook."),
+        ])
+
+        results = []
+        for filename, mime, raw, prompt in fixtures:
+            uploaded = self.a.post(
+                f"{API_URL}/assistant/conversations/{self.cid_a}/attachments",
+                files={"file": (filename, raw, mime)}, timeout=240,
+            )
+            self.assertEqual(uploaded.status_code, 200, f"{filename} upload: {uploaded.status_code} {uploaded.text}")
+            attachment = uploaded.json()["attachment"]
+            self.assertEqual(attachment["processing_status"], "ready", filename)
+            response = self.a.post(
+                f"{API_URL}/assistant/chat",
+                json={"conversation_id": self.cid_a, "message": prompt, "language": "en",
+                      "client_message_id": str(uuid.uuid4()), "attachment_ids": [attachment["id"]]},
+                timeout=240,
+            )
+            self.assertEqual(response.status_code, 200, f"{filename} chat: {response.status_code} {response.text}")
+            payload = response.json()
+            self.assertTrue(payload.get("answer", "").strip(), f"{filename}: empty answer")
+            record = {"file": filename, "upload_status": uploaded.status_code,
+                      "chat_status": response.status_code, "answer_chars": len(payload["answer"]),
+                      "gate_action": payload.get("gate", {}).get("gate_action")}
+            results.append(record)
+            print("GAIA_DEEPSEEK_E2E " + json.dumps(record, sort_keys=True))
+        self.assertEqual(len(results), 5)
+
+
 if __name__ == "__main__":
     unittest.main()
