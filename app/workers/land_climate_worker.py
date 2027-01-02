@@ -45,6 +45,7 @@ async def process(c,j):
         except ClimateDataError as e:raise JobError("climate_invalid",str(e)) from e
         evidence=[{"evidence_type":"nasa_power_monthly_climate","source_name":"NASA POWER Monthly Point API","source_record_id":None,"acquisition_at":datetime.now(timezone.utc).isoformat(),"spatial_resolution_m":None,"valid_pixel_percentage":None,"source_version":"NASA POWER API; GAIA adapter v1","metadata":{"period":result["period"],"parameters":result["parameters"],"parcel_location":result["parcel_location"],"spatial_method":result["spatial_method"],"source_response_sha256":result["source_response_sha256"]}}]
     elif engine=="land_use":
+        if int(p.get("baseline_year",2015))!=2015 or int(p.get("recent_year",2019))!=2019:raise JobError("land_use_years_unsupported","This CGLS adapter currently compares the validated 2015 base and 2019 near-real-time epochs only.")
         try:
             with tempfile.TemporaryDirectory(prefix="gaia-cgls-") as tmp:
                 bp,rp,asset_meta=await download_cgls_pair(c,g,Path(tmp))
