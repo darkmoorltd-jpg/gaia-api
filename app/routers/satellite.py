@@ -244,7 +244,7 @@ async def satellite_imagery_metadata(
                "collections": ["sentinel-2-l2a"], "limit": 100,
                "query": {"eo:cloud_cover": {"lte": max_cloud}}}
     async with httpx.AsyncClient(timeout=30) as client:
-        response = await client.post("https://sh.dataspace.copernicus.eu/api/v1/catalog/1.0.0/search",
+        response = await client.post("https://sh.dataspace.copernicus.eu/catalog/v1/search",
             headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"}, json=payload)
     if response.status_code != 200:
         log.warning("Sentinel catalog failed HTTP %s: %s", response.status_code, response.text[:300])
