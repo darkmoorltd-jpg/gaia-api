@@ -1,44 +1,32 @@
-# GAIA Earth Intelligence: Climate and Land-Use engines
+# GAIA Earth Intelligence: Climate, Land-Use and Crop Advisory
 
 ## Climate Intelligence
+- NASA POWER Monthly Point API, Agricultural community: T2M, T2M_MAX, T2M_MIN, PRECTOTCORR, ALLSKY_SFC_SW_DWN, RH2M, WS2M.
+- Monthly rainfall rates are converted to approximate monthly totals using calendar days.
+- Results include monthly records, annual/seasonal summaries, monthly climatology, source-response SHA-256 and quality status.
+- Spatial method is an interior representative point to nearest POWER grid cell, not parcel-wide zonal statistics. Meteorological grid is approximately 0.5° x 0.625°; solar is approximately 1°.
 
-- Source: NASA POWER Monthly Point API, Agricultural community.
-- Parameters: T2M, T2M_MAX, T2M_MIN, PRECTOTCORR, ALLSKY_SFC_SW_DWN, RH2M, WS2M.
-- The farm/plot polygon is validated and an interior representative point is used to select the nearest POWER grid cell.
-- This is a gridded climate estimate, not a parcel-wide zonal statistic or on-farm weather station.
-- The worker requests completed calendar years only. It defaults to 2015 through the latest complete year (with a two-to-three-month publication lag guard).
-- NASA POWER monthly PRECTOTCORR is a mean daily rate in mm/day. The adapter converts it to an approximate monthly total using calendar days before aggregating annual rainfall.
-- Results include monthly records, annual and seasonal summaries, monthly climatology, source response SHA-256, quality status and explicit spatial limitations. NASA's meteorological grid is approximately 0.5° x 0.625°; solar parameters are approximately 1°.
+## Land-Use Intelligence: CGLS baseline
+- CGLS-LC100 Collection 3, 2015 base versus 2019 NRT, 100 m.
+- Parcel-masked class/transition counts, SHA-256, coverage and NoData checks.
+- 2019 change-confidence layer is not yet applied. This baseline remains a distinct source series.
 
-## Land-Use Intelligence
+## Land-Use Intelligence: Dynamic World annual series
+- Google / WRI Dynamic World V1, collection GOOGLE/DYNAMICWORLD/V1, a 10 m Sentinel-2-derived collection with nine class-probability bands.
+- Annual mean-probability composites are built for 2020–2026, with adjacent-year transitions.
+- Only pixels whose maximum annual mean class probability meets threshold (default 0.60) are counted. Class area and transition area are suppressed below 95% valid coverage.
+- Dynamic World is not directly differenced against CGLS classes. It remains a separate series until a cross-product class crosswalk is validated.
+- Seasonal crop phenology, cloud gaps, mixed pixels and model confusion can produce apparent transitions. Outputs are screening evidence, not proof of deforestation, ownership, legality or EUDR compliance.
+- Runtime requires an Earth Engine-enabled Cloud project and service account. Set GitHub Actions secrets GOOGLE_SERVICE_ACCOUNT_JSON and GOOGLE_CLOUD_PROJECT. Keep DYNAMIC_WORLD_WORKER_ENABLED=false until configured and live smoke tests pass.
 
-- Source: Copernicus Global Land Service CGLS-LC100 Collection 3, mirrored publicly by Digital Earth Africa in s3://deafrica-input-datasets/cgls_landcover/<year>/.
-- Comparison: 2015 base versus 2019 near-real-time, same collection and FAO LCCS class schema.
-- Resolution: 100 m; Digital Earth Africa publishes one Africa-wide classification GeoTIFF for each supported year in its public S3 mirror.
-- The worker discovers and downloads the 2015 and 2019 annual classification rasters, verifies each downloaded file with SHA-256, then performs parcel-masked class counts and transition counts.
-- The processor rejects parcels not fully covered by both annual rasters; it never extrapolates across missing coverage.
-- The 2019 map is NRT. The 2019 change-confidence layer is not currently applied to the 2015–2019 transition calculation.
-- CGLS documentation warns that small, fragmented fields (particularly below about 0.5 ha) can be difficult to classify and that cropland commission/omission errors are possible in Nigeria and Ghana. The 100 m output is not a farm-boundary or field-level crop verification product. Published level-1 accuracy is approximately 80% over Africa; results should be treated as screening, not ground truth.
-- Class transitions are screening evidence only. They do not establish legality, ownership, deforestation date or EUDR compliance.
-
-## Queue and API contract
-
-Submit jobs with a Supabase user access token and an idempotency key:
-
-POST /api/v1/earth-intelligence/jobs
-
-Climate request:
-- engine: climate
-- parameters: start_year (default 2015), end_year (optional; must be a completed year).
-
-Land-use request:
-- engine: land_use
-- parameters: baseline_year 2015 and recent_year 2019 (these are the currently supported epochs).
-
-The queue uses a dedicated claim_land_climate_jobs RPC so the existing Satellite/Forest worker cannot claim Climate or Land-Use jobs. Results and hashed evidence are written to earth_intelligence_results and earth_intelligence_evidence.
+## Crop-specific climate advisory
+- Climate results are evaluated against crop_climate_profiles, keyed by crop and region.
+- Profiles require review status approved, reviewer identity/time, growth-stage rules and traceable source references.
+- No generic crop thresholds are fabricated or seeded. If an approved profile or stage rule is absent, GAIA explicitly abstains and returns climate context only.
+- Rules are deterministic, versioned and traceable. They do not diagnose pests/diseases or prescribe fertilizer rates.
+- Agronomists must approve profiles for the relevant crop, agroecological zone and growth stage before farmer-facing recommendations are enabled.
 
 ## Runtime
-
-The scheduled GitHub Actions worker is bounded to two jobs per run. It requires the repository Actions secret SUPABASE_SERVICE_KEY. NASA POWER and the Digital Earth Africa CGLS mirror do not require provider API credentials. No paid Render worker is required.
-
-The production API feature flags are CLIMATE_WORKER_ENABLED and LAND_USE_WORKER_ENABLED. A flag only enables job submission; successful processing still requires the scheduled worker to execute and persist a result.
+- CGLS uses the public Digital Earth Africa S3 mirror.
+- Dynamic World requires GOOGLE_SERVICE_ACCOUNT_JSON and GOOGLE_CLOUD_PROJECT.
+- Bounded GitHub Actions remains the processing path; no paid Render worker is required.
