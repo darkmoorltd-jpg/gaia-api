@@ -9,6 +9,7 @@ never accepted on their own.
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import re
@@ -234,6 +235,10 @@ def analyze_weed_image(
         else "image/jpeg"
     )
     image_url = "data:" + image_mime + ";base64," + base64.b64encode(image_bytes).decode("ascii")
+    system_prompt_sha256 = "sha256:" + hashlib.sha256(system.encode("utf-8")).hexdigest()
+    user_prompt_sha256 = "sha256:" + hashlib.sha256(
+        json.dumps(user_payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    ).hexdigest()
     payload = {
         "model": model,
         "messages": [

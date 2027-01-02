@@ -858,9 +858,6 @@ async def weed_diagnose(
     if not top_species_id and identification_status == "confident":
         identification_status = "insufficient_data"
 
-    system_prompt, user_prompt = build_weed_reasoning_prompts(
-        plantnet_raw or {}, rag_bundle, crop_species, region_code, growth_stage, rag_context
-    )
     weed_model_provenance = model_provenance(
         "gaia-weed-composite", "plantnet-v2+deepseek-vision",
         "GAIA_MODEL_ARTIFACT_SHA256_WEED_COMPOSITE",
@@ -904,19 +901,20 @@ async def weed_diagnose(
             model_provenance=weed_model_provenance,
             knowledge_snapshot=rag_context.encode("utf-8") if rag_retrieval_succeeded else None,
             inference_config={
-                "pipeline": "plantnet-candidates-to-weedid-rag-to-deepseek-v1",
+                "pipeline": "plantnet-identify-then-deepseek-vision-analysis-v2",
                 "plantnet": {"model_id": "plantnet-v2", "organ": "auto", "requested_candidates": 5},
                 "deepseek": {
-                    "model_id": "deepseek-chat",
+                    "model_id": (decision.get("vision_analysis") or {}).get("model", "deepseek-flash"),
                     "response_obtained": decision_result is not None,
-                    "temperature": 0.2,
-                    "max_tokens": 2000,
+                    "temperature": 0.1,
+                    "max_tokens": 2600,
                     "response_format": "json_object",
-                    "system_prompt_sha256": "sha256:" + hashlib.sha256(system_prompt.encode("utf-8")).hexdigest(),
+                    "system_prompt_sha256": (decision.get("vision_analysis") or {}).get("system_prompt_sha256"),
                 },
                 "prompt_context": {
                     "crop_scientific_name": crop_label,
                     "region_code": region_code,
+                    "country_code": resolved_country_code,
                     "growth_stage": growth_stage,
                     "plantnet_candidates": pn_species,
                     "plantnet_prompt_summary": [
@@ -932,7 +930,7 @@ async def weed_diagnose(
                         }
                         for item in (plantnet_raw or {}).get("results", [])[:5]
                     ],
-                    "user_prompt_sha256": "sha256:" + hashlib.sha256(user_prompt.encode("utf-8")).hexdigest(),
+                    "user_prompt_sha256": (decision.get("vision_analysis") or {}).get("user_prompt_sha256"),
                     "knowledge_context_sha256": knowledge_provenance.get("snapshot_sha256"),
                 },
                 "quality_gate": {"sharpness_min": 30, "exposure_mean_min": 25, "exposure_mean_max": 235, "min_dimension": 200},
