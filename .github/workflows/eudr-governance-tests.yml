@@ -28,6 +28,6 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install EUDR route test dependencies
-        run: python -m pip install fastapi requests reportlab Pillow
+        run: python -m pip install fastapi requests reportlab Pillow pypdf
       - name: Verify EUDR cannot issue NDVI-only compliance verdicts
         run: python -m unittest tests.test_eudr_governance -v
