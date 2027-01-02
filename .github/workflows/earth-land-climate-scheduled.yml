@@ -84,27 +84,6 @@ jobs:
                       assert 0 < size <= 1500 * 1024 * 1024, f"Unexpected CGLS raster size: {size}"
           asyncio.run(main())
           PY
-      - name: One-time CGLS download and parcel-analysis smoke test
-        run: |
-          PYTHONPATH=. python - <<'PY'
-          import asyncio
-          import tempfile
-          from pathlib import Path
-          import httpx
-          from app.services.cgls_catalog import download_cgls_pair
-          from app.services.land_use_change import analyse_land_cover_change
-          polygon = {"type":"Polygon","coordinates":[[[7.0,9.0],[7.1,9.0],[7.1,9.1],[7.0,9.1],[7.0,9.0]]]}
-          async def main():
-              with tempfile.TemporaryDirectory(prefix="gaia-cgls-smoke-") as tmp:
-                  async with httpx.AsyncClient(timeout=httpx.Timeout(600, connect=30)) as client:
-                      baseline, recent, assets = await download_cgls_pair(client, polygon, Path(tmp))
-                  result = analyse_land_cover_change(baseline, recent, polygon, baseline_year=2015, recent_year=2019)
-                  assert result["paired_valid_pixel_count"] > 0
-                  assert len(assets["baseline"]["sha256"]) == 64
-                  assert len(assets["recent"]["sha256"]) == 64
-                  print("CGLS PARCEL ANALYSIS OK", result["quality_status"], result["paired_valid_pixel_count"], result["changed_pixel_percentage"])
-          asyncio.run(main())
-          PY
       - name: Process one bounded climate and land-use batch
         if: env.SUPABASE_SERVICE_KEY != ''
         run: PYTHONPATH=. python -m app.workers.land_climate_worker
