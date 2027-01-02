@@ -46,6 +46,52 @@ ALLOWED = {
 }
 
 
+def _has_valid_signature(ext: str, raw: bytes) -> bool:
+    signatures = {
+        ".pdf": raw.startswith(b"%PDF-"),
+        ".png": raw.startswith(b"\\x89PNG\\r\\n\\x1a\\n"),
+        ".jpg": raw.startswith(b"\\xff\\xd8\\xff"),
+        ".jpeg": raw.startswith(b"\\xff\\xd8\\xff"),
+        ".webp": len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP",
+        ".doc": raw.startswith(b"\\xd0\\xcf\\x11\\xe0\\xa1\\xb1\\x1a\\xe1"),
+        ".ppt": raw.startswith(b"\\xd0\\xcf\\x11\\xe0\\xa1\\xb1\\x1a\\xe1"),
+        ".xls": raw.startswith(b"\\xd0\\xcf\\x11\\xe0\\xa1\\xb1\\x1a\\xe1"),
+        ".docx": raw.startswith(b"PK\\x03\\x04"),
+        ".pptx": raw.startswith(b"PK\\x03\\x04"),
+        ".xlsx": raw.startswith(b"PK\\x03\\x04"),
+        ".txt": True,
+        ".md": True,
+        ".csv": True,
+        ".json": True,
+    }
+    return bool(signatures.get(ext, False))
+
+
+def _validate_office_zip(ext: str, raw: bytes) -> None:
+    expected_member = {
+        ".pptx": "ppt/presentation.xml",
+        ".xlsx": "xl/workbook.xml",
+    }.get(ext)
+    if not expected_member:
+        return
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            entries = archive.infolist()
+            if len(entries) > 5000:
+                raise HTTPException(413, "Office document contains too many archive entries")
+            if sum(item.file_size for item in entries) > 100 * 1024 * 1024:
+                raise HTTPException(413, "Office document expands beyond the permitted size")
+            if any(item.file_size > 0 and item.file_size / max(item.compress_size, 1) > 100 for item in entries):
+                raise HTTPException(415, "Office document compression ratio is not accepted")
+            names = {item.filename for item in entries}
+            if "[Content_Types].xml" not in names or expected_member not in names:
+                raise HTTPException(415, "Office document archive structure is invalid")
+    except HTTPException:
+        raise
+    except (zipfile.BadZipFile, OSError):
+        raise HTTPException(415, "Office document could not be safely inspected")
+
+
 def _extract(filename: str, mime: str, raw: bytes) -> tuple[str, str]:
     ext = PurePosixPath(filename).suffix.lower()
     if ext in (".txt", ".md", ".csv", ".json"):
@@ -201,26 +247,10 @@ async def upload_attachment(
     raw = await file.read(MAX_BYTES + 1)
     if not raw or len(raw) > MAX_BYTES:
         raise HTTPException(413, "File must be between 1 byte and 10 MB")
-    # Reject obvious MIME spoofing before storage.
-    signatures = {
-        ".pdf": raw.startswith(b"%PDF-"),
-        ".png": raw.startswith(b"\x89PNG\r\n\x1a\n"),
-        ".jpg": raw.startswith(b"\xff\xd8\xff"),
-        ".jpeg": raw.startswith(b"\xff\xd8\xff"),
-        ".webp": len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP",
-        ".doc": raw.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"),
-        ".docx": raw.startswith(b"PK\x03\x04"),
-        ".pptx": raw.startswith(b"PK\x03\x04"),
-        ".xlsx": raw.startswith(b"PK\x03\x04"),
-        ".ppt": raw.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"),
-        ".xls": raw.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"),
-        ".txt": True,
-        ".md": True,
-        ".csv": True,
-        ".json": True,
-    }
-    if not signatures[ext]:
+    # Validate actual bytes and container structure before passing files to external parsers.
+    if not _has_valid_signature(ext, raw):
         raise HTTPException(415, "File signature does not match its declared type")
+    _validate_office_zip(ext, raw)
     extracted, status = _extract(filename, expected, raw)
     provider_file_id = None
     if ext in (".pdf", ".doc", ".docx", ".pptx", ".ppt", ".xlsx", ".xls"):
