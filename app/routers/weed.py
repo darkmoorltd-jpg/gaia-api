@@ -11,6 +11,7 @@ from app.services.inference_receipts import issue_receipt, canonical_result_json
 from app.services.knowledge_snapshot import attest_knowledge_snapshot
 from app.services.release_manifest import build_release_manifest
 from app.services.evidence_binding import load_bound_evidence_bytes, EvidenceBindingError, require_case_evidence_pair
+from app.services.weedid_vision import analyze_weed_image
 
 router = APIRouter()
 
@@ -512,7 +513,7 @@ async def verify_crop(
         "latitude": latitude,
         "longitude": longitude,
         "verification_metadata": {
-            "plantnet_raw": plantnet_raw,
+            "plantnet_raw": plantnet_raw,\n            "deepseek_vision": decision.get("vision_analysis"),\n            "chemical_status": decision.get("chemical_status"),
             "plantnet_candidates": pn_species,
             "plantnet_matches": pn_matches[:3],
             "manual_species": manual_species,
@@ -613,6 +614,12 @@ async def weed_diagnose(
             if verification:
                 crop_verification_id = verification.get("id")
 
+    if not crop_species:
+        raise HTTPException(
+            422,
+            "Verify the cultivated crop before diagnosing weeds. Use the crop photograph or select a confirmed crop first.",
+        )
+
     # ── Image validation + L1 quality ──
     image_bytes = await image.read()
     if len(image_bytes) > 15 * 1024 * 1024:
@@ -679,16 +686,25 @@ async def weed_diagnose(
         record_count=len(rag_bundle),
     )
 
-    # ── DeepSeek reasoning ──
-    decision_result = deepseek_reason(
+    # ── DeepSeek Vision: Pl@ntNet identifies; Vision performs agronomic analysis ──
+    country_code = None
+    region_context = region_code
+    if region_code and len(region_code) == 5 and region_code.upper().startswith("NG-"):
+        country_code = "NG"
+    elif region_code and len(region_code) == 2:
+        country_code = region_code.upper()
+
+    decision_result = analyze_weed_image(
+        image_bytes=image_bytes,
         plantnet_raw=plantnet_raw or {},
         rag_bundle=rag_bundle,
         crop_species=crop_species,
-        region_code=region_code,
+        region_code=region_context,
+        country_code=country_code,
         growth_stage=growth_stage,
-        rag_context=rag_context,
     )
     decision = decision_result or {}
+
 
     elapsed = int((time.time() - t0) * 1000)
 
@@ -707,7 +723,7 @@ async def weed_diagnose(
         "longitude": longitude,
         "location_metadata": {"region_code": region_code, "growth_stage": growth_stage},
         "ai_provider": "plantnet+deepseek",
-        "ai_model": "plantnet-v2+deepseek-chat",
+        "ai_model": "plantnet-v2+deepseek-vision",
         "analysis_metadata": {
             "plantnet_raw": plantnet_raw,
             "rag_species_count": len(rag_bundle) if isinstance(rag_bundle, list) else 0,
@@ -735,7 +751,7 @@ async def weed_diagnose(
         id_rows.append({
             "scan_id": scan_id,
             "species_id": m["id"],
-            "candidate_rank": 1 if is_top else 99,
+            "candidate_rank": pn_rank.get(m["scientific_name"], 99) + 1,
             "confidence": (decision.get("confidence") if is_top else
                            max(0, (pn_score_by_name.get(m["scientific_name"]) or 0) * 100)),
             "is_selected": is_top,
@@ -781,7 +797,7 @@ async def weed_diagnose(
                     rec_count += 1
 
     # ── Save occurrence (spatial evidence) ──
-    if latitude and longitude and top_species_id:
+    if latitude is not None and longitude is not None and top_species_id:
         supa_post("weedid_occurrences", {
             "scan_id": scan_id,
             "species_id": top_species_id,
@@ -817,7 +833,7 @@ async def weed_diagnose(
         plantnet_raw or {}, rag_bundle, crop_species, region_code, growth_stage, rag_context
     )
     weed_model_provenance = model_provenance(
-        "gaia-weed-composite", "plantnet-v2+deepseek-chat",
+        "gaia-weed-composite", "plantnet-v2+deepseek-vision",
         "GAIA_MODEL_ARTIFACT_SHA256_WEED_COMPOSITE",
         "GAIA_MODEL_CONFIG_VERSION_WEED_COMPOSITE",
     )
@@ -843,7 +859,7 @@ async def weed_diagnose(
         "alternatives": decision.get("alternatives", []),
         "reasoning": decision.get("reasoning"),
         "threat": threat if top_species_id else {},
-        "management": decision.get("management", {}) if top_species_id else {},
+        "management": decision.get("management", {}) if top_species_id else {},\n        "leaf_morphology": decision.get("leaf_morphology", {}),\n        "growth_stage_assessment": decision.get("growth_stage_assessment", {}),\n        "chemical_recommendations": decision.get("chemical_recommendations", []),\n        "chemical_status": decision.get("chemical_status", "not_assessed"),\n        "prevention": decision.get("prevention", []),\n        "vision_analysis": decision.get("vision_analysis", {}),
         "safety_warnings": decision.get("safety_warnings", []),
         "recommendations_saved": rec_count,
         "rag_species_count": len(rag_bundle) if isinstance(rag_bundle, list) else 0,
