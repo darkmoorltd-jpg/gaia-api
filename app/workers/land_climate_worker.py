@@ -1,12 +1,13 @@
 """Bounded GitHub Actions queue consumer for NASA POWER and land-use jobs."""
 from __future__ import annotations
-import asyncio,hashlib,json,logging,os,socket
+import asyncio,hashlib,json,logging,os,socket,tempfile
 from datetime import datetime,timezone,timedelta
 from typing import Any
 import httpx
 from app.services.nasa_power import analyse_parcel_climate,ClimateDataError
 from app.services.land_use_change import analyse_land_cover_change,LandUseDataError
 from app.services.earth_geometry import validate_polygon_geometry,GeometryValidationError
+from app.services.worldcover_catalog import download_worldcover_pair,WorldCoverTileError
 logging.basicConfig(level=os.getenv("LOG_LEVEL","INFO").upper()); log=logging.getLogger("gaia.earth.land_climate")
 SUPABASE_URL=os.environ["SUPABASE_URL"].rstrip("/"); SERVICE_KEY=os.environ["SUPABASE_SERVICE_KEY"]
 WORKER_ID=os.getenv("LAND_CLIMATE_WORKER_ID",f"{socket.gethostname()}-land-climate"); BATCH_SIZE=max(1,min(5,int(os.getenv("LAND_CLIMATE_BATCH_SIZE","2"))))
@@ -43,9 +44,14 @@ async def process(c,j):
         except ClimateDataError as e:raise JobError("climate_invalid",str(e)) from e
         evidence=[{"evidence_type":"nasa_power_monthly_climate","source_name":"NASA POWER Monthly Point API","source_record_id":None,"acquisition_at":datetime.now(timezone.utc).isoformat(),"spatial_resolution_m":None,"valid_pixel_percentage":None,"source_version":"NASA POWER API; GAIA adapter v1","metadata":{"period":result["period"],"parameters":result["parameters"],"parcel_location":result["parcel_location"],"spatial_method":result["spatial_method"],"source_response_sha256":result["source_response_sha256"]}}]
     elif engine=="land_use":
-        bp=os.getenv("LAND_USE_BASELINE_RASTER_PATH",""); rp=os.getenv("LAND_USE_RECENT_RASTER_PATH","")
-        if not bp or not rp:raise JobError("land_use_assets_missing","Set LAND_USE_BASELINE_RASTER_PATH and LAND_USE_RECENT_RASTER_PATH to staged ESA WorldCover GeoTIFFs.")
-        try:result=await asyncio.to_thread(analyse_land_cover_change,bp,rp,g,baseline_year=int(p.get("baseline_year",2020)),recent_year=int(p.get("recent_year",2021)))
+        if int(p.get("baseline_year",2020))!=2020 or int(p.get("recent_year",2021))!=2021:
+            raise JobError("land_use_years_unsupported","Automatic public tile retrieval currently supports ESA WorldCover 2020 v100 and 2021 v200.")
+        try:
+            with tempfile.TemporaryDirectory(prefix="gaia-worldcover-") as tmp:
+                bp,rp,tile_meta=await download_worldcover_pair(c,g,__import__("pathlib").Path(tmp))
+                result=await asyncio.to_thread(analyse_land_cover_change,bp,rp,g,baseline_year=2020,recent_year=2021)
+                result["tile_assets"]=tile_meta
+        except WorldCoverTileError as e:raise JobError("worldcover_tile_unavailable",str(e)) from e
         except LandUseDataError as e:raise JobError("land_use_invalid",str(e)) from e
         evidence=[{"evidence_type":"esa_worldcover_change","source_name":"ESA WorldCover categorical land-cover maps","source_record_id":None,"acquisition_at":datetime.now(timezone.utc).isoformat(),"spatial_resolution_m":10,"valid_pixel_percentage":result["valid_coverage_pct"],"source_version":f"WorldCover {result['baseline']['year']} / {result['recent']['year']}","metadata":{"baseline":result["baseline"],"recent":result["recent"],"class_schema":result["class_schema"],"source_comparability_warning":result["source_comparability_warning"]}}]
     else:raise JobError("unsupported_engine",engine)
