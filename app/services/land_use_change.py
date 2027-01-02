@@ -10,7 +10,7 @@ from typing import Any
 import numpy as np
 import rasterio
 from rasterio.mask import mask
-from rasterio.warp import transform_geom
+from rasterio.warp import transform_geom,transform_bounds
 from app.services.earth_geometry import validate_polygon_geometry
 
 CGLS_CLASSES={
@@ -37,6 +37,10 @@ def analyse_land_cover_change(baseline_path:str,recent_path:str,geometry:dict[st
  with rasterio.open(bp) as b,rasterio.open(rp) as r:
   if not b.count or not r.count or b.crs is None or r.crs is None:raise LandUseDataError("Both rasters require a band and CRS.")
   if b.crs!=r.crs or b.transform!=r.transform or b.width!=r.width or b.height!=r.height:raise LandUseDataError("CGLS epoch rasters must share CRS, grid and extent.")
+  ring=geometry["coordinates"][0];west=min(float(p[0]) for p in ring);east=max(float(p[0]) for p in ring);south=min(float(p[1]) for p in ring);north=max(float(p[1]) for p in ring)
+  parcel_bounds=transform_bounds("OGC:CRS84",b.crs,west,south,east,north,densify_pts=21)
+  rb=b.bounds;tol=1e-9
+  if parcel_bounds[0]<rb.left-tol or parcel_bounds[1]<rb.bottom-tol or parcel_bounds[2]>rb.right+tol or parcel_bounds[3]>rb.top+tol:raise LandUseDataError("CGLS Africa raster does not fully cover parcel.")
   geom=transform_geom("OGC:CRS84",b.crs,geometry,precision=12)
   try:bm,_=mask(b,[geom],indexes=1,crop=True,filled=False,all_touched=False);rm,_=mask(r,[geom],indexes=1,crop=True,filled=False,all_touched=False)
   except ValueError as e:raise LandUseDataError("Parcel does not intersect both CGLS rasters.") from e
