@@ -127,7 +127,9 @@ class EudrGovernanceTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as missing:
             _resolve_authenticated_user(None)
         self.assertEqual(missing.exception.status_code, 401)
-        with patch("app.routers.eudr.requests.get") as get:
+        with patch("app.routers.eudr.SUPABASE_URL", "https://example.supabase.co"), \
+             patch("app.routers.eudr.SUPABASE_SERVICE_KEY", "test-service-key"), \
+             patch("app.routers.eudr.requests.get") as get:
             get.return_value.status_code = 401
             get.return_value.json.return_value = {}
             with self.assertRaises(HTTPException) as invalid:
