@@ -6,9 +6,11 @@ on:
     paths:
       - "app/services/nasa_power.py"
       - "app/services/land_use_change.py"
+      - "app/services/cgls_catalog.py"
       - "app/workers/land_climate_worker.py"
       - "tests/test_land_climate_engines.py"
       - "requirements-worker.txt"
+      - "docs/earth-intelligence-climate-land-use.md"
       - ".github/workflows/earth-land-climate-scheduled.yml"
   schedule:
     - cron: "7,22,37,52 * * * *"
@@ -29,9 +31,6 @@ jobs:
       SUPABASE_URL: https://pxvtvuwlpzwlkdoxjrep.supabase.co
       SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
       LAND_CLIMATE_BATCH_SIZE: "2"
-      GDAL_DISABLE_READDIR_ON_OPEN: "EMPTY_DIR"
-      AWS_NO_SIGN_REQUEST: "YES"
-      AWS_REGION: "eu-central-1"
       LOG_LEVEL: INFO
     steps:
       - name: Check out main
