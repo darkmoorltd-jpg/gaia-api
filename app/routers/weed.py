@@ -853,6 +853,8 @@ async def weed_diagnose(
         "release_manifest": build_release_manifest(
             specialist_id="WeedID",
             model_provenance=weed_model_provenance,
+            # WeedID intentionally uses no knowledge graph or RAG snapshot.
+            knowledge_snapshot=None,
             inference_config={
                 "pipeline": "plantnet-identify-then-deepseek-vision-analysis-v2",
                 "plantnet": {"model_id": "plantnet-v2", "organ": "auto", "requested_candidates": 5},
@@ -892,7 +894,7 @@ async def weed_diagnose(
         "identification_note": (
             "Pl@ntNet supplied the botanical identification; DeepSeek Vision assessed the image and generated the agronomic guidance."
             if top_species_id else
-            "Pl@ntNet supplied a botanical candidate, but the name could not be linked to GAIA internal catalogue. DeepSeek Vision assessment is retained; verify the field identification before action."
+            "Pl@ntNet supplied the botanical candidate name. DeepSeek Vision assessment is retained; verify the field identification before action."
         ),
     }
     if case_id and evidence_id:
