@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from app.services.auth import verify_supabase_token
 from app.services.earth_geometry import GeometryValidationError, validate_polygon_geometry
+from app.services.crop_climate_advisory import build_crop_climate_advisory, AdvisoryInputError
 
 router = APIRouter(prefix="/api/v1/earth-intelligence", tags=["GAIA Earth Intelligence"])
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
@@ -23,12 +24,14 @@ SUPABASE_SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
 FOREST_WORKER_ENABLED = os.environ.get("EARTH_INTELLIGENCE_WORKER_ENABLED", "false").lower() == "true"
 CLIMATE_WORKER_ENABLED = os.environ.get("CLIMATE_WORKER_ENABLED", "false").lower() == "true"
 LAND_USE_WORKER_ENABLED = os.environ.get("LAND_USE_WORKER_ENABLED", "false").lower() == "true"
+DYNAMIC_WORLD_WORKER_ENABLED = os.environ.get("DYNAMIC_WORLD_WORKER_ENABLED", "false").lower() == "true"
 
 ENGINES = [
     {"id": "satellite", "name": "Satellite Intelligence", "status": "existing_pipeline_not_queued"},
     {"id": "forest", "name": "Forest Intelligence", "status": "ready" if FOREST_WORKER_ENABLED else "worker_adapter_implemented_not_deployed"},
     {"id": "eudr", "name": "EUDR Evidence", "status": "partial"},
-    {"id": "land_use", "name": "Land-Use Intelligence", "status": "worker_ready" if LAND_USE_WORKER_ENABLED else "awaiting_CGLS_asset_staging"},
+    {"id": "land_use", "name": "Land-Use Intelligence", "status": "worker_ready" if LAND_USE_WORKER_ENABLED else "awaiting_worker_enablement"},
+    {"id": "dynamic_world", "name": "Land-Use Annual Time Series", "status": "worker_ready" if DYNAMIC_WORLD_WORKER_ENABLED else "awaiting_earth_engine_credentials"},
     {"id": "climate", "name": "Climate Intelligence", "status": "worker_ready" if CLIMATE_WORKER_ENABLED else "awaiting_worker_enablement"},
     {"id": "agriculture", "name": "Agricultural Monitoring", "status": "partial"},
 ]
@@ -88,7 +91,7 @@ async def earth_intelligence_capabilities(authorization: Optional[str] = Header(
             "submission_available": FOREST_WORKER_ENABLED or CLIMATE_WORKER_ENABLED or LAND_USE_WORKER_ENABLED,
             "durable_persistence": True,
             "worker_execution_configured": FOREST_WORKER_ENABLED or CLIMATE_WORKER_ENABLED or LAND_USE_WORKER_ENABLED,
-            "worker_engines": (["forest"] if FOREST_WORKER_ENABLED else []) + (["climate"] if CLIMATE_WORKER_ENABLED else []) + (["land_use"] if LAND_USE_WORKER_ENABLED else []),
+            "worker_engines": (["forest"] if FOREST_WORKER_ENABLED else []) + (["climate"] if CLIMATE_WORKER_ENABLED else []) + (["land_use"] if LAND_USE_WORKER_ENABLED else []) + (["dynamic_world"] if DYNAMIC_WORLD_WORKER_ENABLED else []),
             "reason": None if (FOREST_WORKER_ENABLED or CLIMATE_WORKER_ENABLED or LAND_USE_WORKER_ENABLED) else "Background workers are not enabled; no job will be accepted.",
         },
     }
@@ -202,6 +205,8 @@ async def create_earth_intelligence_job(
         raise HTTPException(503, "Climate processing is not enabled on the production worker. No job was queued.")
     if payload.engine == "land_use" and not LAND_USE_WORKER_ENABLED:
         raise HTTPException(503, "Land-Use processing is not enabled on the production worker. No job was queued.")
+    if payload.engine == "land_use" and payload.parameters.get("dataset") == "dynamic_world" and not DYNAMIC_WORLD_WORKER_ENABLED:
+        raise HTTPException(503, "Dynamic World annual processing is disabled until Earth Engine credentials and smoke tests are verified. No job was queued.")
     if payload.engine not in ("forest", "climate", "land_use"):
         raise HTTPException(501, f"The {payload.engine} engine is not yet executable. No job was queued.")
     farm_id = str(payload.farm_id)
@@ -318,6 +323,52 @@ async def get_earth_intelligence_job(
                 "job_id": f"eq.{job_id}", "order": "created_at.asc", "limit": "500"},
     )
     return {"job": job, "result": results[0] if results else None, "evidence": evidence}
+
+
+class CropClimateAdvisoryRequest(BaseModel):
+    climate_job_id: UUID
+    crop_key: str = Field(min_length=2, max_length=80)
+    growth_stage: str = Field(min_length=2, max_length=80)
+    region_code: str = Field(min_length=2, max_length=20)
+
+
+@router.post("/farms/{farm_id}/crop-climate-advisory")
+async def create_crop_climate_advisory(
+    farm_id: UUID,
+    payload: CropClimateAdvisoryRequest,
+    authorization: Optional[str] = Header(default=None),
+):
+    """Evaluate a farm-owned climate result against an approved crop-region profile."""
+    claims = _user(authorization)
+    token = authorization.split(" ", 1)[1].strip()
+    farm_rows = await _read_as_user("farms", token,
+        {"select":"id","id":f"eq.{farm_id}","limit":"1"})
+    if not farm_rows:
+        raise HTTPException(404, "Farm not found or access denied")
+    jobs = await _service_request("GET", "earth_intelligence_jobs", params={
+        "select":"id,farm_id,owner_id,engine,status",
+        "id":f"eq.{payload.climate_job_id}","owner_id":f"eq.{claims['sub']}",
+        "farm_id":f"eq.{farm_id}","engine":"eq.climate","status":"eq.succeeded","limit":"1"})
+    if not jobs:
+        raise HTTPException(404, "A completed climate job for this farm was not found")
+    results = await _service_request("GET", "earth_intelligence_results", params={
+        "select":"result_payload,quality_status","job_id":f"eq.{payload.climate_job_id}","limit":"1"})
+    if not results:
+        raise HTTPException(404, "Climate result is unavailable")
+    profiles = await _service_request("GET", "crop_climate_profiles", params={
+        "select":"crop_key,region_code,profile_version,review_status,growth_stages,sources,reviewed_at",
+        "crop_key":f"eq.{payload.crop_key.lower()}","region_code":f"eq.{payload.region_code}",
+        "review_status":"eq.approved","order":"reviewed_at.desc","limit":"1"})
+    try:
+        advisory = build_crop_climate_advisory(results[0]["result_payload"], payload.crop_key,
+            payload.growth_stage, profiles[0] if profiles else None)
+    except AdvisoryInputError as exc:
+        raise HTTPException(422, str(exc))
+    advisory["farm_id"] = str(farm_id)
+    advisory["climate_job_id"] = str(payload.climate_job_id)
+    advisory["climate_result_quality_status"] = results[0].get("quality_status")
+    return advisory
+
 
 @router.get("/farms/{farm_id}/forest-timeline")
 async def get_forest_observation_timeline(
