@@ -201,3 +201,37 @@ def test_analysis_rejects_rag_only_identity_and_never_trusts_model_chemicals(mon
     assert result["identification_status"] == "insufficient_data"
     assert result["chemical_recommendations"] == []
     assert result["chemical_status"] == "registry_data_unavailable"
+
+
+def test_no_weed_detected_is_preserved_and_visual_taxonomy_is_sanitized(monkeypatch):
+    import json
+    import app.services.weedid_vision as vision
+
+    class Response:
+        status_code = 200
+        def json(self):
+            return {"choices": [{"message": {"content": json.dumps({
+                "top_species_id": None,
+                "identification_status": "no_weed_detected",
+                "confidence": 140,
+                "leaf_morphology": {"class": "purple-spotted", "description": "visual", "visual_evidence": "not a list"},
+                "growth_stage_assessment": {"stage": "adult-tree", "confidence": 140, "visual_evidence": ["visible flowering"]},
+            })}}]}
+
+    monkeypatch.setattr(vision.requests, "post", lambda *args, **kwargs: Response())
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "test-key")
+    result = vision.analyze_weed_image(
+        image_bytes=b"mock-image",
+        plantnet_raw={"results": [{"species": {"scientificNameWithoutAuthor": "Species A"}, "score": .9}]},
+        rag_bundle=[], crop_species=crop(), region_code="NG-KD", country_code="NG", growth_stage=None,
+        pesticide_registration_records=[], pesticide_availability_records=[], pesticide_restrictions=[],
+        weed_candidates=[{"id": "plantnet-id", "scientific_name": "Species A", "common_names": ["species a"]}],
+        state_name="Kaduna", lga_name="Zaria",
+    )
+    assert result["identification_status"] == "no_weed_detected"
+    assert result["top_species_id"] is None
+    assert result["confidence"] == 100
+    assert result["leaf_morphology"]["class"] == "uncertain"
+    assert result["leaf_morphology"]["visual_evidence"] == []
+    assert result["growth_stage_assessment"]["stage"] == "uncertain"
+    assert result["growth_stage_assessment"]["confidence"] == 100
