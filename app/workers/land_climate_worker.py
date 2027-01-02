@@ -9,6 +9,7 @@ from app.services.nasa_power import analyse_parcel_climate,ClimateDataError
 from app.services.land_use_change import analyse_land_cover_change,LandUseDataError
 from app.services.earth_geometry import validate_polygon_geometry,GeometryValidationError
 from app.services.cgls_catalog import download_cgls_pair,CGLSAssetError
+from app.services.dynamic_world import analyse_dynamic_world_timeseries,DynamicWorldError
 logging.basicConfig(level=os.getenv("LOG_LEVEL","INFO").upper()); log=logging.getLogger("gaia.earth.land_climate")
 SUPABASE_URL=os.environ["SUPABASE_URL"].rstrip("/"); SERVICE_KEY=os.environ["SUPABASE_SERVICE_KEY"]
 WORKER_ID=os.getenv("LAND_CLIMATE_WORKER_ID",f"{socket.gethostname()}-land-climate"); BATCH_SIZE=max(1,min(5,int(os.getenv("LAND_CLIMATE_BATCH_SIZE","2"))))
@@ -47,17 +48,28 @@ async def process(c,j):
         except ClimateDataError as e:raise JobError("climate_invalid",str(e)) from e
         evidence=[{"evidence_type":"nasa_power_monthly_climate","source_name":"NASA POWER Monthly Point API","source_record_id":None,"acquisition_at":datetime.now(timezone.utc).isoformat(),"spatial_resolution_m":None,"valid_pixel_percentage":None,"source_version":"NASA POWER API; GAIA adapter v1","metadata":{"period":result["period"],"parameters":result["parameters"],"parcel_location":result["parcel_location"],"spatial_method":result["spatial_method"],"source_response_sha256":result["source_response_sha256"]}}]
     elif engine=="land_use":
-        if int(p.get("baseline_year",2015))!=2015 or int(p.get("recent_year",2019))!=2019:raise JobError("land_use_years_unsupported","This CGLS adapter currently compares the validated 2015 base and 2019 near-real-time epochs only.")
-        global CGLS_ASSET_CACHE
-        try:
-            if CGLS_ASSET_CACHE is None:
-                CGLS_ASSET_CACHE=await download_cgls_pair(c,g,Path(CGLS_CACHE_DIR.name))
-            bp,rp,asset_meta=CGLS_ASSET_CACHE
-            result=await asyncio.to_thread(analyse_land_cover_change,bp,rp,g,baseline_year=2015,recent_year=2019)
-            result["source_assets"]=asset_meta
-        except CGLSAssetError as e:raise JobError("cgls_assets_unavailable",str(e)) from e
-        except LandUseDataError as e:raise JobError("land_use_invalid",str(e)) from e
-        evidence=[{"evidence_type":"copernicus_cgls_lc100_change","source_name":"Copernicus CGLS-LC100 Collection 3 land-cover maps","source_record_id":None,"acquisition_at":datetime.now(timezone.utc).isoformat(),"spatial_resolution_m":100,"valid_pixel_percentage":result["valid_coverage_pct"],"source_version":f"CGLS-LC100 Collection 3 {result['baseline']['year']} / {result['recent']['year']}","metadata":{"baseline":result["baseline"],"recent":result["recent"],"source_assets":result["source_assets"],"class_schema":result["class_schema"],"temporal_warning":result["temporal_warning"]}}]
+        if p.get("dataset")=="dynamic_world":
+            try:
+                result=await asyncio.to_thread(analyse_dynamic_world_timeseries,g,
+                    start_year=int(p.get("start_year",2020)),end_year=int(p.get("end_year",2026)),
+                    confidence_threshold=float(p.get("confidence_threshold",0.60)))
+            except DynamicWorldError as e:raise JobError("dynamic_world_invalid_or_not_configured",str(e)) from e
+            evidence=[{"evidence_type":"dynamic_world_annual_land_cover","source_name":"Google / WRI Dynamic World V1","source_record_id":None,
+                "acquisition_at":datetime.now(timezone.utc).isoformat(),"spatial_resolution_m":10,
+                "valid_pixel_percentage":None,"source_version":"GOOGLE/DYNAMICWORLD/V1",
+                "metadata":{"period":result["period"],"method":result["method"],"limitations":result["limitations"]}}]
+        else:
+            if int(p.get("baseline_year",2015))!=2015 or int(p.get("recent_year",2019))!=2019:raise JobError("land_use_years_unsupported","CGLS adapter currently compares validated 2015 base and 2019 near-real-time epochs only.")
+            global CGLS_ASSET_CACHE
+            try:
+                if CGLS_ASSET_CACHE is None:
+                    CGLS_ASSET_CACHE=await download_cgls_pair(c,g,Path(CGLS_CACHE_DIR.name))
+                bp,rp,asset_meta=CGLS_ASSET_CACHE
+                result=await asyncio.to_thread(analyse_land_cover_change,bp,rp,g,baseline_year=2015,recent_year=2019)
+                result["source_assets"]=asset_meta
+            except CGLSAssetError as e:raise JobError("cgls_assets_unavailable",str(e)) from e
+            except LandUseDataError as e:raise JobError("land_use_invalid",str(e)) from e
+            evidence=[{"evidence_type":"copernicus_cgls_lc100_change","source_name":"Copernicus CGLS-LC100 Collection 3 land-cover maps","source_record_id":None,"acquisition_at":datetime.now(timezone.utc).isoformat(),"spatial_resolution_m":100,"valid_pixel_percentage":result["valid_coverage_pct"],"source_version":f"CGLS-LC100 Collection 3 {result['baseline']['year']} / {result['recent']['year']}","metadata":{"baseline":result["baseline"],"recent":result["recent"],"source_assets":result["source_assets"],"class_schema":result["class_schema"],"temporal_warning":result["temporal_warning"]}}]
     else:raise JobError("unsupported_engine",engine)
     json.dumps(result,sort_keys=True,separators=(",",":"),allow_nan=False)
     await rest(c,"POST","earth_intelligence_results",{"on_conflict":"job_id"},{"job_id":str(j["id"]),"engine":engine,"schema_version":"1.0.0","result_payload":result,"confidence":None,"quality_status":result["quality_status"]},"resolution=merge-duplicates,return=minimal")
