@@ -190,11 +190,9 @@ def _draw_polygon(img, polygon, bbox):
     return img
 
 
-def _ndvi_to_forest_pct(ndvi):
-    if ndvi is None:
-        return None
-    # NDVI 0.1 → 0% forest, 0.8 → 100% forest
-    return min(100, max(0, (ndvi - 0.1) / 0.7 * 100))
+def _eudr_compliance_status(_baseline_ndvi, _current_ndvi):
+    """NDVI alone cannot establish EUDR compliance or the 31 Dec 2020 forest baseline."""
+    return "NOT_ASSESSED"
 
 
 def _generate_pdf(batch, farmer, events) -> bytes:
@@ -207,9 +205,9 @@ def _generate_pdf(batch, farmer, events) -> bytes:
     c.rect(0, H - 90, W, 90, fill=1, stroke=0)
     c.setFillColor(HexColor("#ffffff"))
     c.setFont("Helvetica-Bold", 20)
-    c.drawString(40, H - 50, "EUDR COMPLIANCE CERTIFICATE")
+    c.drawString(40, H - 50, "EUDR LAND-USE SCREENING REPORT")
     c.setFont("Helvetica", 9)
-    c.drawString(40, H - 66, "Deforestation-free supply chain · GAIA Verified · Powered by Darkmoor Ltd")
+    c.drawString(40, H - 66, "Preliminary satellite screening only · Not a compliance determination")
     c.setFont("Helvetica-Bold", 12)
     c.drawRightString(W - 40, H - 50, batch.get("batch_code", ""))
     c.setFont("Helvetica", 8)
@@ -293,14 +291,14 @@ def _generate_pdf(batch, farmer, events) -> bytes:
     c.rect(0, H - 60, W, 60, fill=1, stroke=0)
     c.setFillColor(HexColor("#ffffff"))
     c.setFont("Helvetica-Bold", 15)
-    c.drawString(40, H - 35, "10-Year Forest Cover Comparison")
+    c.drawString(40, H - 35, "Historical Vegetation Proxy — Not the EUDR Cut-off Assessment")
     c.setFont("Helvetica", 8)
-    c.drawString(40, H - 50, "EUDR requires proving land was NOT deforested after 31 Dec 2020")
+    c.drawString(40, H - 50, "EUDR cut-off: 31 Dec 2020 · This report does not establish the required land status")
 
     y = H - 85
     c.setFillColor(HexColor("#000000"))
     c.setFont("Helvetica", 9)
-    c.drawString(40, y, "Comparing forest cover at the farm polygon in 2015 (baseline) vs today. Sentinel-2 · 10m resolution.")
+    c.drawString(40, y, "NDVI is a vegetation-greenness proxy, not a forest-cover map or proof of deforestation. Sentinel-2 · 10m.")
     y -= 30
 
     # Fetch 2015 baseline + current
@@ -316,10 +314,10 @@ def _generate_pdf(batch, farmer, events) -> bytes:
 
     # ===== 2015 =====
     c.setFont("Helvetica-Bold", 11)
-    c.drawString(40, y, "2015 — Baseline")
+    c.drawString(40, y, "2015 — Historical NDVI proxy")
     c.setFont("Helvetica", 8)
     c.setFillColor(HexColor("#666666"))
-    c.drawString(40, y - 11, "Pre-2020 forest state")
+    c.drawString(40, y - 11, "Not an authoritative forest baseline")
     c.setFillColor(HexColor("#000000"))
 
     if img_2015:
@@ -330,19 +328,16 @@ def _generate_pdf(batch, farmer, events) -> bytes:
         c.setFont("Helvetica-Oblique", 8)
         c.drawString(40, y - 60, "Sentinel-2 not available for 2015")
 
-    pct_2015 = _ndvi_to_forest_pct(ndvi_2015)
-    if pct_2015 is not None:
-        c.setFont("Helvetica-Bold", 10)
-        c.drawString(40, y - 30 - ch, f"Forest Cover: {pct_2015:.1f}%")
+    if ndvi_2015 is not None:
         c.setFont("Helvetica", 8)
-        c.drawString(40, y - 41 - ch, f"Avg NDVI: {ndvi_2015:.3f}")
+        c.drawString(40, y - 30 - ch, f"Mean NDVI proxy: {ndvi_2015:.3f}")
 
     # ===== TODAY =====
     c.setFont("Helvetica-Bold", 11)
     c.drawString(W/2 + 10, y, f"{today.year} — Current")
     c.setFont("Helvetica", 8)
     c.setFillColor(HexColor("#666666"))
-    c.drawString(W/2 + 10, y - 11, "Post-2020 state")
+    c.drawString(W/2 + 10, y - 11, "Recent vegetation signal only")
     c.setFillColor(HexColor("#000000"))
 
     if img_now:
@@ -353,57 +348,32 @@ def _generate_pdf(batch, farmer, events) -> bytes:
         c.setFont("Helvetica-Oblique", 8)
         c.drawString(W/2 + 10, y - 60, "Sentinel-2 not available")
 
-    pct_now = _ndvi_to_forest_pct(ndvi_now)
-    if pct_now is not None:
-        c.setFont("Helvetica-Bold", 10)
-        c.drawString(W/2 + 10, y - 30 - ch, f"Forest Cover: {pct_now:.1f}%")
+    if ndvi_now is not None:
         c.setFont("Helvetica", 8)
-        c.drawString(W/2 + 10, y - 41 - ch, f"Avg NDVI: {ndvi_now:.3f}")
+        c.drawString(W/2 + 10, y - 30 - ch, f"Mean NDVI proxy: {ndvi_now:.3f}")
 
-    # ===== VERDICT =====
+    # ===== EUDR GOVERNANCE GATE =====
     yv = y - ch - 75
     c.setFont("Helvetica-Bold", 12)
-    c.drawString(40, yv, "EUDR Compliance Verdict")
+    c.drawString(40, yv, "EUDR Compliance Status")
     yv -= 20
-
-    if pct_2015 is not None and pct_now is not None:
-        delta = pct_now - pct_2015
-        delta_pct = (delta / pct_2015 * 100) if pct_2015 > 0 else 0
-
-        if delta_pct >= -5:
-            verdict = "COMPLIANT"
-            color = "#00a651"
-            text = "No significant deforestation detected. Batch qualifies for EUDR export."
-        else:
-            verdict = "AT RISK"
-            color = "#e65100"
-            text = "Significant forest loss detected. Manual verification required."
-
-        c.setFillColor(HexColor(color))
-        c.setFont("Helvetica-Bold", 15)
-        c.drawString(40, yv, f"✓ {verdict}")
-        c.setFillColor(HexColor("#000000"))
-        c.setFont("Helvetica", 10)
-        c.drawString(40, yv - 18, text)
-
-        yv -= 45
-        c.setFont("Helvetica-Bold", 10)
-        c.drawString(40, yv, "Metrics:")
-        c.setFont("Helvetica", 9)
-        c.drawString(120, yv, f"Forest cover 2015: {pct_2015:.1f}%")
-        c.drawString(120, yv - 13, f"Forest cover {today.year}: {pct_now:.1f}%")
-        c.drawString(120, yv - 26, f"Change: {delta:+.1f} pp ({delta_pct:+.1f}%)")
-    else:
-        c.setFont("Helvetica-Oblique", 10)
-        c.drawString(40, yv, "Insufficient satellite data for automated verification.")
-        c.drawString(40, yv - 14, "Manual review required before EUDR export.")
+    status = _eudr_compliance_status(ndvi_2015, ndvi_now)
+    c.setFillColor(HexColor("#b45309"))
+    c.setFont("Helvetica-Bold", 15)
+    c.drawString(40, yv, status)
+    c.setFillColor(HexColor("#000000"))
+    c.setFont("Helvetica", 9)
+    c.drawString(40, yv - 18, "No automated compliant / non-compliant decision is made from NDVI.")
+    c.drawString(40, yv - 32, "Required: authoritative forest-cover evidence at 31 Dec 2020 and plot-level")
+    c.drawString(40, yv - 46, "post-cut-off land-use / deforestation assessment, with traceable provenance.")
+    c.drawString(40, yv - 60, "This screening report must not be used as an EUDR certificate or export approval.")
 
     # ===== FOOTER =====
     c.setFillColor(HexColor("#1b5e20"))
     c.rect(0, 0, W, 28, fill=1, stroke=0)
     c.setFillColor(HexColor("#ffffff"))
     c.setFont("Helvetica", 7)
-    c.drawString(40, 11, "GAIA · Darkmoor Ltd · EUDR Compliance Certificate")
+    c.drawString(40, 11, "GAIA · Darkmoor Ltd · Preliminary EUDR Screening — Not a Certificate")
     c.drawRightString(W - 40, 11, f"Page 2/2 · {datetime.now().strftime('%d %b %Y')}")
 
     c.save()
