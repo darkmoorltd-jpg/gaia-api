@@ -311,6 +311,41 @@ async def satellite_imagery_metadata(
     }
 
 
+def _summarize_ndvi_pixels(pixels: list[tuple[int, int, int]]) -> dict:
+    """Summarize only pixels matching a known NDVI legend class.
+
+    Unclassified pixels (including black/no-data pixels) are excluded from the
+    NDVI denominator and reported separately; they must never be treated as
+    zero vegetation.
+    """
+    total = len(pixels)
+    if total <= 0:
+        raise ValueError("NDVI image contains no pixels")
+
+    red = sum(1 for p in pixels if p[0] > 130 and p[1] < 100 and p[2] < 80)
+    orange = sum(1 for p in pixels if p[0] > 200 and 80 < p[1] < 150 and p[2] < 100)
+    yellow = sum(1 for p in pixels if p[0] > 200 and p[1] > 180 and p[2] < 100)
+    lgreen = sum(1 for p in pixels if 120 < p[0] < 200 and p[1] > 180 and p[2] < 120)
+    dgreen = sum(1 for p in pixels if p[0] < 100 and p[1] > 180 and p[2] < 150)
+    classified = red + orange + yellow + lgreen + dgreen
+    if classified <= 0:
+        raise ValueError("No classifiable NDVI pixels were returned; no vegetation score can be calculated.")
+
+    weighted = red * 0.1 + orange * 0.3 + yellow * 0.5 + lgreen * 0.7 + dgreen * 0.9
+    return {
+        "ndvi": weighted / classified,
+        "total_pixels": total,
+        "classified_pixels": classified,
+        "unclassified_pixels": total - classified,
+        "valid_pixel_percentage": round(classified / total * 100, 2),
+        "red": red,
+        "orange": orange,
+        "yellow": yellow,
+        "light_green": lgreen,
+        "dark_green": dgreen,
+    }
+
+
 @router.get("/satellite/ndvi")
 async def satellite_ndvi(
     lat: float = Query(..., ge=-85, le=85),
@@ -358,33 +393,15 @@ async def satellite_ndvi(
         if r.status_code != 200:
             raise HTTPException(502, "WMTS tile fetch failed: " + r.text[:200])
 
-        # Decode PNG and count pixels by color bucket
+        # Only known legend classes contribute to NDVI. Black/no-data and
+        # other unclassified pixels are reported as missing coverage, not zero.
         img = Image.open(BytesIO(r.content)).convert('RGB')
         pixels = list(img.getdata())
-        total = len(pixels)
-
-        # Copernicus NDVI evalscript color buckets:
-        # RED       [0.6, 0.2, 0.1]   → ndvi < 0.2  (bare/water)
-        # ORANGE    [1, 0.4, 0.2]     → 0.2-0.4     (sparse)
-        # YELLOW    [1, 0.8, 0.2]     → 0.4-0.6     (moderate)
-        # LGREEN    [0.6, 0.9, 0.2]   → 0.6-0.8     (good)
-        # DGREEN    [0, 0.8, 0.3]     → > 0.8       (excellent)
-
-        red = sum(1 for p in pixels if p[0] > 130 and p[1] < 100 and p[2] < 80)
-        orange = sum(1 for p in pixels if p[0] > 200 and 80 < p[1] < 150 and p[2] < 100)
-        yellow = sum(1 for p in pixels if p[0] > 200 and p[1] > 180 and p[2] < 100)
-        lgreen = sum(1 for p in pixels if 120 < p[0] < 200 and p[1] > 180 and p[2] < 120)
-        dgreen = sum(1 for p in pixels if p[0] < 100 and p[1] > 180 and p[2] < 150)
-
-        # Weighted average NDVI
-        weighted = (
-            red * 0.1 +
-            orange * 0.3 +
-            yellow * 0.5 +
-            lgreen * 0.7 +
-            dgreen * 0.9
-        )
-        avg_ndvi = (weighted / total) if total > 0 else 0.0
+        try:
+            pixel_summary = _summarize_ndvi_pixels(pixels)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc))
+        avg_ndvi = pixel_summary["ndvi"]
 
         status = (
             "healthy" if avg_ndvi >= 0.6 else
@@ -402,14 +419,9 @@ async def satellite_ndvi(
             },
             "series": [],
             "status": status,
-            "pixel_breakdown": {
-                "red": red,
-                "orange": orange,
-                "yellow": yellow,
-                "light_green": lgreen,
-                "dark_green": dgreen,
-                "total": total,
-            },
+            "quality_status": "valid" if pixel_summary["unclassified_pixels"] == 0 else "partial_pixel_coverage",
+            "valid_pixel_percentage": pixel_summary["valid_pixel_percentage"],
+            "pixel_breakdown": pixel_summary,
         }
 
     except HTTPException:
